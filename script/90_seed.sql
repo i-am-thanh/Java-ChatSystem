@@ -1,0 +1,130 @@
+-- ============================================================================
+-- SCRIPT 90: REALISTIC VIETNAMESE SEED DATA (MATCHING MockDataSeeder)
+-- Project: Java Desktop Chat System
+-- ============================================================================
+
+\connect chat_system_db;
+
+-- 1. SEED USERS
+INSERT INTO users (id, username, password_hash, full_name, address, date_of_birth, gender, email, status, is_online, created_at)
+VALUES 
+(1, 'admin', 'admin123', 'Quản Trị Viên Hệ Thống', '227 Nguyễn Văn Cừ, Quận 5, TP.HCM', '1995-01-15', 'MALE', 'admin@chat.vn', 'ACTIVE', true, '2025-01-10 08:00:00+07'),
+(2, 'nguyenvana', 'pass123', 'Nguyễn Văn An', 'Hoàn Kiếm, Hà Nội', '2003-05-20', 'MALE', 'nguyenvana@gmail.com', 'ACTIVE', true, '2025-02-14 09:30:00+07'),
+(3, 'tranthib', 'pass123', 'Trần Thị Bích', 'Quận 1, TP Hồ Chí Minh', '2004-08-12', 'FEMALE', 'tranthib@gmail.com', 'ACTIVE', true, '2025-03-05 14:15:00+07'),
+(4, 'lequangc', 'pass123', 'Lê Quang Cường', 'Hải Châu, Đà Nẵng', '2003-11-02', 'MALE', 'lequangc@gmail.com', 'ACTIVE', false, '2025-03-20 10:00:00+07'),
+(5, 'phamthid', 'pass123', 'Phạm Thị Dung', 'Ninh Kiều, Cần Thơ', '2004-02-28', 'FEMALE', 'phamthid@gmail.com', 'ACTIVE', true, '2025-04-10 16:45:00+07'),
+(6, 'hoangvane', 'pass123', 'Hoàng Văn Em', 'Ngô Quyền, Hải Phòng', '2002-07-19', 'MALE', 'hoangvane@gmail.com', 'ACTIVE', false, '2025-05-18 11:20:00+07'),
+(7, 'vothif', 'pass123', 'Võ Thị Phượng', 'Phú Nhuận, TP Hồ Chí Minh', '2003-09-09', 'FEMALE', 'vothif@gmail.com', 'ACTIVE', true, '2025-06-22 13:00:00+07'),
+(8, 'dangvang', 'pass123', 'Đặng Văn Giang', 'Nha Trang, Khánh Hòa', '2001-12-01', 'MALE', 'dangvang@gmail.com', 'ACTIVE', false, '2025-07-12 18:30:00+07'),
+(9, 'buithih', 'pass123', 'Bùi Thị Hạnh', 'TP Vũng Tàu', '2004-04-15', 'FEMALE', 'buithih@gmail.com', 'ACTIVE', false, '2025-08-03 08:10:00+07'),
+(10, 'donamk', 'pass123', 'Đỗ Nam Khánh', 'Thủ Dầu Một, Bình Dương', '2002-03-25', 'MALE', 'donamk@gmail.com', 'ACTIVE', true, '2025-09-14 15:00:00+07'),
+(11, 'maihoal', 'pass123', 'Mai Hoa Lan', 'Biên Hòa, Đồng Nai', '2003-10-30', 'FEMALE', 'maihoal@gmail.com', 'ACTIVE', false, '2025-10-08 20:00:00+07'),
+(12, 'dinhvanm', 'pass123', 'Đinh Văn Minh', 'Hạ Long, Quảng Ninh', '2001-06-17', 'MALE', 'dinhvanm@gmail.com', 'ACTIVE', false, '2025-11-25 12:00:00+07'),
+(13, 'nguyenlocked', 'pass123', 'Nguyễn Văn Bị Khóa', 'Cầu Giấy, Hà Nội', '2000-01-01', 'OTHER', 'locked@gmail.com', 'LOCKED', false, '2025-12-01 09:00:00+07'),
+(14, 'spammer01', 'pass123', 'Trần Quảng Cáo Rác', 'Toàn Quốc', '1999-05-05', 'MALE', 'spammer01@spam.com', 'LOCKED', false, '2026-01-05 10:00:00+07')
+ON CONFLICT (id) DO NOTHING;
+
+SELECT setval('users_id_seq', (SELECT MAX(id) FROM users));
+
+-- 2. SEED FRIENDSHIPS (Social Graph)
+INSERT INTO friendships (user1_id, user2_id) VALUES
+(2, 3), -- nguyenvana - tranthib
+(2, 4), -- nguyenvana - lequangc
+(2, 5), -- nguyenvana - phamthid
+(2, 6), -- nguyenvana - hoangvane
+(3, 7), -- tranthib - vothif (2-step friend for nguyenvana)
+(3, 8), -- tranthib - dangvang (2-step friend for nguyenvana)
+(4, 9), -- lequangc - buithih (2-step friend for nguyenvana)
+(5, 10) -- phamthid - donamk (2-step friend for nguyenvana)
+ON CONFLICT DO NOTHING;
+
+-- 3. SEED FRIEND REQUESTS
+INSERT INTO friend_requests (sender_id, receiver_id, status) VALUES
+(10, 2, 'PENDING'), -- donamk -> nguyenvana
+(11, 2, 'PENDING'), -- maihoal -> nguyenvana
+(2, 12, 'PENDING')  -- nguyenvana -> dinhvanm
+ON CONFLICT DO NOTHING;
+
+-- 4. SEED BLOCK RELATIONS
+INSERT INTO blocks (blocker_id, blocked_id) VALUES
+(2, 14) -- nguyenvana blocks spammer01
+ON CONFLICT DO NOTHING;
+
+-- 5. SEED CONVERSATIONS
+INSERT INTO conversations (id, name, type, is_encrypted, created_at, updated_at) VALUES
+(1, NULL, 'DIRECT', false, NOW() - INTERVAL '5 days', NOW() - INTERVAL '10 minutes'),
+(2, NULL, 'DIRECT', false, NOW() - INTERVAL '4 days', NOW() - INTERVAL '2 days'),
+(3, 'Nhóm Đồ Án Java 24KTPM2', 'GROUP', true, NOW() - INTERVAL '3 days', NOW() - INTERVAL '1 hour'),
+(4, 'Hội Bạn Cấp 3 Chuyên Tin', 'GROUP', false, NOW() - INTERVAL '2 days', NOW() - INTERVAL '5 hours'),
+(5, 'CLB Tin Học Sinh Viên HCMUS', 'GROUP', true, NOW() - INTERVAL '1 day', NOW() - INTERVAL '3 hours')
+ON CONFLICT (id) DO NOTHING;
+
+SELECT setval('conversations_id_seq', (SELECT MAX(id) FROM conversations));
+
+-- 6. SEED CONVERSATION MEMBERS
+INSERT INTO conversation_members (conversation_id, user_id, role) VALUES
+-- c1: nguyenvana & tranthib
+(1, 2, 'MEMBER'), (1, 3, 'MEMBER'),
+-- c2: nguyenvana & lequangc
+(2, 2, 'MEMBER'), (2, 4, 'MEMBER'),
+-- c3: Nhóm Đồ Án Java
+(3, 2, 'ADMIN'), (3, 3, 'MEMBER'), (3, 4, 'MEMBER'), (3, 5, 'MEMBER'),
+-- c4: Hội Bạn Cấp 3
+(4, 3, 'ADMIN'), (4, 2, 'MEMBER'), (4, 7, 'MEMBER'),
+-- c5: CLB Tin Học
+(5, 4, 'ADMIN'), (5, 2, 'MEMBER'), (5, 8, 'MEMBER'), (5, 9, 'MEMBER')
+ON CONFLICT DO NOTHING;
+
+-- 7. SEED MESSAGES
+INSERT INTO messages (conversation_id, sender_id, content, is_recalled, created_at) VALUES
+(1, 3, 'Chào An! Bạn đã làm xong phần UI Version 1 chưa?', false, NOW() - INTERVAL '3 hours'),
+(1, 2, 'Mình vừa hoàn thành xong toàn bộ màn hình Swing và FlatLaf rồi nhé Bích!', false, NOW() - INTERVAL '2 hours 30 minutes'),
+(1, 3, 'Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.', false, NOW() - INTERVAL '1 hour'),
+(1, 2, 'Tin nhắn này bị thu hồi để test tính năng thu hồi', true, NOW() - INTERVAL '45 minutes'),
+(1, 2, 'Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!', false, NOW() - INTERVAL '10 minutes'),
+
+(3, 2, 'Chào cả nhóm! Chúng ta bắt đầu họp phân chia task V1 nhé.', false, NOW() - INTERVAL '1 day 4 hours'),
+(3, 4, 'Mình phụ trách TV2: Chat, Nhóm chat và E2EE encryption badge.', false, NOW() - INTERVAL '1 day 3 hours'),
+(3, 5, 'Mình làm TV3: Thống kê JFreeChart, Báo cáo Spam và Biểu đồ hoạt động.', false, NOW() - INTERVAL '1 day 2 hours'),
+(3, 3, 'Mình làm TV1: Quản lý người dùng, Bạn bè và Đăng nhập/Đăng ký.', false, NOW() - INTERVAL '1 day 1 hour');
+
+-- 8. SEED LOGIN HISTORY
+INSERT INTO login_history (user_id, username, full_name, ip_address, device_info, login_time) VALUES
+(1, 'admin', 'Quản Trị Viên Hệ Thống', '192.168.1.100', 'Windows 11 / Chrome Desktop', NOW() - INTERVAL '5 hours'),
+(2, 'nguyenvana', 'Nguyễn Văn An', '192.168.1.105', 'Windows 11 / UserApp Desktop', NOW() - INTERVAL '3 hours'),
+(3, 'tranthib', 'Trần Thị Bích', '14.161.22.4', 'macOS Sonoma / UserApp Desktop', NOW() - INTERVAL '2 hours'),
+(4, 'lequangc', 'Lê Quang Cường', '113.160.10.88', 'Linux Ubuntu / UserApp Desktop', NOW() - INTERVAL '1 day'),
+(5, 'phamthid', 'Phạm Thị Dung', '171.244.15.2', 'Windows 10 / UserApp Desktop', NOW() - INTERVAL '2 days'),
+(6, 'hoangvane', 'Hoàng Văn Em', '42.112.30.9', 'Windows 11 / UserApp Desktop', NOW() - INTERVAL '3 days');
+
+-- 9. SEED APP OPEN EVENTS
+-- Month 1-12 in 2025 and Jan-Nov in 2026
+DO $$
+DECLARE
+    u_id BIGINT;
+    m INT;
+    k INT;
+BEGIN
+    FOR m IN 1..12 LOOP
+        FOR k IN 1..((m * 8) + 10) LOOP
+            u_id := (k % 12) + 1;
+            INSERT INTO app_open_events (user_id, opened_at)
+            VALUES (u_id, make_timestamptz(2025, m, ((k % 27) + 1), (k % 23), ((k * 7) % 59), 0, 'Asia/Ho_Chi_Minh'));
+        END LOOP;
+    END LOOP;
+
+    FOR m IN 1..11 LOOP
+        FOR k IN 1..((m * 12) + 20) LOOP
+            u_id := (k % 12) + 1;
+            INSERT INTO app_open_events (user_id, opened_at)
+            VALUES (u_id, make_timestamptz(2026, m, ((k % 27) + 1), (k % 23), ((k * 7) % 59), 0, 'Asia/Ho_Chi_Minh'));
+        END LOOP;
+    END LOOP;
+END $$;
+
+-- 10. SEED SPAM REPORTS
+INSERT INTO spam_reports (reporter_id, reported_user_id, reason, status, reported_at) VALUES
+(2, 14, 'Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.', 'RESOLVED', NOW() - INTERVAL '2 days'),
+(3, 14, 'Liên tục spam tin nhắn làm phiền trong giờ làm việc.', 'RESOLVED', NOW() - INTERVAL '1 day'),
+(6, 10, 'Nghi vấn quấy rối và xúc phạm danh dự qua tin nhắn.', 'PENDING', NOW() - INTERVAL '4 hours');
+

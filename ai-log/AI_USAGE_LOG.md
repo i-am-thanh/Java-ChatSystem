@@ -1,0 +1,69 @@
+# AI USAGE LOG
+---
+
+## HƯỚNG DẪN CHO THÀNH VIÊN: CÁCH NHỜ AI TỰ ĐIỀN VÀO FILE NÀY
+
+Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (ChatGPT, Claude, Gemini, Antigravity, Copilot...), hãy gửi kèm câu lệnh sau để AI tự động chèn dòng log vào bảng của bạn:
+
+```text
+"Tôi vừa hoàn thành tính năng [...] cùng với bạn. Hãy đọc file ai-log/AI_USAGE_LOG.md và tự động thêm 1 dòng log mới vào bảng của [TV1 / TV2 / TV3] theo đúng các cột:
+- Thời gian: (Thời gian hiện tại)
+- Công cụ: (Tên AI và model bạn đang dùng)
+- Mục đích: (Mô tả chức năng vừa làm)
+- Prompt chính: (Tóm tắt prompt tôi đã hỏi)
+- Nội dung AI hỗ trợ: (Code / Giải thuật bạn đã sinh)
+- Đánh giá & Chỉnh sửa của tôi: (Tôi đã kiểm tra, sửa lỗi, chạy test ra sao)
+- Commit ID: (Mã commit hoặc nhánh đang làm)"
+```
+
+---
+
+## PHẦN 0: KHỞI TẠO DỰ ÁN & BỘ KHUNG KIẾN TRÚC BAN ĐẦU
+
+| Thời gian | Thành viên | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `09/11/2026` | Cả nhóm | Antigravity (Gemini) | Thiết lập cấu trúc Maven Multi-Module, .gitignore, POM cha và các POM con | "Khởi tạo project skeleton Maven Multi-Module gồm common, user, admin theo Three-Layer Architecture" | Sinh mã `pom.xml`, cấu hình Java 17, FlatLaf, JFreeChart, JUnit 5, tạo thư mục 3 tầng | Kiểm tra `mvnw test`, đảm bảo biên dịch 0 lỗi, bổ sung hướng dẫn chạy trong README |
+| `09/11/2026` | Cả nhóm | Antigravity (Gemini) | Đồng bộ bảng phân công công việc từ file Requirement | "Phân chia 14 module và 58 chức năng cho 3 thành viên cân bằng 33.3%" | Lập bảng ma trận phân công chi tiết [PHAN_CONG_CONG_VIEC.md](../docs/PHAN_CONG_CONG_VIEC.md) | Nhóm họp thống nhất vai trò TV1, TV2, TV3 theo thế mạnh từng bạn |
+
+---
+
+## PHẦN 1: NHẬT KÝ CỦA THÀNH VIÊN 1 ([TV1])
+* **Họ và tên:** ...  
+* **MSSV:** ...  
+* **Phạm vi phụ trách:** Xác thực (U01-U03), Hồ sơ cá nhân (U04), Bạn bè (U05-U08), Quản lý User Admin (A01), Lịch sử Login (A02).
+
+| STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| *Mẫu* | `10/11/2026` | *ChatGPT 4o* | *Validate mật khẩu mạnh U01* | *"Viết hàm regex kiểm tra pass >=8 ký tự có hoa thường số ký tự đặc biệt"* | *Sinh method isValidPassword trong AccountBUS* | *Đã thêm regex tiếng Việt, viết 4 unit test trong UserBusTest để kiểm tra* | `tv1/feat-auth-login` |
+| 1 | | | | | | | |
+| 2 | | | | | | | |
+| 3 | | | | | | | |
+
+---
+
+## PHẦN 2: NHẬT KÝ CỦA THÀNH VIÊN 2 ([TV2])
+* **Họ và tên:** ...  
+* **MSSV:** ...  
+* **Phạm vi phụ trách:** Khung chat chính (U09), Tìm kiếm & xóa tin nhắn (U10), Nhóm trò chuyện & E2EE (U11), Quản lý nhóm Admin (A03).
+
+| STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| *Mẫu* | `11/11/2026` | *Claude 3.5 Sonnet* | *Vẽ bong bóng chat Swing U09* | *"Tạo custom JPanel vẽ tin nhắn có bo góc và phân biệt màu người gửi người nhận"* | *Code lớp BubbleMessagePanel kế thừa JPanel paintComponent* | *Chỉnh lại padding, gắn font tiếng Việt AppFont và sửa lỗi nhấp nháy khi cuộn* | `tv2/feat-chat-bubbles` |
+| 1 | | | | | | | |
+| 2 | | | | | | | |
+| 3 | | | | | | | |
+
+---
+
+## PHẦN 3: NHẬT KÝ CỦA THÀNH VIÊN 3 ([TV3])
+* **Họ và tên:** ...  
+* **MSSV:** ...  
+* **Phạm vi phụ trách:** Trợ lý AI Gợi ý tin nhắn (U12), Báo cáo Spam (A04), Thống kê JFreeChart (A05-A09), PostgreSQL Scripts.
+
+| STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
+| :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| *Mẫu* | `12/11/2026` | *Gemini 1.5 Pro* | *Vẽ biểu đồ đăng ký mới A06* | *"Sử dụng JFreeChart tạo TimeSeriesChart hiển thị lượng user đăng ký theo ngày"* | *Sinh mã tích hợp ChartFactory.createTimeSeriesChart và gán theme FlatLaf* | *Đổi màu đường biểu đồ cho trùng theme PRIMARY, thêm dữ liệu MockDataSeeder* | `tv3/feat-stats-jfreechart` |
+| 1 | | | | | | | |
+| 2 | | | | | | | |
+| 3 | | | | | | | |
+

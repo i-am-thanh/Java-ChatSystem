@@ -1,0 +1,77 @@
+# SƠ ĐỒ THIẾT KẾ CƠ SỞ DỮ LIỆU (DATABASE ERD)
+
+```mermaid
+erDiagram
+    USERS ||--o{ FRIEND_REQUESTS : "sends/receives"
+    USERS ||--o{ FRIENDSHIPS : "participates"
+    USERS ||--o{ BLOCKS : "blocks"
+    USERS ||--o{ CONVERSATION_MEMBERS : "belongs_to"
+    USERS ||--o{ MESSAGES : "sends"
+    USERS ||--o{ MESSAGE_DELETIONS : "deletes_for_me"
+    USERS ||--o{ LOGIN_HISTORY : "records"
+    USERS ||--o{ APP_OPEN_EVENTS : "triggers"
+    USERS ||--o{ SPAM_REPORTS : "reports/reported"
+
+    CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : "contains"
+    CONVERSATIONS ||--o{ MESSAGES : "contains"
+    MESSAGES ||--o{ MESSAGE_DELETIONS : "deleted_by"
+
+    USERS {
+        bigint id PK
+        varchar username UK
+        varchar password_hash
+        varchar full_name
+        varchar address
+        date date_of_birth
+        varchar gender
+        varchar email UK
+        varchar status
+        boolean is_online
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    FRIENDSHIPS {
+        bigint id PK
+        bigint user1_id FK
+        bigint user2_id FK
+        timestamp created_at
+    }
+
+    CONVERSATIONS {
+        bigint id PK
+        varchar name
+        varchar type
+        boolean is_encrypted
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    CONVERSATION_MEMBERS {
+        bigint id PK
+        bigint conversation_id FK
+        bigint user_id FK
+        varchar role
+        timestamp joined_at
+    }
+
+    MESSAGES {
+        bigint id PK
+        bigint conversation_id FK
+        bigint sender_id FK
+        text content
+        boolean is_recalled
+        timestamp created_at
+    }
+
+    SPAM_REPORTS {
+        bigint id PK
+        bigint reporter_id FK
+        bigint reported_user_id FK
+        bigint message_id FK
+        text reason
+        varchar status
+        timestamp reported_at
+    }
+```
+
