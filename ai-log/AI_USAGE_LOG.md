@@ -28,9 +28,9 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 ---
 
 ## PHẦN 1: NHẬT KÝ CỦA THÀNH VIÊN 1 ([TV1])
-* **Họ và tên:** ...  
+* **Họ và tên:** Vy  
 * **MSSV:** ...  
-* **Phạm vi phụ trách:** Xác thực (U01-U03), Hồ sơ cá nhân (U04), Bạn bè (U05-U08), Quản lý User Admin (A01), Lịch sử Login (A02).
+* **Phạm vi phụ trách:** Xác thực (U01-U03), Hồ sơ cá nhân (U04), Bạn bè (U05-U08), Quản lý User Admin (A01), Lịch sử Login (A02), tổng hợp báo cáo.
 
 | STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -42,9 +42,9 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 ---
 
 ## PHẦN 2: NHẬT KÝ CỦA THÀNH VIÊN 2 ([TV2])
-* **Họ và tên:** ...  
+* **Họ và tên:** Trang  
 * **MSSV:** ...  
-* **Phạm vi phụ trách:** Khung chat chính (U09), Tìm kiếm & xóa tin nhắn (U10), Nhóm trò chuyện & E2EE (U11), Quản lý nhóm Admin (A03).
+* **Phạm vi phụ trách:** Khung chat chính (U09), Tìm kiếm & xóa tin nhắn (U10), Nhóm trò chuyện & E2EE (U11), giao diện LLM & báo spam (U12), Quản lý nhóm Admin (A03), khung ứng dụng.
 
 | STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -56,14 +56,14 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 ---
 
 ## PHẦN 3: NHẬT KÝ CỦA THÀNH VIÊN 3 ([TV3])
-* **Họ và tên:** ...  
+* **Họ và tên:** Thành (nhóm trưởng)  
 * **MSSV:** ...  
-* **Phạm vi phụ trách:** Trợ lý AI Gợi ý tin nhắn (U12), Báo cáo Spam (A04), Thống kê JFreeChart (A05-A09), PostgreSQL Scripts.
+* **Phạm vi phụ trách:** Nghiệp vụ LLM & báo spam phía user (USR-03.12, USR-05.01), Báo cáo Spam (A04), Thống kê JFreeChart (A05-A09), ghép SQL & dữ liệu mẫu, đóng gói.
 
 | STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | *Mẫu* | `12/11/2026` | *Gemini 1.5 Pro* | *Vẽ biểu đồ đăng ký mới A06* | *"Sử dụng JFreeChart tạo TimeSeriesChart hiển thị lượng user đăng ký theo ngày"* | *Sinh mã tích hợp ChartFactory.createTimeSeriesChart và gán theme FlatLaf* | *Đổi màu đường biểu đồ cho trùng theme PRIMARY, thêm dữ liệu MockDataSeeder* | `tv3/feat-stats-jfreechart` |
-| 1 | | | | | | | |
+| 1 | `11/11/2026` | Claude (claude-opus-5-5) | Đồng bộ repo với bảng phân công điều chỉnh | "Đọc repo, đối chiếu PhanCong và Requirement Analysis, sửa các chỗ lệch," | Thêm `MessageStatus`, trường thu hồi/trạng thái cho `Message`, `cleared_before`; bỏ `DISMISSED`; khung `SpamReportBUS/DAO`, `LlmAssistBUS`; sửa SQL 00-03, 90 (BCrypt, ràng buộc); cập nhật tài liệu, `KE_HOACH_V1.md` | *đã kiểm tra các file có bị thiếu sót hoặc thêm bớt hay không)* | chưa commit |
 | 2 | | | | | | | |
 | 3 | | | | | | | |
 

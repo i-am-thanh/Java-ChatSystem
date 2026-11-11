@@ -35,8 +35,9 @@ ChatSystem/
 │       │   ├── friend/                       (U05: FriendList, U06: FriendRequest, U07: UserSearch, U08: ConfirmBlock)
 │       │   ├── chat/                         (U09: ChatPanel, U10: MessageSearchDelete, U12: LlmAssist, ReportSpam)
 │       │   └── group/                        (U11: GroupDialog tạo & quản lý nhóm, phân quyền Admin, E2EE)
-│       ├── bus/                              (LAYER 2: BUSINESS LOGIC - AccountBUS, FriendBUS, ChatBUS, GroupBUS)
-│       └── dao/                              (LAYER 3: DATA ACCESS - AccountDAO, FriendDAO, ChatDAO, GroupDAO)
+│       ├── bus/                              (LAYER 2: BUSINESS LOGIC - AccountBUS, FriendBUS, ChatBUS, GroupBUS,
+│       │                                      SpamReportBUS, LlmAssistBUS)
+│       └── dao/                              (LAYER 3: DATA ACCESS - AccountDAO, FriendDAO, ChatDAO, GroupDAO, SpamReportDAO)
 │
 ├── admin/                                    (Phân hệ dành cho Quản Trị Viên)
 │   ├── pom.xml                               (Phụ thuộc vn.chat:common, jfreechart)
@@ -55,19 +56,19 @@ ChatSystem/
 │
 ├── script/                                   (Mã nguồn SQL PostgreSQL 14+)
 │   ├── 00_create_database.sql
-│   ├── 01_accounts_social.sql                (TV1)
-│   ├── 02_chat_groups.sql                    (TV2)
-│   ├── 03_activity_spam.sql                  (TV3)
+│   ├── 01_accounts_social.sql                (TV1: users, bạn bè, block, login_history)
+│   ├── 02_chat_groups.sql                    (TV2: hội thoại, thành viên, tin nhắn, xóa tin)
+│   ├── 03_activity_spam.sql                  (TV3: app_open_events, spam_reports)
 │   ├── 90_seed.sql                           (Seed data đồng bộ MockDataSeeder)
 │   └── README.md
 │
-├── ai-log/                                   (Quy định sử dụng AI & Nhật ký đóng góp AI chuẩn HCMUS)
-│   ├── RULES_AI_USAGE.md                     (Nguyên tắc liêm chính học thuật và quy tắc dùng AI cho nhóm)
+├── ai-log/                                   (Nhật ký sử dụng AI của từng thành viên)
 │   └── AI_USAGE_LOG.md                       (File nhật ký tự động ghi nhận đóng góp AI của từng bạn)
 │
 └── docs/                                     (Tài liệu đồ án, phân công, quy ước commit)
     ├── GIT_COMMIT_CONVENTION.md              (Quy chuẩn commit [Name] <type>(module): ...)
-    ├── PHAN_CONG_CONG_VIEC.md                (Bảng phân công 14 module, 58 chức năng cho 3 thành viên)
+    ├── PHAN_CONG_CONG_VIEC.md                (Bảng phân công 14 module, 79 FR cho 3 thành viên)
+    ├── KE_HOACH_V1.md                        (Lịch làm việc và mốc nộp Final project lần 1)
     ├── database/ERD.md
     └── screenshots/README.md
 ```
@@ -129,24 +130,24 @@ java -jar admin/target/admin-1.0.0.jar
 
 ## 4. Tài khoản Mẫu Thử nghiệm (Mock Accounts)
 
-Hệ thống đã nạp sẵn bộ dữ liệu mẫu tiếng Việt phong phú để chấm điểm và demo Version 1:
+Hệ thống đã nạp sẵn bộ dữ liệu mẫu tiếng Việt để demo Version 1. Mật khẩu mẫu đáp ứng chính sách mật khẩu (tối thiểu 8 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt); trong `90_seed.sql` mật khẩu được lưu dạng BCrypt.
 
 | Tên đăng nhập | Mật khẩu | Họ và tên | Vai trò / Trạng thái |
 |---|---|---|---|
-| `admin` | `admin123` | Quản Trị Viên Hệ Thống | Quản trị viên (Đăng nhập AdminApp) |
-| `nguyenvana` | `pass123` | Nguyễn Văn An | User (Có nhiều bạn bè, nhóm chat Đồ án) |
-| `tranthib` | `pass123` | Trần Thị Bích | User (Admin nhóm Hội bạn cấp 3) |
-| `lequangc` | `pass123` | Lê Quang Cường | User (Admin CLB Tin học HCMUS) |
-| `phamthid` | `pass123` | Phạm Thị Dung | User (Thành viên nhóm đồ án) |
-| `hoangvane` | `pass123` | Hoàng Văn Em | User |
-| `nguyenlocked` | `pass123` | Nguyễn Văn Bị Khóa | Tài khoản bị khóa (Test thông báo lỗi khi login) |
-| `spammer01` | `pass123` | Trần Quảng Cáo Rác | Tài khoản vi phạm (Được tạo để test A04/U12) |
+| `admin` | `Admin@123` | Quản Trị Viên Hệ Thống | Quản trị viên (Đăng nhập AdminApp) |
+| `nguyenvana` | `Pass@123` | Nguyễn Văn An | User (Có nhiều bạn bè, nhóm chat Đồ án) |
+| `tranthib` | `Pass@123` | Trần Thị Bích | User (Admin nhóm Hội bạn cấp 3) |
+| `lequangc` | `Pass@123` | Lê Quang Cường | User (Admin CLB Tin học HCMUS) |
+| `phamthid` | `Pass@123` | Phạm Thị Dung | User (Thành viên nhóm đồ án) |
+| `hoangvane` | `Pass@123` | Hoàng Văn Em | User |
+| `nguyenlocked` | `Pass@123` | Nguyễn Văn Bị Khóa | Tài khoản bị khóa (Test thông báo lỗi khi login) |
+| `spammer01` | `Pass@123` | Trần Quảng Cáo Rác | Tài khoản vi phạm (Được tạo để test A04/U12) |
 
 > 💡 **Tính năng tiện lợi tại màn hình Đăng nhập (U01):** Có sẵn menu thả xuống **"⚡ Chọn nhanh tài khoản thử nghiệm"** giúp chuyển đổi nhanh chóng giữa các tài khoản người dùng mà không cần gõ lại mật khẩu!
 
 ---
 
-## 5. Danh mục Chức năng Hoàn thành trong Version 1
+## 5. Phạm vi chức năng Version 1 (mục tiêu, đang triển khai)
 
 ### Phân hệ Người Dùng (U01 - U12):
 - **U01 - Đăng nhập:** Đăng nhập an toàn, bắt lỗi trạng thái tài khoản bị khóa, chuyển hướng đến MainFrame.
@@ -159,7 +160,7 @@ Hệ thống đã nạp sẵn bộ dữ liệu mẫu tiếng Việt phong phú �
 - **U08 - Modal xác nhận hủy kết bạn & chặn:** Giải thích chi tiết hệ quả quy tắc chặn tài khoản.
 - **U09 - Đoạn chat:** Danh sách cuộc trò chuyện, khung chat tin nhắn bong bóng theo thời gian thực, huy hiệu trực tuyến và bảo mật.
 - **U10 - Tìm kiếm & Xóa tin nhắn:** Tìm kiếm tin nhắn theo từ khóa trong 1 cuộc trò chuyện hoặc toàn bộ, tính năng "Xóa đối với tôi" vs "Thu hồi với mọi người".
-- **U11 - Nhóm chat:** Tạo nhóm (tối thiểu 1 thành viên), đổi tên nhóm, thêm/xóa thành viên (chỉ Admin được xóa), gán quyền Admin, huy hiệu và cài đặt mã hóa đầu cuối E2EE.
+- **U11 - Nhóm chat:** Tạo nhóm (ít nhất 1 thành viên khác ngoài người tạo, tối đa 3 admin), đổi tên nhóm, thêm/xóa thành viên (chỉ Admin được xóa), gán quyền Admin, huy hiệu và cài đặt mã hóa đầu cuối E2EE.
 - **U12 - Trợ lý AI (LLM Assist) & Báo cáo Spam:** Gợi ý/viết lại tin nhắn theo nhiều văn phong bằng AI mock, modal báo cáo vi phạm người dùng.
 
 ### Phân hệ Quản Trị Viên (A01 - A09):
@@ -173,3 +174,14 @@ Hệ thống đã nạp sẵn bộ dữ liệu mẫu tiếng Việt phong phú �
 - **A08 - Thống kê người dùng hoạt động:** Lọc theo khoảng thời gian, thống kê số lần mở app, số người chat trực tiếp, số nhóm tham gia, hỗ trợ lọc theo toán tử `=`, `<`, `>`.
 - **A09 - Biểu đồ người dùng hoạt động:** Biểu đồ đường JFreeChart trực quan hóa số lượng người dùng kích hoạt/mở ứng dụng theo 12 tháng của năm được chọn.
 
+---
+
+## 6. Thành viên và phân công
+
+| Mã | Thành viên | Phạm vi chính |
+|---|---|---|
+| TV1 | Vy | Tài khoản, bạn bè, quản trị người dùng, nhật ký đăng nhập (U01-U08, A01, A02); tổng hợp báo cáo |
+| TV2 | Trang | Chat riêng, nhóm, quản trị nhóm (U09-U12, A03); khung ứng dụng |
+| TV3 | Thành (nhóm trưởng) | Spam, LLM, thống kê, biểu đồ (A04-A09); ghép SQL, dữ liệu mẫu, đóng gói |
+
+Chi tiết: [`docs/PHAN_CONG_CONG_VIEC.md`](docs/PHAN_CONG_CONG_VIEC.md). Lịch và mốc nộp: [`docs/KE_HOACH_V1.md`](docs/KE_HOACH_V1.md).

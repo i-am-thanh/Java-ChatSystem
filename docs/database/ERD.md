@@ -15,6 +15,7 @@ erDiagram
     CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : "contains"
     CONVERSATIONS ||--o{ MESSAGES : "contains"
     MESSAGES ||--o{ MESSAGE_DELETIONS : "deleted_by"
+    MESSAGES ||--o{ SPAM_REPORTS : "evidence"
 
     USERS {
         bigint id PK
@@ -29,6 +30,44 @@ erDiagram
         boolean is_online
         timestamp created_at
         timestamp updated_at
+    }
+
+    FRIEND_REQUESTS {
+        bigint id PK
+        bigint sender_id FK
+        bigint receiver_id FK
+        varchar status
+        timestamp created_at
+    }
+
+    BLOCKS {
+        bigint id PK
+        bigint blocker_id FK
+        bigint blocked_id FK
+        timestamp created_at
+    }
+
+    LOGIN_HISTORY {
+        bigint id PK
+        bigint user_id FK
+        varchar username
+        varchar full_name
+        varchar ip_address
+        varchar device_info
+        timestamp login_time
+    }
+
+    APP_OPEN_EVENTS {
+        bigint id PK
+        bigint user_id FK
+        timestamp opened_at
+    }
+
+    MESSAGE_DELETIONS {
+        bigint id PK
+        bigint message_id FK
+        bigint user_id FK
+        timestamp deleted_at
     }
 
     FRIENDSHIPS {
@@ -53,6 +92,7 @@ erDiagram
         bigint user_id FK
         varchar role
         timestamp joined_at
+        timestamp cleared_before
     }
 
     MESSAGES {
@@ -60,7 +100,9 @@ erDiagram
         bigint conversation_id FK
         bigint sender_id FK
         text content
-        boolean is_recalled
+        varchar status
+        timestamp recalled_at
+        bigint recalled_by FK
         timestamp created_at
     }
 
