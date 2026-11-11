@@ -6,11 +6,11 @@ Thư mục này chứa toàn bộ mã nguồn script SQL thiết kế cơ sở d
 
 ## 1. Danh mục các file script theo thứ tự thực thi
 
-1. `00_create_database.sql`: Khởi tạo cơ sở dữ liệu `chat_system_db` và các Extension mật mã (`pgcrypto`, `uuid-ossp`).
-2. `01_accounts_social.sql` [TV1]: Bảng `users`, `friend_requests`, `friendships`, `blocks`.
-3. `02_chat_groups.sql` [TV2]: Bảng `conversations`, `conversation_members`, `messages`, `message_deletions`.
-4. `03_activity_spam.sql` [TV3]: Bảng `login_history`, `app_open_events`, `spam_reports`.
-5. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (14 người dùng, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
+1. `00_create_database.sql` [TV3]: Tạo cơ sở dữ liệu `chat_system_db` (UTF8, template0, không ghi cứng locale nên chạy được trên PostgreSQL cho Windows).
+2. `01_accounts_social.sql` [TV1]: Extension `pgcrypto`; bảng `users`, `friend_requests`, `friendships`, `blocks`, `login_history`.
+3. `02_chat_groups.sql` [TV2]: Bảng `conversations`, `conversation_members` (có `cleared_before`), `messages` (có `status`, `recalled_at`, `recalled_by`), `message_deletions`.
+4. `03_activity_spam.sql` [TV3]: Bảng `app_open_events`, `spam_reports`.
+5. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (14 người dùng, mật khẩu BCrypt `Pass@123` / admin `Admin@123`, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
 
 ---
 
@@ -41,13 +41,22 @@ psql -U postgres -f 00_create_database.sql && psql -U postgres -d chat_system_db
 
 ## 3. Hướng dẫn chạy trên pgAdmin 4
 
+Các script không dùng lệnh `\connect` của psql nên chạy được trong Query Tool.
+
 1. Mở **pgAdmin 4** và kết nối tới PostgreSQL Server.
-2. Mở công cụ **Query Tool**.
-3. Mở và thực thi lần lượt từng file theo thứ tự:
-   - `00_create_database.sql`
-   - Chuột phải vào `chat_system_db` chọn **Query Tool**
+2. Mở **Query Tool** trên database `postgres`:
+   - Chạy `00_create_database.sql`. Nếu pgAdmin báo `DROP DATABASE cannot run inside a transaction block`, bôi đen và chạy từng câu lệnh một.
+3. Refresh danh sách Databases, chuột phải vào `chat_system_db` chọn **Query Tool**, rồi chạy lần lượt:
    - Chạy `01_accounts_social.sql`
    - Chạy `02_chat_groups.sql`
    - Chạy `03_activity_spam.sql`
    - Chạy `90_seed.sql`
 
+---
+
+## 4. Ghi chú ràng buộc dành cho DAO
+
+- `friendships`: mỗi cặp bạn chỉ lưu một dòng với `user1_id < user2_id`; DAO sắp xếp hai id trước khi INSERT hoặc tìm kiếm.
+- `friend_requests`, `spam_reports`: có unique index trên cặp người gửi/nhận khi `status = 'PENDING'`, nên gửi trùng sẽ lỗi `23505` (unique_violation); BUS nên kiểm tra trước để báo lỗi thân thiện.
+- `messages`: tin chưa thu hồi có `recalled_at IS NULL`. Tin bị ẩn với một người nếu nằm trong `message_deletions` của họ hoặc `created_at <= conversation_members.cleared_before`.
+- Đã chạy thử toàn bộ 00 → 90 trên PostgreSQL 16 trống (11/11/2026).

@@ -1,10 +1,11 @@
 -- ============================================================================
--- SCRIPT 00: CREATE DATABASE & EXTENSIONS
+-- SCRIPT 00: CREATE DATABASE [TV3]
 -- Project: Java Desktop Chat System (HCMUS - Java Application Programming)
 -- Database Engine: PostgreSQL 14+
+-- Chạy khi đang kết nối vào database "postgres".
 -- ============================================================================
 
--- Terminate active connections if recreating
+-- Ngắt các kết nối đang mở nếu tạo lại database
 SELECT pg_terminate_backend(pg_stat_activity.pid)
 FROM pg_stat_activity
 WHERE pg_stat_activity.datname = 'chat_system_db'
@@ -12,18 +13,11 @@ WHERE pg_stat_activity.datname = 'chat_system_db'
 
 DROP DATABASE IF EXISTS chat_system_db;
 
+-- Không ghi cứng LC_COLLATE/LC_CTYPE: tên locale 'en_US.UTF-8' không tồn tại
+-- trên PostgreSQL cài trên Windows (NFR-01). Dùng template0 + UTF8 để chạy được mọi nơi.
 CREATE DATABASE chat_system_db
-    WITH 
+    WITH
     OWNER = postgres
+    TEMPLATE = template0
     ENCODING = 'UTF8'
-    LC_COLLATE = 'en_US.UTF-8'
-    LC_CTYPE = 'en_US.UTF-8'
-    TABLESPACE = pg_default
     CONNECTION LIMIT = -1;
-
-\connect chat_system_db
-
--- Useful extensions for security & hashing
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
-

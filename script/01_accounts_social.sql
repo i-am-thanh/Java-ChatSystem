@@ -1,16 +1,18 @@
 -- ============================================================================
--- SCRIPT 01: ACCOUNTS & SOCIAL MODULE [TV1]
+-- SCRIPT 01: ACCOUNTS, SOCIAL & LOGIN HISTORY [TV1]
 -- Project: Java Desktop Chat System
--- Tables: users, friend_requests, friendships, blocks
+-- Tables: users, friend_requests, friendships, blocks, login_history
+-- Chạy trên database chat_system_db (psql -d chat_system_db hoặc Query Tool của DB đó).
 -- ============================================================================
 
-\connect chat_system_db;
+-- pgcrypto: dùng crypt()/gen_salt('bf') để seed mật khẩu dạng BCrypt (NFR-10)
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Table: users
 CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL, -- BCrypt, không lưu plaintext (NFR-10)
     full_name VARCHAR(100) NOT NULL,
     address VARCHAR(255),
     date_of_birth DATE,
@@ -34,19 +36,23 @@ CREATE TABLE IF NOT EXISTS friend_requests (
     receiver_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED')),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_friend_req_not_self CHECK (sender_id <> receiver_id)
+    CONSTRAINT chk_friend_req_not_self CHECK (sender_id <> receiver_id) -- BR-02.01
 );
 
 CREATE INDEX idx_friend_req_receiver ON friend_requests (receiver_id, status);
 CREATE INDEX idx_friend_req_sender ON friend_requests (sender_id, status);
+-- BR-02.02: không có hai lời mời PENDING trùng cặp người gửi/nhận
+CREATE UNIQUE INDEX uq_friend_req_pending ON friend_requests (sender_id, receiver_id)
+    WHERE status = 'PENDING';
 
 -- 3. Table: friendships
+-- Mỗi cặp bạn lưu một dòng, luôn user1_id < user2_id (DAO phải sắp xếp trước khi INSERT/SELECT).
 CREATE TABLE IF NOT EXISTS friendships (
     id BIGSERIAL PRIMARY KEY,
     user1_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     user2_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_friendship_not_self CHECK (user1_id <> user2_id),
+    CONSTRAINT chk_friendship_order CHECK (user1_id < user2_id),
     CONSTRAINT uq_friendship_pair UNIQUE (user1_id, user2_id)
 );
 
@@ -66,3 +72,17 @@ CREATE TABLE IF NOT EXISTS blocks (
 CREATE INDEX idx_blocks_blocker ON blocks (blocker_id);
 CREATE INDEX idx_blocks_blocked ON blocks (blocked_id);
 
+-- 5. Table: login_history (ADM-01.10, ADM-02)
+CREATE TABLE IF NOT EXISTS login_history (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    username VARCHAR(50) NOT NULL,
+    full_name VARCHAR(100) NOT NULL,
+    ip_address VARCHAR(45) NOT NULL,
+    device_info VARCHAR(255) NOT NULL,
+    login_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_login_history_time ON login_history (login_time DESC);
+CREATE INDEX idx_login_history_user ON login_history (user_id);
+CREATE INDEX idx_login_history_username ON login_history (username);
