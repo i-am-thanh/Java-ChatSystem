@@ -2,8 +2,7 @@ package vn.chat.common.enums;
 
 public enum SpamReportStatus {
     PENDING("Chờ xử lý"),
-    RESOLVED("Đã xử lý (Khóa TK)"),
-    DISMISSED("Bác bỏ / Bỏ qua");
+    RESOLVED("Đã xử lý");
 
     private final String displayName;
 

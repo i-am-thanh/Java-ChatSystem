@@ -4,7 +4,6 @@ import vn.chat.common.model.Conversation;
 import vn.chat.common.model.Message;
 import vn.chat.user.dao.ChatDAO;
 
-import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 
@@ -41,11 +40,37 @@ public class ChatBUS {
     }
 
     /**
-     * TODO: [TV2] Tìm kiếm tin nhắn theo từ khóa hoặc ngày (U10)
+     * TODO: [TV2] Tìm chuỗi trong lịch sử chat với một người (USR-03.08, U10).
+     * Không trả về tin đã xóa phía userId, tin đã thu hồi, hoặc tin trước mốc cleared_before.
      */
-    public List<Message> searchMessages(long conversationId, String keyword, LocalDateTime from, LocalDateTime to) {
-        // TODO: [TV2] Lọc tin nhắn theo điều kiện tìm kiếm
+    public List<Message> searchMessages(long userId, long conversationId, String keyword) {
+        // TODO: [TV2] Lọc tin nhắn theo từ khóa
         return Collections.emptyList();
+    }
+
+    /**
+     * TODO: [TV2] Tìm chuỗi trong lịch sử chat với tất cả mọi người (USR-03.10, U10).
+     * Kết quả mang conversationId để nhảy tới cuộc trò chuyện (USR-03.11).
+     */
+    public List<Message> searchAllConversations(long userId, String keyword) {
+        // TODO: [TV2] Lọc tin nhắn theo từ khóa trên mọi cuộc trò chuyện của userId
+        return Collections.emptyList();
+    }
+
+    /**
+     * TODO: [TV2] Xóa toàn bộ lịch sử chat phía userId (USR-03.06).
+     * Chỉ đặt cleared_before cho thành viên này, không xóa dữ liệu của người còn lại.
+     */
+    public boolean clearHistory(long conversationId, long userId) {
+        // TODO: [TV2] Cập nhật ConversationMember.clearedBefore = now
+        return chatDAO.clearHistory(conversationId, userId);
+    }
+
+    /**
+     * TODO: [TV2] Đánh dấu đã đọc các tin trong cuộc trò chuyện (MessageStatus.READ).
+     */
+    public void markAsRead(long conversationId, long readerId) {
+        // TODO: [TV2] Cập nhật trạng thái tin nhắn
     }
 
     /**

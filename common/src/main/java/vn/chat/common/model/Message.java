@@ -1,5 +1,7 @@
 package vn.chat.common.model;
 
+import vn.chat.common.enums.MessageStatus;
+
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
@@ -10,11 +12,13 @@ public class Message implements Serializable {
     private Long conversationId;
     private Long senderId;
     private String content;
-    private boolean recalled;
+    private MessageStatus status;
+    private LocalDateTime recalledAt;   // null = chưa thu hồi
+    private Long recalledBy;
     private LocalDateTime createdAt;
 
     public Message() {
-        this.recalled = false;
+        this.status = MessageStatus.SENT;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -23,7 +27,7 @@ public class Message implements Serializable {
         this.conversationId = conversationId;
         this.senderId = senderId;
         this.content = content;
-        this.recalled = false;
+        this.status = MessageStatus.SENT;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -59,12 +63,39 @@ public class Message implements Serializable {
         this.content = content;
     }
 
-    public boolean isRecalled() {
-        return recalled;
+    public MessageStatus getStatus() {
+        return status;
     }
 
-    public void setRecalled(boolean recalled) {
-        this.recalled = recalled;
+    public void setStatus(MessageStatus status) {
+        this.status = status;
+    }
+
+    /** Tin đã bị thu hồi (với mọi người) hay chưa. */
+    public boolean isRecalled() {
+        return recalledAt != null;
+    }
+
+    /** Thu hồi tin nhắn với mọi người (USR-03.07). */
+    public void recall(Long userId) {
+        this.recalledBy = userId;
+        this.recalledAt = LocalDateTime.now();
+    }
+
+    public LocalDateTime getRecalledAt() {
+        return recalledAt;
+    }
+
+    public void setRecalledAt(LocalDateTime recalledAt) {
+        this.recalledAt = recalledAt;
+    }
+
+    public Long getRecalledBy() {
+        return recalledBy;
+    }
+
+    public void setRecalledBy(Long recalledBy) {
+        this.recalledBy = recalledBy;
     }
 
     public LocalDateTime getCreatedAt() {

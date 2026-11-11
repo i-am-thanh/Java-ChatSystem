@@ -17,98 +17,98 @@ public class MockDataSeeder {
         // ==========================================
         // 1. SEED USERS
         // ==========================================
-        User admin = new User(db.nextUserId(), "admin", "admin123", "Quản Trị Viên Hệ Thống",
+        User admin = new User(db.nextUserId(), "admin", "Admin@123", "Quản Trị Viên Hệ Thống",
                 "227 Nguyễn Văn Cừ, Quận 5, TP.HCM", LocalDate.of(1995, 1, 15), Gender.MALE,
                 "admin@chat.vn", AccountStatus.ACTIVE);
         admin.setOnline(true);
         admin.setCreatedAt(LocalDateTime.of(2025, 1, 10, 8, 0));
         db.getUsers().add(admin);
 
-        User u1 = new User(db.nextUserId(), "nguyenvana", "pass123", "Nguyễn Văn An",
+        User u1 = new User(db.nextUserId(), "nguyenvana", "Pass@123", "Nguyễn Văn An",
                 "Hoàn Kiếm, Hà Nội", LocalDate.of(2003, 5, 20), Gender.MALE,
                 "nguyenvana@gmail.com", AccountStatus.ACTIVE);
         u1.setOnline(true);
         u1.setCreatedAt(LocalDateTime.of(2025, 2, 14, 9, 30));
         db.getUsers().add(u1);
 
-        User u2 = new User(db.nextUserId(), "tranthib", "pass123", "Trần Thị Bích",
+        User u2 = new User(db.nextUserId(), "tranthib", "Pass@123", "Trần Thị Bích",
                 "Quận 1, TP Hồ Chí Minh", LocalDate.of(2004, 8, 12), Gender.FEMALE,
                 "tranthib@gmail.com", AccountStatus.ACTIVE);
         u2.setOnline(true);
         u2.setCreatedAt(LocalDateTime.of(2025, 3, 5, 14, 15));
         db.getUsers().add(u2);
 
-        User u3 = new User(db.nextUserId(), "lequangc", "pass123", "Lê Quang Cường",
+        User u3 = new User(db.nextUserId(), "lequangc", "Pass@123", "Lê Quang Cường",
                 "Hải Châu, Đà Nẵng", LocalDate.of(2003, 11, 2), Gender.MALE,
                 "lequangc@gmail.com", AccountStatus.ACTIVE);
         u3.setOnline(false);
         u3.setCreatedAt(LocalDateTime.of(2025, 3, 20, 10, 0));
         db.getUsers().add(u3);
 
-        User u4 = new User(db.nextUserId(), "phamthid", "pass123", "Phạm Thị Dung",
+        User u4 = new User(db.nextUserId(), "phamthid", "Pass@123", "Phạm Thị Dung",
                 "Ninh Kiều, Cần Thơ", LocalDate.of(2004, 2, 28), Gender.FEMALE,
                 "phamthid@gmail.com", AccountStatus.ACTIVE);
         u4.setOnline(true);
         u4.setCreatedAt(LocalDateTime.of(2025, 4, 10, 16, 45));
         db.getUsers().add(u4);
 
-        User u5 = new User(db.nextUserId(), "hoangvane", "pass123", "Hoàng Văn Em",
+        User u5 = new User(db.nextUserId(), "hoangvane", "Pass@123", "Hoàng Văn Em",
                 "Ngô Quyền, Hải Phòng", LocalDate.of(2002, 7, 19), Gender.MALE,
                 "hoangvane@gmail.com", AccountStatus.ACTIVE);
         u5.setOnline(false);
         u5.setCreatedAt(LocalDateTime.of(2025, 5, 18, 11, 20));
         db.getUsers().add(u5);
 
-        User u6 = new User(db.nextUserId(), "vothif", "pass123", "Võ Thị Phượng",
+        User u6 = new User(db.nextUserId(), "vothif", "Pass@123", "Võ Thị Phượng",
                 "Phú Nhuận, TP Hồ Chí Minh", LocalDate.of(2003, 9, 9), Gender.FEMALE,
                 "vothif@gmail.com", AccountStatus.ACTIVE);
         u6.setOnline(true);
         u6.setCreatedAt(LocalDateTime.of(2025, 6, 22, 13, 0));
         db.getUsers().add(u6);
 
-        User u7 = new User(db.nextUserId(), "dangvang", "pass123", "Đặng Văn Giang",
+        User u7 = new User(db.nextUserId(), "dangvang", "Pass@123", "Đặng Văn Giang",
                 "Nha Trang, Khánh Hòa", LocalDate.of(2001, 12, 1), Gender.MALE,
                 "dangvang@gmail.com", AccountStatus.ACTIVE);
         u7.setOnline(false);
         u7.setCreatedAt(LocalDateTime.of(2025, 7, 12, 18, 30));
         db.getUsers().add(u7);
 
-        User u8 = new User(db.nextUserId(), "buithih", "pass123", "Bùi Thị Hạnh",
+        User u8 = new User(db.nextUserId(), "buithih", "Pass@123", "Bùi Thị Hạnh",
                 "TP Vũng Tàu", LocalDate.of(2004, 4, 15), Gender.FEMALE,
                 "buithih@gmail.com", AccountStatus.ACTIVE);
         u8.setOnline(false);
         u8.setCreatedAt(LocalDateTime.of(2025, 8, 3, 8, 10));
         db.getUsers().add(u8);
 
-        User u9 = new User(db.nextUserId(), "donamk", "pass123", "Đỗ Nam Khánh",
+        User u9 = new User(db.nextUserId(), "donamk", "Pass@123", "Đỗ Nam Khánh",
                 "Thủ Dầu Một, Bình Dương", LocalDate.of(2002, 3, 25), Gender.MALE,
                 "donamk@gmail.com", AccountStatus.ACTIVE);
         u9.setOnline(true);
         u9.setCreatedAt(LocalDateTime.of(2025, 9, 14, 15, 0));
         db.getUsers().add(u9);
 
-        User u10 = new User(db.nextUserId(), "maihoal", "pass123", "Mai Hoa Lan",
+        User u10 = new User(db.nextUserId(), "maihoal", "Pass@123", "Mai Hoa Lan",
                 "Biên Hòa, Đồng Nai", LocalDate.of(2003, 10, 30), Gender.FEMALE,
                 "maihoal@gmail.com", AccountStatus.ACTIVE);
         u10.setOnline(false);
         u10.setCreatedAt(LocalDateTime.of(2025, 10, 8, 20, 0));
         db.getUsers().add(u10);
 
-        User u11 = new User(db.nextUserId(), "dinhvanm", "pass123", "Đinh Văn Minh",
+        User u11 = new User(db.nextUserId(), "dinhvanm", "Pass@123", "Đinh Văn Minh",
                 "Hạ Long, Quảng Ninh", LocalDate.of(2001, 6, 17), Gender.MALE,
                 "dinhvanm@gmail.com", AccountStatus.ACTIVE);
         u11.setOnline(false);
         u11.setCreatedAt(LocalDateTime.of(2025, 11, 25, 12, 0));
         db.getUsers().add(u11);
 
-        User u12 = new User(db.nextUserId(), "nguyenlocked", "pass123", "Nguyễn Văn Bị Khóa",
+        User u12 = new User(db.nextUserId(), "nguyenlocked", "Pass@123", "Nguyễn Văn Bị Khóa",
                 "Cầu Giấy, Hà Nội", LocalDate.of(2000, 1, 1), Gender.OTHER,
                 "locked@gmail.com", AccountStatus.LOCKED);
         u12.setOnline(false);
         u12.setCreatedAt(LocalDateTime.of(2025, 12, 1, 9, 0));
         db.getUsers().add(u12);
 
-        User uSpam = new User(db.nextUserId(), "spammer01", "pass123", "Trần Quảng Cáo Rác",
+        User uSpam = new User(db.nextUserId(), "spammer01", "Pass@123", "Trần Quảng Cáo Rác",
                 "Toàn Quốc", LocalDate.of(1999, 5, 5), Gender.MALE,
                 "spammer01@spam.com", AccountStatus.LOCKED);
         uSpam.setOnline(false);
@@ -193,23 +193,27 @@ public class MockDataSeeder {
         // Direct messages c1 (u1 and u2)
         Message m1 = new Message(db.nextMessageId(), c1.getId(), u2.getId(), "Chào An! Bạn đã làm xong phần UI Version 1 chưa?");
         m1.setCreatedAt(LocalDateTime.now().minusHours(3));
+        m1.setStatus(MessageStatus.READ);
         db.getMessages().add(m1);
 
         Message m2 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Mình vừa hoàn thành xong toàn bộ màn hình Swing và FlatLaf rồi nhé Bích!");
         m2.setCreatedAt(LocalDateTime.now().minusHours(2).minusMinutes(30));
+        m2.setStatus(MessageStatus.READ);
         db.getMessages().add(m2);
 
         Message m3 = new Message(db.nextMessageId(), c1.getId(), u2.getId(), "Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.");
         m3.setCreatedAt(LocalDateTime.now().minusHours(1));
+        m3.setStatus(MessageStatus.READ);
         db.getMessages().add(m3);
 
         Message m4 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Tin nhắn này bị thu hồi để test tính năng thu hồi");
-        m4.setRecalled(true);
+        m4.recall(u1.getId());
         m4.setCreatedAt(LocalDateTime.now().minusMinutes(45));
         db.getMessages().add(m4);
 
         Message m5 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!");
         m5.setCreatedAt(LocalDateTime.now().minusMinutes(10));
+        m5.setStatus(MessageStatus.DELIVERED); // tin mới nhất: Bích đã nhận, chưa đọc
         db.getMessages().add(m5);
 
         // Group messages g1

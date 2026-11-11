@@ -13,6 +13,8 @@ public class ConversationMember implements Serializable {
     private Long userId;
     private GroupRole role;
     private LocalDateTime joinedAt;
+    /** Mốc "xóa toàn bộ lịch sử" phía thành viên này (USR-03.06); null = chưa xóa. */
+    private LocalDateTime clearedBefore;
 
     public ConversationMember() {
         this.role = GroupRole.MEMBER;
@@ -65,6 +67,14 @@ public class ConversationMember implements Serializable {
 
     public void setJoinedAt(LocalDateTime joinedAt) {
         this.joinedAt = joinedAt;
+    }
+
+    public LocalDateTime getClearedBefore() {
+        return clearedBefore;
+    }
+
+    public void setClearedBefore(LocalDateTime clearedBefore) {
+        this.clearedBefore = clearedBefore;
     }
 }
 

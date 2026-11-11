@@ -18,7 +18,7 @@ public class LoginFrame extends JFrame {
 
     private final AccountBUS accountBUS = new AccountBUS();
     private final JTextField txtUsername = new JTextField("nguyenvana", 20);
-    private final JPasswordField txtPassword = new JPasswordField("pass123", 20);
+    private final JPasswordField txtPassword = new JPasswordField("Pass@123", 20);
     private final JLabel lblMessage = new JLabel(" ");
 
     public LoginFrame() {

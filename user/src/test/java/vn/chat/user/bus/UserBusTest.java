@@ -24,7 +24,7 @@ class UserBusTest {
     @Test
     @DisplayName("Khởi tạo AccountBUS và đăng nhập cơ bản thành công")
     void testBasicLogin() {
-        Optional<User> user = accountBUS.login("nguyenvana", "pass123");
+        Optional<User> user = accountBUS.login("nguyenvana", "Pass@123");
         assertTrue(user.isPresent(), "Người dùng nguyenvana phải tồn tại trong dữ liệu khởi tạo");
     }
 

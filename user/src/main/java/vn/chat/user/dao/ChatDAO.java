@@ -30,6 +30,11 @@ public class ChatDAO {
         return true;
     }
 
+    public boolean clearHistory(long conversationId, long userId) {
+        // TODO: [TV2] Đặt cleared_before cho (conversationId, userId)
+        return true;
+    }
+
     public boolean deleteMessage(long messageId, long userId, boolean forEveryone) {
         // TODO: [TV2] Cập nhật xóa tin nhắn
         return true;
