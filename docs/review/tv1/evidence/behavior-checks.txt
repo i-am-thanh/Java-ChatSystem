@@ -1,0 +1,27 @@
+SEED.counts | users=14, friendships=8, requests=3, blocks=1, loginHistory=6
+SEED.unique-user-id-username-email | PASS
+SEED.social-foreign-keys | PASS
+SEED.friendship-sql-order | PASS
+SEED.main-user-friends | [tranthib:ONLINE, lequangc:OFFLINE, phamthid:ONLINE, hoangvane:OFFLINE]
+SEED.request-statuses | [Chờ chấp nhận]
+SEED.users-blocking-main-user | 0
+SEED.main-user-login-history | 1
+U01.valid-login | PASS
+U01.invalid-password-rejected | PASS
+U01.locked-login-rejected | FAIL
+U01.login-record-created | FAIL
+U05.friend-seed-vs-bus | 4 vs 0
+U06.send-request-persists | FAIL
+A02.empty-range-actual-count | 6 (expected 0; total=6)
+A02.date-filter | FAIL
+U04.profile-update-persists | FAIL
+A01.lock-mutates-mock | PASS
+U02.duplicate-user-rejected | FAIL
+U03.existing-email-reset | PASS
+U03.unknown-email-rejected | PASS
+U03.reset-is-fixed | true
+ENUM.account-status | [Đang hoạt động, Bị khóa]
+ENUM.gender | [Nam, Nữ, Khác]
+ENUM.friend-request-status | [Chờ chấp nhận, Đã đồng ý, Đã từ chối]
+AUDIT.behavior-failures | 6
+INSPECTION_COMPLETE mode=audit failed-expectations=6

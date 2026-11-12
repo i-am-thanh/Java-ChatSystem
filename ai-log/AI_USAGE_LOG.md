@@ -29,13 +29,13 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 
 ## PHẦN 1: NHẬT KÝ CỦA THÀNH VIÊN 1 ([TV1])
 * **Họ và tên:** Vy  
-* **MSSV:** ...  
+* **MSSV:** 24127598
 * **Phạm vi phụ trách:** Xác thực (U01-U03), Hồ sơ cá nhân (U04), Bạn bè (U05-U08), Quản lý User Admin (A01), Lịch sử Login (A02), tổng hợp báo cáo.
 
 | STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | *Mẫu* | `10/11/2026` | *ChatGPT 4o* | *Validate mật khẩu mạnh U01* | *"Viết hàm regex kiểm tra pass >=8 ký tự có hoa thường số ký tự đặc biệt"* | *Sinh method isValidPassword trong AccountBUS* | *Đã thêm regex tiếng Việt, viết 4 unit test trong UserBusTest để kiểm tra* | `tv1/feat-auth-login` |
-| 1 | | | | | | | |
+| 1 | `12/11/2026 16:10:43 (UTC+7)` | Codex (GPT-6) | Kiểm tra chạy thử hai app, duyệt model/enum và liệt kê dữ liệu mẫu còn thiếu cho U01-U08, A01, A02 | "Kiểm tra chạy thử app, duyệt model/enum; liệt kê dữ liệu mẫu còn thiếu cho U01 đến U08, A01, A02" | Sinh driver Java kiểm tra nghiệp vụ và thao tác Swing, script PowerShell chạy lại; duyệt 11 model/7 enum; lập [báo cáo TV1](../docs/review/tv1/TV1_KIEM_TRA_V1.md), lưu log và ảnh 10 màn hình; đề xuất bổ sung mẫu người chặn tài khoản demo, lời mời đã xử lý và nhiều lần đăng nhập | AI đã build thành công, chạy 4/4 test có sẵn đều qua, mở đủ 10 màn hình; kiểm tra bổ sung xác nhận 6 kỳ vọng nghiệp vụ chưa đạt và hai JAR thiếu dependency khi chạy độc lập. Chưa sửa mã nghiệp vụ/model; chưa ghi nhận sinh viên tự kiểm tra hoặc chỉnh sửa kết quả | Nhánh `main` |
 | 2 | | | | | | | |
 | 3 | | | | | | | |
 

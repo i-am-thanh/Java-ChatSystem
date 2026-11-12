@@ -1,0 +1,6 @@
+ADMIN.entrypoint | PASS
+A01.render | PASS; 1066x682; TODO labels=1
+A01.add-listeners | 0
+A01.lock-listeners | 0
+A02.render | PASS; 1066x682; TODO labels=1
+INSPECTION_COMPLETE mode=admin failed-expectations=0

@@ -1,0 +1,9 @@
+[INFO] Compiling 24 source files with javac [debug target 17] to target\classes
+[INFO] Compiling 27 source files with javac [debug target 17] to target\classes
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.089 s -- in User App Starter Smoke Tests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Compiling 21 source files with javac [debug target 17] to target\classes
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in Admin App Starter Smoke Tests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  47.907 s
