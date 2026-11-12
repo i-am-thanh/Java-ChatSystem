@@ -64,6 +64,6 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | *Mẫu* | `12/11/2026` | *Gemini 1.5 Pro* | *Vẽ biểu đồ đăng ký mới A06* | *"Sử dụng JFreeChart tạo TimeSeriesChart hiển thị lượng user đăng ký theo ngày"* | *Sinh mã tích hợp ChartFactory.createTimeSeriesChart và gán theme FlatLaf* | *Đổi màu đường biểu đồ cho trùng theme PRIMARY, thêm dữ liệu MockDataSeeder* | `tv3/feat-stats-jfreechart` |
 | 1 | `11/11/2026` | Claude (claude-opus-5-5) | Đồng bộ repo với bảng phân công điều chỉnh | "Đọc repo, đối chiếu PhanCong và Requirement Analysis, sửa các chỗ lệch," | Thêm `MessageStatus`, trường thu hồi/trạng thái cho `Message`, `cleared_before`; bỏ `DISMISSED`; khung `SpamReportBUS/DAO`, `LlmAssistBUS`; sửa SQL 00-03, 90 (BCrypt, ràng buộc); cập nhật tài liệu, `KE_HOACH_V1.md` | *đã kiểm tra các file có bị thiếu sót hoặc thêm bớt hay không)* | chưa commit |
-| 2 | | | | | | | |
+| 2 | `12/11/2026 22:15 (UTC+7)` | Antigravity (Gemini) | Bổ sung 3 kịch bản seed test còn thiếu của TV2 & đồng bộ `MockDataSeeder` với `90_seed.sql` | "Bổ sung 3 mục còn thiếu. Sau đó để tôi tự test" | Thêm xóa tin nhắn phía tôi (`MessageDeletion`) & `clearedBefore` cho thành viên; thêm từ khóa "deadline đồ án" & nhóm chat trống; gán đúng 3 Admin cho nhóm đồ án (BR-04.05); tạo tin spam thật gắn SpamReport; đồng bộ hoàn toàn với `script/90_seed.sql`. | Đã chạy `mvnw test` đạt `BUILD SUCCESS` (4/4 tests passed), dọn dẹp `mvnw clean`, chuẩn bị các bước manual test chi tiết. | Nhánh `main` |
 | 3 | | | | | | | |
 

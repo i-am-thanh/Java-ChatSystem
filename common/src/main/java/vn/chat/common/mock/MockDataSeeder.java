@@ -115,6 +115,63 @@ public class MockDataSeeder {
         uSpam.setCreatedAt(LocalDateTime.of(2026, 1, 5, 10, 0));
         db.getUsers().add(uSpam);
 
+        // Danh sách 14 user gốc; dùng cho sự kiện mở app để thống kê A08/A09 không đổi khi thêm user demo
+        java.util.List<User> coreUsers = new java.util.ArrayList<>(db.getUsers());
+
+        // ------------------------------------------
+        // 1b. USER DEMO bổ sung theo đề nghị của TV1 (docs/review/tv1/TV1_KIEM_TRA_V1.md, mục 6)
+        // ------------------------------------------
+        // [P1] id 15: đã chặn nguyenvana (U07: nguyenvana không được tìm thấy người này)
+        User uBlocker = new User(db.nextUserId(), "chanan_demo", "Pass@123", "Châu Ngọc Ân",
+                "Quận 3, TP Hồ Chí Minh", LocalDate.of(2003, 3, 3), Gender.FEMALE,
+                "chanan_demo@gmail.com", AccountStatus.ACTIVE);
+        uBlocker.setCreatedAt(LocalDateTime.of(2026, 2, 10, 9, 0));
+        db.getUsers().add(uBlocker);
+
+        // [P1] id 16: lời mời gửi nguyenvana đã ACCEPTED, có friendship tương ứng
+        User uAccepted = new User(db.nextUserId(), "accepted_demo", "Pass@123", "Lý Minh Đạt",
+                "Thủ Đức, TP Hồ Chí Minh", LocalDate.of(2002, 9, 21), Gender.MALE,
+                "accepted_demo@gmail.com", AccountStatus.ACTIVE);
+        uAccepted.setCreatedAt(LocalDateTime.of(2026, 3, 15, 14, 0));
+        db.getUsers().add(uAccepted);
+
+        // [P1] id 17: lời mời gửi nguyenvana đã REJECTED, không có friendship
+        User uRejected = new User(db.nextUserId(), "rejected_demo", "Pass@123", "Tô Thanh Hà",
+                "Long Biên, Hà Nội", LocalDate.of(2004, 1, 9), Gender.FEMALE,
+                "rejected_demo@gmail.com", AccountStatus.ACTIVE);
+        uRejected.setCreatedAt(LocalDateTime.of(2026, 4, 20, 10, 30));
+        db.getUsers().add(uRejected);
+
+        // [P2] id 18: giới tính OTHER, trường tùy chọn (địa chỉ) để trống
+        User uOther = new User(db.nextUserId(), "khac_demo", "Pass@123", "Lâm Gia Khả",
+                null, LocalDate.of(2001, 8, 8), Gender.OTHER,
+                "khac_demo@gmail.com", AccountStatus.ACTIVE);
+        uOther.setCreatedAt(LocalDateTime.of(2026, 6, 1, 8, 0));
+        db.getUsers().add(uOther);
+
+        // [P2] id 19: họ tên và địa chỉ dài (trong giới hạn VARCHAR(100) / VARCHAR(255))
+        User uLong = new User(db.nextUserId(), "tendai_demo", "Pass@123",
+                "Nguyễn Hoàng Bảo Thiên Phúc Lộc Thọ Khang Minh Trí Tuệ Quang Huy",
+                "Căn hộ 12.08, Tòa nhà Sunrise Riverside, Số 2468 Đường Nguyễn Hữu Thọ, Xã Phước Kiển, Huyện Nhà Bè, Thành phố Hồ Chí Minh, Việt Nam (địa chỉ dài để kiểm tra bố cục)",
+                LocalDate.of(2000, 12, 31), Gender.MALE,
+                "tendai_demo@gmail.com", AccountStatus.ACTIVE);
+        uLong.setCreatedAt(LocalDateTime.of(2026, 8, 18, 16, 0));
+        db.getUsers().add(uLong);
+
+        // [P2] id 20, 21: họ tên giống/gần giống nguyenvana, cùng thời điểm tạo (thử tìm kiếm và sắp xếp phụ)
+        LocalDateTime sameCreatedAt = LocalDateTime.of(2026, 10, 1, 9, 0);
+        User uSameName = new User(db.nextUserId(), "nguyenvanan2", "Pass@123", "Nguyễn Văn An",
+                "Đống Đa, Hà Nội", LocalDate.of(2004, 6, 6), Gender.MALE,
+                "nguyenvanan2@gmail.com", AccountStatus.ACTIVE);
+        uSameName.setCreatedAt(sameCreatedAt);
+        db.getUsers().add(uSameName);
+
+        User uSimilarName = new User(db.nextUserId(), "nguyenvananh", "Pass@123", "Nguyễn Văn Anh",
+                "Bình Thạnh, TP Hồ Chí Minh", LocalDate.of(2003, 2, 14), Gender.MALE,
+                "nguyenvananh@gmail.com", AccountStatus.ACTIVE);
+        uSimilarName.setCreatedAt(sameCreatedAt);
+        db.getUsers().add(uSimilarName);
+
         // ==========================================
         // 2. SEED FRIENDSHIPS (Social Graph)
         // ==========================================
@@ -134,6 +191,11 @@ public class MockDataSeeder {
         // u4 (dung) is friends with: u9 (khanh)
         db.getFriendships().add(new Friendship(db.nextFriendshipId(), u4.getId(), u9.getId()));
 
+        // [P1] nguyenvana - accepted_demo: kết quả của lời mời ACCEPTED (nguyenvana có 5 bạn)
+        Friendship fAccepted = new Friendship(db.nextFriendshipId(), u1.getId(), uAccepted.getId());
+        fAccepted.setCreatedAt(LocalDateTime.of(2026, 11, 8, 12, 0));
+        db.getFriendships().add(fAccepted);
+
         // ==========================================
         // 3. SEED FRIEND REQUESTS
         // ==========================================
@@ -144,10 +206,23 @@ public class MockDataSeeder {
         // Outgoing from u1 to u11
         db.getFriendRequests().add(new FriendRequest(db.nextFriendRequestId(), u1.getId(), u11.getId(), FriendRequestStatus.PENDING));
 
+        // [P1] Lời mời đã xử lý (danh sách chờ U06 chỉ hiện PENDING, không xử lý lại được)
+        FriendRequest rAccepted = new FriendRequest(db.nextFriendRequestId(), uAccepted.getId(), u1.getId(), FriendRequestStatus.ACCEPTED);
+        rAccepted.setCreatedAt(LocalDateTime.of(2026, 11, 8, 10, 0));
+        db.getFriendRequests().add(rAccepted);
+        FriendRequest rRejected = new FriendRequest(db.nextFriendRequestId(), uRejected.getId(), u1.getId(), FriendRequestStatus.REJECTED);
+        rRejected.setCreatedAt(LocalDateTime.of(2026, 11, 9, 15, 0));
+        db.getFriendRequests().add(rRejected);
+
         // ==========================================
         // 4. SEED BLOCK RELATIONS
         // ==========================================
         db.getBlockRelations().add(new BlockRelation(db.nextBlockRelationId(), u1.getId(), uSpam.getId()));
+
+        // [P1] chanan_demo chặn nguyenvana (chiều ngược lại; không có friendship hay lời mời PENDING giữa hai người)
+        BlockRelation bBlocker = new BlockRelation(db.nextBlockRelationId(), uBlocker.getId(), u1.getId());
+        bBlocker.setCreatedAt(LocalDateTime.of(2026, 11, 7, 19, 0));
+        db.getBlockRelations().add(bBlocker);
 
         // ==========================================
         // 5. SEED CONVERSATIONS & MEMBERS
@@ -162,14 +237,17 @@ public class MockDataSeeder {
         Conversation c2 = new Conversation(db.nextConversationId(), null, ConversationType.DIRECT, false);
         db.getConversations().add(c2);
         db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), c2.getId(), u1.getId(), GroupRole.MEMBER));
-        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), c2.getId(), u3.getId(), GroupRole.MEMBER));
+        ConversationMember cmU3InC2 = new ConversationMember(db.nextConversationMemberId(), c2.getId(), u3.getId(), GroupRole.MEMBER);
+        // [Trang Yêu cầu 1] Mốc clearedBefore cho lequangc (u3); tin trước mốc này bị ẩn phía u3 nhưng u1 vẫn thấy
+        cmU3InC2.setClearedBefore(LocalDateTime.now().minusDays(1));
+        db.getConversationMembers().add(cmU3InC2);
 
-        // Group 1: "Nhóm Đồ Án Java 24KTPM2" (u1 Admin, u2, u3, u4 members, E2EE = true)
+        // Group 1: "Nhóm Đồ Án Java 24KTPM2" ([Trang Yêu cầu 3] u1, u2, u3 là 3 ADMIN theo BR-04.05, u4 là MEMBER, E2EE = true)
         Conversation g1 = new Conversation(db.nextConversationId(), "Nhóm Đồ Án Java 24KTPM2", ConversationType.GROUP, true);
         db.getConversations().add(g1);
         db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u1.getId(), GroupRole.ADMIN));
-        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u2.getId(), GroupRole.MEMBER));
-        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u3.getId(), GroupRole.MEMBER));
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u2.getId(), GroupRole.ADMIN));
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u3.getId(), GroupRole.ADMIN));
         db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g1.getId(), u4.getId(), GroupRole.MEMBER));
 
         // Group 2: "Hội Bạn Cấp 3 Chuyên Tin" (u2 Admin, u1, u6 members, E2EE = false)
@@ -187,6 +265,18 @@ public class MockDataSeeder {
         db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g3.getId(), u7.getId(), GroupRole.MEMBER));
         db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), g3.getId(), u8.getId(), GroupRole.MEMBER));
 
+        // [Trang Yêu cầu 2] Hội thoại đang trống (chưa có tin nhắn nào) để thử tìm kiếm/nhảy tới và tránh crash
+        Conversation cEmpty = new Conversation(db.nextConversationId(), "Hội Thảo Luận Mới (Trống)", ConversationType.GROUP, false);
+        db.getConversations().add(cEmpty);
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), cEmpty.getId(), u1.getId(), GroupRole.ADMIN));
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), cEmpty.getId(), u4.getId(), GroupRole.MEMBER));
+
+        // [Trang Bonus] Cuộc trò chuyện giữa u1 và spammer01 để gắn báo cáo spam với tin nhắn có thật
+        Conversation cSpam = new Conversation(db.nextConversationId(), null, ConversationType.DIRECT, false);
+        db.getConversations().add(cSpam);
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), cSpam.getId(), u1.getId(), GroupRole.MEMBER));
+        db.getConversationMembers().add(new ConversationMember(db.nextConversationMemberId(), cSpam.getId(), uSpam.getId(), GroupRole.MEMBER));
+
         // ==========================================
         // 6. SEED MESSAGES
         // ==========================================
@@ -199,6 +289,9 @@ public class MockDataSeeder {
         m2.setCreatedAt(LocalDateTime.now().minusHours(2).minusMinutes(30));
         db.getMessages().add(m2);
 
+        // [Trang Yêu cầu 1] Một tin bị xóa riêng phía nguyenvana (u1); tranthib (u2) vẫn xem được
+        db.getMessageDeletions().add(new MessageDeletion(db.nextMessageDeletionId(), m2.getId(), u1.getId()));
+
         Message m3 = new Message(db.nextMessageId(), c1.getId(), u2.getId(), "Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.");
         m3.setCreatedAt(LocalDateTime.now().minusHours(1));
         db.getMessages().add(m3);
@@ -208,12 +301,13 @@ public class MockDataSeeder {
         m4.setCreatedAt(LocalDateTime.now().minusMinutes(45));
         db.getMessages().add(m4);
 
-        Message m5 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!");
+        // [Trang Yêu cầu 2] Từ khóa "deadline đồ án" xuất hiện ở c1
+        Message m5 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé! Nhớ hạn chót deadline đồ án Chủ nhật.");
         m5.setCreatedAt(LocalDateTime.now().minusMinutes(10));
         db.getMessages().add(m5);
 
-        // Group messages g1
-        Message mg1 = new Message(db.nextMessageId(), g1.getId(), u1.getId(), "Chào cả nhóm! Chúng ta bắt đầu họp phân chia task V1 nhé.");
+        // Group messages g1 ([Trang Yêu cầu 2] Từ khóa "deadline đồ án" xuất hiện ở g1)
+        Message mg1 = new Message(db.nextMessageId(), g1.getId(), u1.getId(), "Chào cả nhóm! Chúng ta bắt đầu họp phân chia task V1 và chốt deadline đồ án nhé.");
         mg1.setCreatedAt(LocalDateTime.now().minusDays(1).minusHours(4));
         db.getMessages().add(mg1);
 
@@ -228,6 +322,20 @@ public class MockDataSeeder {
         Message mg4 = new Message(db.nextMessageId(), g1.getId(), u2.getId(), "Mình làm TV1: Quản lý người dùng, Bạn bè và Đăng nhập/Đăng ký.");
         mg4.setCreatedAt(LocalDateTime.now().minusDays(1).minusHours(1));
         db.getMessages().add(mg4);
+
+        // [Trang Yêu cầu 1 & 2] Tin nhắn trong c2: tin cũ trước mốc clearedBefore của u3, và tin mới chứa từ khóa "deadline đồ án"
+        Message mc2Old = new Message(db.nextMessageId(), c2.getId(), u1.getId(), "Chào Cường, tuần trước bạn đã xem qua tài liệu kiến trúc chưa?");
+        mc2Old.setCreatedAt(LocalDateTime.now().minusDays(3)); // Trước mốc clearedBefore 1 ngày của u3
+        db.getMessages().add(mc2Old);
+
+        Message mc2New = new Message(db.nextMessageId(), c2.getId(), u3.getId(), "Chào An! Mình đang kiểm tra lại deadline đồ án để hoàn thành đúng hạn.");
+        mc2New.setCreatedAt(LocalDateTime.now().minusHours(2)); // Sau mốc clearedBefore
+        db.getMessages().add(mc2New);
+
+        // [Trang Bonus] Tin nhắn spam thật từ spammer01 gửi u1 để liên kết báo cáo spam
+        Message mSpamReal = new Message(db.nextMessageId(), cSpam.getId(), uSpam.getId(), "Dịch vụ vay vốn sinh viên lãi suất 0%, hỗ trợ làm đồ án bao đậu Zalo 0909xxxxxx!");
+        mSpamReal.setCreatedAt(LocalDateTime.now().minusHours(4));
+        db.getMessages().add(mSpamReal);
 
         // Receipt được lưu riêng cho từng người nhận, kể cả trong hội thoại nhóm.
         addReceipt(db, m1, u1.getId(), MessageStatus.READ);
@@ -249,6 +357,10 @@ public class MockDataSeeder {
         addReceipt(db, mg4, u3.getId(), MessageStatus.DELIVERED);
         addReceipt(db, mg4, u4.getId(), MessageStatus.READ);
 
+        addReceipt(db, mc2Old, u3.getId(), MessageStatus.READ);
+        addReceipt(db, mc2New, u1.getId(), MessageStatus.READ);
+        addReceipt(db, mSpamReal, u1.getId(), MessageStatus.SENT);
+
         // ==========================================
         // 7. SEED LOGIN HISTORY
         // ==========================================
@@ -265,6 +377,14 @@ public class MockDataSeeder {
         db.getLoginHistories().add(new LoginHistory(db.nextLoginHistoryId(), u5.getId(), u5.getUsername(),
                 u5.getFullName(), "42.112.30.9", "Windows 11 / UserApp Desktop", LocalDateTime.now().minusDays(3)));
 
+        // [P1] Nhiều lần đăng nhập của nguyenvana vào thời điểm cố định (giờ Asia/Ho_Chi_Minh), để thử sắp xếp và lọc A02
+        db.getLoginHistories().add(new LoginHistory(db.nextLoginHistoryId(), u1.getId(), u1.getUsername(),
+                u1.getFullName(), "192.168.1.105", "Windows 11 / UserApp Desktop", LocalDateTime.of(2026, 11, 10, 8, 0)));
+        db.getLoginHistories().add(new LoginHistory(db.nextLoginHistoryId(), u1.getId(), u1.getUsername(),
+                u1.getFullName(), "10.0.0.24", "Windows 10 / UserApp Desktop", LocalDateTime.of(2026, 11, 11, 20, 30)));
+        db.getLoginHistories().add(new LoginHistory(db.nextLoginHistoryId(), u1.getId(), u1.getUsername(),
+                u1.getFullName(), "192.168.1.105", "Windows 11 / UserApp Desktop", LocalDateTime.of(2026, 11, 12, 9, 0)));
+
         // ==========================================
         // 8. SEED APP OPEN EVENTS (For Year 2025 & 2026 Monthly Statistics)
         // ==========================================
@@ -273,7 +393,7 @@ public class MockDataSeeder {
         for (int month = 1; month <= 12; month++) {
             int opens = counts2025[month - 1];
             for (int k = 0; k < opens; k++) {
-                Long uid = db.getUsers().get(k % db.getUsers().size()).getId();
+                Long uid = coreUsers.get(k % coreUsers.size()).getId();
                 db.getAppOpenEvents().add(new AppOpenEvent(db.nextAppOpenEventId(), uid,
                         LocalDateTime.of(2025, month, (k % 27) + 1, (k % 23), (k * 7) % 59)));
             }
@@ -284,17 +404,17 @@ public class MockDataSeeder {
         for (int month = 1; month <= 11; month++) {
             int opens = counts2026[month - 1];
             for (int k = 0; k < opens; k++) {
-                Long uid = db.getUsers().get(k % db.getUsers().size()).getId();
+                Long uid = coreUsers.get(k % coreUsers.size()).getId();
                 db.getAppOpenEvents().add(new AppOpenEvent(db.nextAppOpenEventId(), uid,
                         LocalDateTime.of(2026, month, (k % 27) + 1, (k % 23), (k * 7) % 59)));
             }
         }
 
         // ==========================================
-        // 9. SEED SPAM REPORTS
+        // 9. SEED SPAM REPORTS ([Trang Bonus] Báo cáo gắn với tin nhắn spam mSpamReal có thật)
         // ==========================================
-        db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u1.getId(), uSpam.getId(), null,
-                "Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.", SpamReportStatus.RESOLVED));
+        db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u1.getId(), uSpam.getId(), mSpamReal.getId(),
+                "Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.", SpamReportStatus.PENDING));
         db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u2.getId(), uSpam.getId(), null,
                 "Liên tục spam tin nhắn làm phiền trong giờ làm việc.", SpamReportStatus.RESOLVED));
         db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u5.getId(), u9.getId(), null,

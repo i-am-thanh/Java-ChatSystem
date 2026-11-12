@@ -143,6 +143,12 @@ Hệ thống đã nạp sẵn bộ dữ liệu mẫu tiếng Việt để demo V
 | `hoangvane` | `Pass@123` | Hoàng Văn Em | User |
 | `nguyenlocked` | `Pass@123` | Nguyễn Văn Bị Khóa | Tài khoản bị khóa (Test thông báo lỗi khi login) |
 | `spammer01` | `Pass@123` | Trần Quảng Cáo Rác | Tài khoản vi phạm (Được tạo để test A04/U12) |
+| `chanan_demo` | `Pass@123` | Châu Ngọc Ân | Đã chặn `nguyenvana` (test U07) |
+| `accepted_demo` | `Pass@123` | Lý Minh Đạt | Lời mời gửi `nguyenvana` đã đồng ý, là bạn (test U06) |
+| `rejected_demo` | `Pass@123` | Tô Thanh Hà | Lời mời gửi `nguyenvana` đã từ chối (test U06) |
+| `khac_demo` | `Pass@123` | Lâm Gia Khả | Giới tính Khác, không có địa chỉ (test U04, A01) |
+| `tendai_demo` | `Pass@123` | (họ tên dài) | Họ tên và địa chỉ dài (test bố cục) |
+| `nguyenvanan2`, `nguyenvananh` | `Pass@123` | Nguyễn Văn An / Nguyễn Văn Anh | Trùng/gần giống tên, cùng ngày tạo (test tìm kiếm, sắp xếp) |
 
 > 💡 **Tính năng tiện lợi tại màn hình Đăng nhập (U01):** Có sẵn menu thả xuống **"⚡ Chọn nhanh tài khoản thử nghiệm"** giúp chuyển đổi nhanh chóng giữa các tài khoản người dùng mà không cần gõ lại mật khẩu!
 

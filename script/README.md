@@ -10,7 +10,7 @@ Thư mục này chứa toàn bộ mã nguồn script SQL thiết kế cơ sở d
 2. `01_accounts_social.sql` [TV1]: Extension `pgcrypto`; bảng `users`, `friend_requests`, `friendships`, `blocks`, `login_history`.
 3. `02_chat_groups.sql` [TV2]: Bảng `conversations`, `conversation_members` (có `cleared_before`), `messages` (có `recalled_at`, `recalled_by`), `message_receipts` (trạng thái SENT/DELIVERED/READ theo từng người nhận), `message_deletions`.
 4. `03_activity_spam.sql` [TV3]: Bảng `app_open_events`, `spam_reports`.
-5. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (14 người dùng, mật khẩu BCrypt `Pass@123` / admin `Admin@123`, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
+5. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (21 người dùng, gồm 7 user demo cho kiểm tra TV1, mật khẩu BCrypt `Pass@123` / admin `Admin@123`, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
 
 ---
 
