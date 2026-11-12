@@ -49,8 +49,8 @@ Mỗi khi bạn hoàn thành một tính năng với sự trợ giúp của AI (
 | STT | Thời gian | Công cụ AI | Mục đích / Yêu cầu | Prompt chính | Nội dung AI hỗ trợ | Đánh giá & Chỉnh sửa của Sinh viên | Commit / Nhánh |
 | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | *Mẫu* | `11/11/2026` | *Claude 3.5 Sonnet* | *Vẽ bong bóng chat Swing U09* | *"Tạo custom JPanel vẽ tin nhắn có bo góc và phân biệt màu người gửi người nhận"* | *Code lớp BubbleMessagePanel kế thừa JPanel paintComponent* | *Chỉnh lại padding, gắn font tiếng Việt AppFont và sửa lỗi nhấp nháy khi cuộn* | `tv2/feat-chat-bubbles` |
-| 1 | | | | | | | |
-| 2 | | | | | | | |
+| 1 | `12/11/2026 20:27 (UTC+7)` | Codex (GPT-6-sol) | Rà soát và xác minh giai đoạn 0 phần TV2 | "Rà soát code, model, dữ liệu mẫu; kiểm tra build và đường mở U10, U11, U12 gợi ý LLM, A03" | AI rà soát code/model/dữ liệu mẫu; `mvnw clean package` thành công theo kết quả kiểm tra trước đó; AI thao tác mở UserApp, AdminApp và các màn hình U10, U11, U12 gợi ý LLM, A03. | Trang sau đó tự mở app và xác nhận đường điều hướng tới U10, U11, U12 gợi ý LLM và A03; chưa kiểm tra nghiệp vụ bên trong các màn hình; không sửa mã nguồn. | Nhánh `main`; chưa có commit SHA |
+| 2 | `12/11/2026 21:02 (UTC+7)` | Codex (GPT-6) | Chốt contract chat V1 và cập nhật điều hướng, receipt theo người nhận | "Chốt cách dùng Navigator, lọc lịch sử theo viewerUserId và trạng thái gửi/nhận/đọc riêng cho từng thành viên; cập nhật code, mock, SQL và ERD" | Đổi LoginFrame sang Navigator; thêm MessageReceipt; đổi ChatBUS.getMessages(conversationId, viewerUserId), lọc hội thoại/xóa riêng/clearedBefore; cập nhật gửi/đọc/giao trong mock, schema và seed receipt. | Build production thành công với test bị bỏ qua; `git diff --check` sạch. Chưa chạy SQL hoặc kiểm tra GUI sau thay đổi; Trang chưa duyệt diff, chưa chỉnh sửa code. | Nhánh `main`; chưa commit |
 | 3 | | | | | | | |
 
 ---

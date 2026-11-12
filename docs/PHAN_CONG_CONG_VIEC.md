@@ -90,8 +90,8 @@ Tỷ lệ đóng góp trong báo cáo: điền theo việc thực tế khi kết
 **TV2 (Trang)**
 - `user/gui/chat`, `user/gui/group`; `ChatBUS`, `GroupBUS`, `ChatDAO`, `GroupDAO`.
 - `admin/gui/groupmanagement`; `AdminGroupBUS`, `AdminGroupDAO`.
-- Model: `Conversation`, `ConversationMember`, `Message`, `MessageDeletion`. Enum: `ConversationType`, `GroupRole` (MEMBER, ADMIN), `MessageStatus` (SENT, DELIVERED, READ).
-- SQL `02_chat_groups.sql` (gồm `message_deletions`, `messages.status`, `recalled_at`, `recalled_by`, `conversation_members.cleared_before`).
+- Model: `Conversation`, `ConversationMember`, `Message`, `MessageReceipt`, `MessageDeletion`. Enum: `ConversationType`, `GroupRole` (MEMBER, ADMIN), `MessageStatus` (SENT, DELIVERED, READ; trạng thái theo từng người nhận).
+- SQL `02_chat_groups.sql` (gồm `message_receipts`, `message_deletions`, `messages.recalled_at`, `messages.recalled_by`, `conversation_members.cleared_before`).
 - **Khung ứng dụng**: `pom.xml` cha, `mvnw`, `common/ui` (`AppTheme`, `AppFont`, `FilterBar`, `DataTable`), khung `MockDatabase`, `UserApp`, `AdminApp`, `MainFrame`, `Navigator`, `AdminFrame`, `README.md`.
 
 **TV3 (Thành)**

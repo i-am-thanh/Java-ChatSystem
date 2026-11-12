@@ -20,7 +20,7 @@ ChatSystem/
 ├── common/                                   (Thư viện dùng chung giữa UserApp & AdminApp)
 │   ├── pom.xml
 │   └── src/main/java/vn/chat/common/
-│       ├── model/                            (Entity / DTO dùng chung: User, Message, Conversation, v.v.)
+│       ├── model/                            (Entity / DTO dùng chung: User, Message, MessageReceipt, Conversation, v.v.)
 │       ├── enums/                            (AccountStatus, Gender, ConversationType, GroupRole, v.v.)
 │       ├── mock/                             (MockDatabase singleton & MockDataSeeder tiếng Việt phong phú)
 │       └── ui/                               (AppTheme, AppFont tiếng Việt, FilterBar, DataTable tái sử dụng)
@@ -69,6 +69,7 @@ ChatSystem/
     ├── GIT_COMMIT_CONVENTION.md              (Quy chuẩn commit [Name] <type>(module): ...)
     ├── PHAN_CONG_CONG_VIEC.md                (Bảng phân công 14 module, 79 FR cho 3 thành viên)
     ├── KE_HOACH_V1.md                        (Lịch làm việc và mốc nộp Final project lần 1)
+    ├── CHAT_DATA_CONTRACT.md                 (Contract điều hướng, lịch sử theo người xem, trạng thái receipt)
     ├── database/ERD.md
     └── screenshots/README.md
 ```

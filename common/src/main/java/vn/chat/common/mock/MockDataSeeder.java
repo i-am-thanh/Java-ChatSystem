@@ -193,17 +193,14 @@ public class MockDataSeeder {
         // Direct messages c1 (u1 and u2)
         Message m1 = new Message(db.nextMessageId(), c1.getId(), u2.getId(), "Chào An! Bạn đã làm xong phần UI Version 1 chưa?");
         m1.setCreatedAt(LocalDateTime.now().minusHours(3));
-        m1.setStatus(MessageStatus.READ);
         db.getMessages().add(m1);
 
         Message m2 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Mình vừa hoàn thành xong toàn bộ màn hình Swing và FlatLaf rồi nhé Bích!");
         m2.setCreatedAt(LocalDateTime.now().minusHours(2).minusMinutes(30));
-        m2.setStatus(MessageStatus.READ);
         db.getMessages().add(m2);
 
         Message m3 = new Message(db.nextMessageId(), c1.getId(), u2.getId(), "Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.");
         m3.setCreatedAt(LocalDateTime.now().minusHours(1));
-        m3.setStatus(MessageStatus.READ);
         db.getMessages().add(m3);
 
         Message m4 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Tin nhắn này bị thu hồi để test tính năng thu hồi");
@@ -213,7 +210,6 @@ public class MockDataSeeder {
 
         Message m5 = new Message(db.nextMessageId(), c1.getId(), u1.getId(), "Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!");
         m5.setCreatedAt(LocalDateTime.now().minusMinutes(10));
-        m5.setStatus(MessageStatus.DELIVERED); // tin mới nhất: Bích đã nhận, chưa đọc
         db.getMessages().add(m5);
 
         // Group messages g1
@@ -232,6 +228,26 @@ public class MockDataSeeder {
         Message mg4 = new Message(db.nextMessageId(), g1.getId(), u2.getId(), "Mình làm TV1: Quản lý người dùng, Bạn bè và Đăng nhập/Đăng ký.");
         mg4.setCreatedAt(LocalDateTime.now().minusDays(1).minusHours(1));
         db.getMessages().add(mg4);
+
+        // Receipt được lưu riêng cho từng người nhận, kể cả trong hội thoại nhóm.
+        addReceipt(db, m1, u1.getId(), MessageStatus.READ);
+        addReceipt(db, m2, u2.getId(), MessageStatus.READ);
+        addReceipt(db, m3, u1.getId(), MessageStatus.READ);
+        addReceipt(db, m4, u2.getId(), MessageStatus.READ);
+        addReceipt(db, m5, u2.getId(), MessageStatus.DELIVERED);
+
+        addReceipt(db, mg1, u2.getId(), MessageStatus.READ);
+        addReceipt(db, mg1, u3.getId(), MessageStatus.DELIVERED);
+        addReceipt(db, mg1, u4.getId(), MessageStatus.SENT);
+        addReceipt(db, mg2, u1.getId(), MessageStatus.READ);
+        addReceipt(db, mg2, u2.getId(), MessageStatus.DELIVERED);
+        addReceipt(db, mg2, u4.getId(), MessageStatus.SENT);
+        addReceipt(db, mg3, u1.getId(), MessageStatus.DELIVERED);
+        addReceipt(db, mg3, u2.getId(), MessageStatus.READ);
+        addReceipt(db, mg3, u3.getId(), MessageStatus.SENT);
+        addReceipt(db, mg4, u1.getId(), MessageStatus.SENT);
+        addReceipt(db, mg4, u3.getId(), MessageStatus.DELIVERED);
+        addReceipt(db, mg4, u4.getId(), MessageStatus.READ);
 
         // ==========================================
         // 7. SEED LOGIN HISTORY
@@ -283,6 +299,18 @@ public class MockDataSeeder {
                 "Liên tục spam tin nhắn làm phiền trong giờ làm việc.", SpamReportStatus.RESOLVED));
         db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u5.getId(), u9.getId(), null,
                 "Nghi vấn quấy rối và xúc phạm danh dự qua tin nhắn.", SpamReportStatus.PENDING));
+    }
+
+    private static void addReceipt(MockDatabase db, Message message, Long recipientId, MessageStatus status) {
+        MessageReceipt receipt = new MessageReceipt(message.getId(), recipientId);
+        LocalDateTime deliveredAt = message.getCreatedAt().plusSeconds(1);
+        if (status == MessageStatus.DELIVERED || status == MessageStatus.READ) {
+            receipt.markDelivered(deliveredAt);
+        }
+        if (status == MessageStatus.READ) {
+            receipt.markRead(deliveredAt.plusSeconds(1));
+        }
+        db.getMessageReceipts().add(receipt);
     }
 }
 

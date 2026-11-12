@@ -1,7 +1,7 @@
 -- ============================================================================
 -- SCRIPT 02: CHAT & GROUPS MODULE [TV2]
 -- Project: Java Desktop Chat System
--- Tables: conversations, conversation_members, messages, message_deletions
+-- Tables: conversations, conversation_members, messages, message_receipts, message_deletions
 -- Chạy trên database chat_system_db, sau 01.
 -- ============================================================================
 
@@ -41,8 +41,6 @@ CREATE TABLE IF NOT EXISTS messages (
     conversation_id BIGINT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
     sender_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     content TEXT NOT NULL,
-    -- Trạng thái đã gửi / đã nhận / đã đọc
-    status VARCHAR(20) NOT NULL DEFAULT 'SENT' CHECK (status IN ('SENT', 'DELIVERED', 'READ')),
     -- Thu hồi với mọi người (USR-03.07); NULL = chưa thu hồi
     recalled_at TIMESTAMP WITH TIME ZONE,
     recalled_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
@@ -51,10 +49,26 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX idx_messages_conv_created ON messages (conversation_id, created_at);
 CREATE INDEX idx_messages_sender ON messages (sender_id);
--- Tin offline (USR-03.04, NFR-17): lấy nhanh các tin chưa giao khi người nhận đăng nhập lại
-CREATE INDEX idx_messages_undelivered ON messages (conversation_id) WHERE status = 'SENT';
 
--- 4. Table: message_deletions (xóa tin phía tôi, USR-03.07)
+-- 4. Table: message_receipts
+-- Mỗi người nhận có receipt riêng. NULL/NULL = đã gửi nhưng chưa giao;
+-- delivered_at có giá trị = đã nhận; read_at có giá trị = đã đọc.
+CREATE TABLE IF NOT EXISTS message_receipts (
+    message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    recipient_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    delivered_at TIMESTAMP WITH TIME ZONE,
+    read_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT pk_message_receipts PRIMARY KEY (message_id, recipient_id),
+    CONSTRAINT ck_message_receipt_read_requires_delivery CHECK (read_at IS NULL OR delivered_at IS NOT NULL)
+);
+
+-- Tin offline và chưa đọc được tra theo từng người nhận.
+CREATE INDEX idx_message_receipts_undelivered
+    ON message_receipts (recipient_id, message_id) WHERE delivered_at IS NULL;
+CREATE INDEX idx_message_receipts_unread
+    ON message_receipts (recipient_id, message_id) WHERE read_at IS NULL;
+
+-- 5. Table: message_deletions (xóa tin phía tôi, USR-03.07)
 CREATE TABLE IF NOT EXISTS message_deletions (
     id BIGSERIAL PRIMARY KEY,
     message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,

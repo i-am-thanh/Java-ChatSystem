@@ -2,6 +2,7 @@ package vn.chat.user.bus;
 
 import vn.chat.common.model.Conversation;
 import vn.chat.common.model.Message;
+import vn.chat.common.model.MessageReceipt;
 import vn.chat.user.dao.ChatDAO;
 
 import java.util.Collections;
@@ -23,19 +24,18 @@ public class ChatBUS {
         return chatDAO.findConversationsByUserId(userId);
     }
 
-    /**
-     * TODO: [TV2] Lấy lịch sử tin nhắn trong cuộc trò chuyện (U09)
-     */
-    public List<Message> getMessages(long conversationId) {
-        // TODO: [TV2] Lấy tin nhắn và lọc các tin nhắn đã bị xóa
-        return chatDAO.findMessagesByConversationId(conversationId);
+    /** Lấy lịch sử hiển thị cho một thành viên, áp dụng xóa riêng và mốc clearedBefore. */
+    public List<Message> getMessages(long conversationId, long viewerUserId) {
+        return chatDAO.findVisibleMessagesByConversationId(conversationId, viewerUserId);
     }
 
-    /**
-     * TODO: [TV2] Gửi tin nhắn mới (U09)
-     */
+    /** Trả receipt theo từng người nhận; chỉ người gửi của tin nhắn được xem các receipt này. */
+    public List<MessageReceipt> getMessageReceipts(long messageId, long senderUserId) {
+        return chatDAO.findMessageReceiptsByMessageId(messageId, senderUserId);
+    }
+
+    /** Gửi tin mới tới hội thoại và tạo receipt SENT cho từng thành viên còn lại. */
     public boolean sendMessage(long conversationId, long senderId, String content) {
-        // TODO: [TV2] Kiểm tra người dùng có trong cuộc trò chuyện không, tạo và lưu tin nhắn
         return chatDAO.insertMessage(conversationId, senderId, content);
     }
 
@@ -57,20 +57,19 @@ public class ChatBUS {
         return Collections.emptyList();
     }
 
-    /**
-     * TODO: [TV2] Xóa toàn bộ lịch sử chat phía userId (USR-03.06).
-     * Chỉ đặt cleared_before cho thành viên này, không xóa dữ liệu của người còn lại.
-     */
+    /** Xóa lịch sử chỉ cho thành viên này, không xóa dữ liệu của thành viên khác. */
     public boolean clearHistory(long conversationId, long userId) {
-        // TODO: [TV2] Cập nhật ConversationMember.clearedBefore = now
         return chatDAO.clearHistory(conversationId, userId);
     }
 
-    /**
-     * TODO: [TV2] Đánh dấu đã đọc các tin trong cuộc trò chuyện (MessageStatus.READ).
-     */
+    /** Đánh dấu đã đọc các tin còn hiển thị cho thành viên này trong cuộc trò chuyện. */
     public void markAsRead(long conversationId, long readerId) {
-        // TODO: [TV2] Cập nhật trạng thái tin nhắn
+        chatDAO.markMessagesRead(conversationId, readerId);
+    }
+
+    /** Đánh dấu các tin chưa giao là đã nhận cho một thành viên cụ thể. */
+    public void markAsDelivered(long conversationId, long recipientId) {
+        chatDAO.markMessagesDelivered(conversationId, recipientId);
     }
 
     /**

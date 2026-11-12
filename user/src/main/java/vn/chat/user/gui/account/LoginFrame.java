@@ -4,7 +4,7 @@ import vn.chat.common.model.User;
 import vn.chat.common.ui.AppFont;
 import vn.chat.common.ui.AppTheme;
 import vn.chat.user.bus.AccountBUS;
-import vn.chat.user.navigation.MainFrame;
+import vn.chat.user.navigation.Navigator;
 
 import javax.swing.*;
 import java.awt.*;
@@ -100,8 +100,7 @@ public class LoginFrame extends JFrame {
             User user = userOpt.get();
             JOptionPane.showMessageDialog(this, "Đăng nhập thành công! Chào mừng " + user.getFullName(),
                     "Thông báo", JOptionPane.INFORMATION_MESSAGE);
-            dispose();
-            new MainFrame(user).setVisible(true);
+            Navigator.navigateToMain(this, user);
         } else {
             lblMessage.setText("Sai tên đăng nhập hoặc mật khẩu!");
         }

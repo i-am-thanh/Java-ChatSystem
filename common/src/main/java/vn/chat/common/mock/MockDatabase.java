@@ -18,6 +18,7 @@ public class MockDatabase {
     private final List<Conversation> conversations = new CopyOnWriteArrayList<>();
     private final List<ConversationMember> conversationMembers = new CopyOnWriteArrayList<>();
     private final List<Message> messages = new CopyOnWriteArrayList<>();
+    private final List<MessageReceipt> messageReceipts = new CopyOnWriteArrayList<>();
     private final List<MessageDeletion> messageDeletions = new CopyOnWriteArrayList<>();
     private final List<LoginHistory> loginHistories = new CopyOnWriteArrayList<>();
     private final List<AppOpenEvent> appOpenEvents = new CopyOnWriteArrayList<>();
@@ -57,6 +58,7 @@ public class MockDatabase {
         conversations.clear();
         conversationMembers.clear();
         messages.clear();
+        messageReceipts.clear();
         messageDeletions.clear();
         loginHistories.clear();
         appOpenEvents.clear();
@@ -83,6 +85,7 @@ public class MockDatabase {
     public List<Conversation> getConversations() { return conversations; }
     public List<ConversationMember> getConversationMembers() { return conversationMembers; }
     public List<Message> getMessages() { return messages; }
+    public List<MessageReceipt> getMessageReceipts() { return messageReceipts; }
     public List<MessageDeletion> getMessageDeletions() { return messageDeletions; }
     public List<LoginHistory> getLoginHistories() { return loginHistories; }
     public List<AppOpenEvent> getAppOpenEvents() { return appOpenEvents; }

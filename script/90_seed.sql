@@ -77,19 +77,44 @@ INSERT INTO conversation_members (conversation_id, user_id, role) VALUES
 ON CONFLICT DO NOTHING;
 
 -- 7. SEED MESSAGES
-INSERT INTO messages (conversation_id, sender_id, content, status, recalled_at, recalled_by, created_at) VALUES
-(1, 3, 'Chào An! Bạn đã làm xong phần UI Version 1 chưa?', 'READ', NULL, NULL, NOW() - INTERVAL '3 hours'),
-(1, 2, 'Mình vừa hoàn thành xong toàn bộ màn hình Swing và FlatLaf rồi nhé Bích!', 'READ', NULL, NULL, NOW() - INTERVAL '2 hours 30 minutes'),
-(1, 3, 'Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.', 'READ', NULL, NULL, NOW() - INTERVAL '1 hour'),
-(1, 2, 'Tin nhắn này bị thu hồi để test tính năng thu hồi', 'READ', NOW() - INTERVAL '40 minutes', 2, NOW() - INTERVAL '45 minutes'),
-(1, 2, 'Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!', 'DELIVERED', NULL, NULL, NOW() - INTERVAL '10 minutes'),
+INSERT INTO messages (id, conversation_id, sender_id, content, recalled_at, recalled_by, created_at) VALUES
+(1, 1, 3, 'Chào An! Bạn đã làm xong phần UI Version 1 chưa?', NULL, NULL, NOW() - INTERVAL '3 hours'),
+(2, 1, 2, 'Mình vừa hoàn thành xong toàn bộ màn hình Swing và FlatLaf rồi nhé Bích!', NULL, NULL, NOW() - INTERVAL '2 hours 30 minutes'),
+(3, 1, 3, 'Tuyệt vời quá! Nhớ kiểm tra lại tính năng E2EE và tích hợp gợi ý LLM nhé.', NULL, NULL, NOW() - INTERVAL '1 hour'),
+(4, 1, 2, 'Tin nhắn này bị thu hồi để test tính năng thu hồi', NOW() - INTERVAL '40 minutes', 2, NOW() - INTERVAL '45 minutes'),
+(5, 1, 2, 'Đã chuẩn bị sẵn sàng nộp Version 1 rồi nhé!', NULL, NULL, NOW() - INTERVAL '10 minutes'),
+(6, 3, 2, 'Chào cả nhóm! Chúng ta bắt đầu họp phân chia task V1 nhé.', NULL, NULL, NOW() - INTERVAL '1 day 4 hours'),
+(7, 3, 4, 'Mình phụ trách TV2: Chat, Nhóm chat và E2EE encryption badge.', NULL, NULL, NOW() - INTERVAL '1 day 3 hours'),
+(8, 3, 5, 'Mình làm TV3: Thống kê JFreeChart, Báo cáo Spam và Biểu đồ hoạt động.', NULL, NULL, NOW() - INTERVAL '1 day 2 hours'),
+(9, 3, 3, 'Mình làm TV1: Quản lý người dùng, Bạn bè và Đăng nhập/Đăng ký.', NULL, NULL, NOW() - INTERVAL '1 day 1 hour')
+ON CONFLICT (id) DO NOTHING;
 
-(3, 2, 'Chào cả nhóm! Chúng ta bắt đầu họp phân chia task V1 nhé.', 'READ', NULL, NULL, NOW() - INTERVAL '1 day 4 hours'),
-(3, 4, 'Mình phụ trách TV2: Chat, Nhóm chat và E2EE encryption badge.', 'READ', NULL, NULL, NOW() - INTERVAL '1 day 3 hours'),
-(3, 5, 'Mình làm TV3: Thống kê JFreeChart, Báo cáo Spam và Biểu đồ hoạt động.', 'READ', NULL, NULL, NOW() - INTERVAL '1 day 2 hours'),
-(3, 3, 'Mình làm TV1: Quản lý người dùng, Bạn bè và Đăng nhập/Đăng ký.', 'READ', NULL, NULL, NOW() - INTERVAL '1 day 1 hour');
+SELECT setval('messages_id_seq', COALESCE((SELECT MAX(id) FROM messages), 1), true);
 
--- 8. SEED LOGIN HISTORY
+-- 8. SEED MESSAGE RECEIPTS: trạng thái riêng theo từng người nhận.
+INSERT INTO message_receipts (message_id, recipient_id, delivered_at, read_at) VALUES
+-- Tin nhắn trực tiếp (c1: user 2 và 3).
+(1, 2, NOW() - INTERVAL '2 hours 59 minutes', NOW() - INTERVAL '2 hours 58 minutes'),
+(2, 3, NOW() - INTERVAL '2 hours 29 minutes', NOW() - INTERVAL '2 hours 28 minutes'),
+(3, 2, NOW() - INTERVAL '59 minutes', NOW() - INTERVAL '58 minutes'),
+(4, 3, NOW() - INTERVAL '44 minutes', NOW() - INTERVAL '43 minutes'),
+(5, 3, NOW() - INTERVAL '9 minutes', NULL),
+-- Tin nhóm: cùng một tin có thể có trạng thái khác nhau theo từng thành viên.
+(6, 3, NOW() - INTERVAL '1 day 3 hours 59 minutes', NOW() - INTERVAL '1 day 3 hours 58 minutes'),
+(6, 4, NOW() - INTERVAL '1 day 3 hours 59 minutes', NULL),
+(6, 5, NULL, NULL),
+(7, 2, NOW() - INTERVAL '1 day 2 hours 59 minutes', NOW() - INTERVAL '1 day 2 hours 58 minutes'),
+(7, 3, NOW() - INTERVAL '1 day 2 hours 59 minutes', NULL),
+(7, 5, NULL, NULL),
+(8, 2, NOW() - INTERVAL '1 day 1 hour 59 minutes', NULL),
+(8, 3, NOW() - INTERVAL '1 day 1 hour 59 minutes', NOW() - INTERVAL '1 day 1 hour 58 minutes'),
+(8, 4, NULL, NULL),
+(9, 2, NULL, NULL),
+(9, 4, NOW() - INTERVAL '59 minutes', NULL),
+(9, 5, NOW() - INTERVAL '59 minutes', NOW() - INTERVAL '58 minutes')
+ON CONFLICT (message_id, recipient_id) DO NOTHING;
+
+-- 9. SEED LOGIN HISTORY
 INSERT INTO login_history (user_id, username, full_name, ip_address, device_info, login_time) VALUES
 (1, 'admin', 'Quản Trị Viên Hệ Thống', '192.168.1.100', 'Windows 11 / Chrome Desktop', NOW() - INTERVAL '5 hours'),
 (2, 'nguyenvana', 'Nguyễn Văn An', '192.168.1.105', 'Windows 11 / UserApp Desktop', NOW() - INTERVAL '3 hours'),
@@ -98,7 +123,7 @@ INSERT INTO login_history (user_id, username, full_name, ip_address, device_info
 (5, 'phamthid', 'Phạm Thị Dung', '171.244.15.2', 'Windows 10 / UserApp Desktop', NOW() - INTERVAL '2 days'),
 (6, 'hoangvane', 'Hoàng Văn Em', '42.112.30.9', 'Windows 11 / UserApp Desktop', NOW() - INTERVAL '3 days');
 
--- 9. SEED APP OPEN EVENTS
+-- 10. SEED APP OPEN EVENTS
 -- Month 1-12 in 2025 and Jan-Nov in 2026
 DO $$
 DECLARE
@@ -123,7 +148,7 @@ BEGIN
     END LOOP;
 END $$;
 
--- 10. SEED SPAM REPORTS
+-- 11. SEED SPAM REPORTS
 INSERT INTO spam_reports (reporter_id, reported_user_id, reason, status, reported_at) VALUES
 (2, 14, 'Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.', 'RESOLVED', NOW() - INTERVAL '2 days'),
 (3, 14, 'Liên tục spam tin nhắn làm phiền trong giờ làm việc.', 'RESOLVED', NOW() - INTERVAL '1 day'),

@@ -1,7 +1,5 @@
 package vn.chat.common.model;
 
-import vn.chat.common.enums.MessageStatus;
-
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
@@ -12,13 +10,11 @@ public class Message implements Serializable {
     private Long conversationId;
     private Long senderId;
     private String content;
-    private MessageStatus status;
     private LocalDateTime recalledAt;   // null = chưa thu hồi
     private Long recalledBy;
     private LocalDateTime createdAt;
 
     public Message() {
-        this.status = MessageStatus.SENT;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -27,7 +23,6 @@ public class Message implements Serializable {
         this.conversationId = conversationId;
         this.senderId = senderId;
         this.content = content;
-        this.status = MessageStatus.SENT;
         this.createdAt = LocalDateTime.now();
     }
 
@@ -61,14 +56,6 @@ public class Message implements Serializable {
 
     public void setContent(String content) {
         this.content = content;
-    }
-
-    public MessageStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(MessageStatus status) {
-        this.status = status;
     }
 
     /** Tin đã bị thu hồi (với mọi người) hay chưa. */

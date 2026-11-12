@@ -7,6 +7,7 @@ erDiagram
     USERS ||--o{ BLOCKS : "blocks"
     USERS ||--o{ CONVERSATION_MEMBERS : "belongs_to"
     USERS ||--o{ MESSAGES : "sends"
+    USERS ||--o{ MESSAGE_RECEIPTS : "receives/reads"
     USERS ||--o{ MESSAGE_DELETIONS : "deletes_for_me"
     USERS ||--o{ LOGIN_HISTORY : "records"
     USERS ||--o{ APP_OPEN_EVENTS : "triggers"
@@ -15,6 +16,7 @@ erDiagram
     CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : "contains"
     CONVERSATIONS ||--o{ MESSAGES : "contains"
     MESSAGES ||--o{ MESSAGE_DELETIONS : "deleted_by"
+    MESSAGES ||--o{ MESSAGE_RECEIPTS : "receipt_for"
     MESSAGES ||--o{ SPAM_REPORTS : "evidence"
 
     USERS {
@@ -70,6 +72,13 @@ erDiagram
         timestamp deleted_at
     }
 
+    MESSAGE_RECEIPTS {
+        bigint message_id PK, FK
+        bigint recipient_id PK, FK
+        timestamp delivered_at
+        timestamp read_at
+    }
+
     FRIENDSHIPS {
         bigint id PK
         bigint user1_id FK
@@ -100,7 +109,6 @@ erDiagram
         bigint conversation_id FK
         bigint sender_id FK
         text content
-        varchar status
         timestamp recalled_at
         bigint recalled_by FK
         timestamp created_at
