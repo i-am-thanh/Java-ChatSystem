@@ -1,37 +1,60 @@
 package vn.chat.admin.gui.statistics;
 
-import vn.chat.common.ui.AppFont;
-import vn.chat.common.ui.AppTheme;
+import vn.chat.admin.bus.StatisticsBUS;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.List;
 
 /**
- * Panel Biểu đồ hoạt động theo giờ - JFreeChart (A09).
- * Phân công: [TV3] Phụ trách chính
+ * Màn hình A09 - Biểu đồ hoạt động (ADM-09.01, ADM-09.02).
+ * Chọn năm, vẽ biểu đồ cột số người dùng có mở ứng dụng theo từng tháng (JFreeChart).
+ * Phân công: [TV3]
  */
-public class ActivityChartPanel extends JPanel {
+public class ActivityChartPanel extends MonthlyChartPanel {
+
+    private final StatisticsBUS statisticsBUS = new StatisticsBUS();
 
     public ActivityChartPanel() {
-        initUI();
+        super("Biểu đồ hoạt động");
+        init();
     }
 
-    private void initUI() {
-        setLayout(new BorderLayout(12, 12));
-        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+    @Override
+    protected List<Integer> loadYears() {
+        return statisticsBUS.getActivityYears();
+    }
 
-        JLabel lblTitle = new JLabel("📊 Biểu Đồ Hoạt Động Theo Giờ - JFreeChart (A09) - [TV3]");
-        lblTitle.setFont(AppFont.h2());
-        lblTitle.setForeground(AppTheme.PRIMARY);
+    @Override
+    protected ChartData loadData(int year) {
+        int[] users = statisticsBUS.getMonthlyActiveUsers(year);
+        int[] opens = statisticsBUS.getMonthlyAppOpens(year);
+        String[][] tiles = summaryTiles(users, "Tổng lượt mở app", "người", year);
+        int totalOpens = 0;
+        for (int v : opens) {
+            totalOpens += v;
+        }
+        // Ô đầu tiên hiển thị tổng lượt mở app của năm; hai ô sau tính theo số người hoạt động
+        tiles[0] = new String[]{"Tổng lượt mở app", String.valueOf(totalOpens), "Năm " + year};
+        tiles[2][0] = "Người hoạt động trung bình";
+        return new ChartData(users, tiles);
+    }
 
-        JPanel placeholder = AppTheme.createCardPanel();
-        placeholder.setLayout(new GridBagLayout());
-        JLabel lblNotice = new JLabel("<html><center><b>// TODO: [TV3] Vẽ biểu đồ cột hoạt động 24h bằng JFreeChart (A09)</b><br>Trực quan hóa lượng người dùng online/hoạt động theo từng khung giờ trong ngày</center></html>");
-        lblNotice.setFont(AppFont.body());
-        lblNotice.setForeground(AppTheme.TEXT_SECONDARY);
-        placeholder.add(lblNotice);
+    @Override
+    protected String seriesName() {
+        return "Người dùng mở ứng dụng";
+    }
 
-        add(lblTitle, BorderLayout.NORTH);
-        add(placeholder, BorderLayout.CENTER);
+    @Override
+    protected String chartTitle(int year) {
+        return "Số người dùng có mở ứng dụng theo tháng - năm " + year;
+    }
+
+    @Override
+    protected String axisHint() {
+        return "Trục ngang: tháng · Trục dọc: số người dùng có mở ứng dụng";
+    }
+
+    @Override
+    protected boolean useBars() {
+        return true;
     }
 }
