@@ -1,37 +1,51 @@
 package vn.chat.admin.gui.statistics;
 
-import vn.chat.common.ui.AppFont;
-import vn.chat.common.ui.AppTheme;
+import vn.chat.admin.bus.StatisticsBUS;
 
-import javax.swing.*;
-import java.awt.*;
+import java.util.List;
 
 /**
- * Panel Biểu đồ số lượng đăng ký mới theo thời gian (A06).
- * Phân công: [TV3] Phụ trách chính (Sử dụng thư viện JFreeChart)
+ * Màn hình A06 - Biểu đồ đăng ký (ADM-06.01, ADM-06.02).
+ * Chọn năm, vẽ biểu đồ đường số người đăng ký mới theo 12 tháng (JFreeChart).
+ * Phân công: [TV3]
  */
-public class RegistrationChartPanel extends JPanel {
+public class RegistrationChartPanel extends MonthlyChartPanel {
+
+    private final StatisticsBUS statisticsBUS = new StatisticsBUS();
 
     public RegistrationChartPanel() {
-        initUI();
+        super("Biểu đồ đăng ký");
+        init();
     }
 
-    private void initUI() {
-        setLayout(new BorderLayout(12, 12));
-        setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+    @Override
+    protected List<Integer> loadYears() {
+        return statisticsBUS.getRegistrationYears();
+    }
 
-        JLabel lblTitle = new JLabel("📈 Biểu Đồ Đăng Ký Mới - JFreeChart (A06) - [TV3]");
-        lblTitle.setFont(AppFont.h2());
-        lblTitle.setForeground(AppTheme.PRIMARY);
+    @Override
+    protected ChartData loadData(int year) {
+        int[] values = statisticsBUS.getMonthlyRegistrations(year);
+        return new ChartData(values, summaryTiles(values, "Tổng đăng ký mới", "người", year));
+    }
 
-        JPanel placeholder = AppTheme.createCardPanel();
-        placeholder.setLayout(new GridBagLayout());
-        JLabel lblNotice = new JLabel("<html><center><b>// TODO: [TV3] Tích hợp biểu đồ đường / cột bằng JFreeChart (A06)</b><br>Trực quan hóa lượng đăng ký mới theo từng ngày/tháng</center></html>");
-        lblNotice.setFont(AppFont.body());
-        lblNotice.setForeground(AppTheme.TEXT_SECONDARY);
-        placeholder.add(lblNotice);
+    @Override
+    protected String seriesName() {
+        return "Người đăng ký mới";
+    }
 
-        add(lblTitle, BorderLayout.NORTH);
-        add(placeholder, BorderLayout.CENTER);
+    @Override
+    protected String chartTitle(int year) {
+        return "Số người đăng ký mới theo tháng - năm " + year;
+    }
+
+    @Override
+    protected String axisHint() {
+        return "Trục ngang: 12 tháng · Trục dọc: số người đăng ký mới";
+    }
+
+    @Override
+    protected boolean useBars() {
+        return false;
     }
 }
