@@ -98,16 +98,26 @@ Lệnh trên sẽ tự động:
 
 ## 3. Hướng dẫn Khởi chạy Ứng dụng
 
-### Cách 1: Khởi chạy bằng Maven Exec Plugin (Tiện lợi nhất khi phát triển)
+### Cách 1: Khởi chạy bằng Maven Wrapper (Khuyên dùng nhất khi phát triển)
 
-**Khởi chạy Phân hệ Người Dùng (UserApp):**
-```bash
-mvn -pl user exec:java
+> 💡 **Khuyên dùng:** Luôn kèm theo pha `compile` để Maven tự động quét và biên dịch lại ngay lập tức mọi file `.java` mới nhất trước khi chạy.
+
+**Trên Windows (PowerShell / Command Prompt):**
+```powershell
+# Khởi chạy Phân hệ Quản Trị (AdminApp):
+.\mvnw.cmd -pl admin compile exec:java
+
+# Khởi chạy Phân hệ Người Dùng (UserApp):
+.\mvnw.cmd -pl user compile exec:java
 ```
 
-**Khởi chạy Phân hệ Quản Trị (AdminApp):**
+**Trên Linux / macOS (Bash / Zsh):**
 ```bash
-mvn -pl admin exec:java
+# Khởi chạy Phân hệ Quản Trị (AdminApp):
+./mvnw -pl admin compile exec:java
+
+# Khởi chạy Phân hệ Người Dùng (UserApp):
+./mvnw -pl user compile exec:java
 ```
 
 ### Cách 2: Khởi chạy trực tiếp từ file JAR đã build

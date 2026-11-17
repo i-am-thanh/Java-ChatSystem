@@ -30,7 +30,13 @@ VALUES
 (18, 'khac_demo', crypt('Pass@123', gen_salt('bf')), 'Lâm Gia Khả', NULL, '2001-08-08', 'OTHER', 'khac_demo@gmail.com', 'ACTIVE', false, '2026-06-01 08:00:00+07'), -- [P2] giới tính OTHER, địa chỉ trống
 (19, 'tendai_demo', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Hoàng Bảo Thiên Phúc Lộc Thọ Khang Minh Trí Tuệ Quang Huy', 'Căn hộ 12.08, Tòa nhà Sunrise Riverside, Số 2468 Đường Nguyễn Hữu Thọ, Xã Phước Kiển, Huyện Nhà Bè, Thành phố Hồ Chí Minh, Việt Nam (địa chỉ dài để kiểm tra bố cục)', '2000-12-31', 'MALE', 'tendai_demo@gmail.com', 'ACTIVE', false, '2026-08-18 16:00:00+07'), -- [P2] họ tên/địa chỉ dài
 (20, 'nguyenvanan2', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn An', 'Đống Đa, Hà Nội', '2004-06-06', 'MALE', 'nguyenvanan2@gmail.com', 'ACTIVE', false, '2026-10-01 09:00:00+07'), -- [P2] trùng họ tên nguyenvana
-(21, 'nguyenvananh', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Anh', 'Bình Thạnh, TP Hồ Chí Minh', '2003-02-14', 'MALE', 'nguyenvananh@gmail.com', 'ACTIVE', false, '2026-10-01 09:00:00+07') -- [P2] gần giống, cùng created_at với id 20
+(21, 'nguyenvananh', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Anh', 'Bình Thạnh, TP Hồ Chí Minh', '2003-02-14', 'MALE', 'nguyenvananh@gmail.com', 'ACTIVE', false, '2026-10-01 09:00:00+07'), -- [P2] gần giống, cùng created_at với id 20
+-- [TV3] Người dùng đăng ký trong tháng 11/2026 (A05, A06)
+(22, 'vuhainam', crypt('Pass@123', gen_salt('bf')), 'Vũ Hải Nam', 'Thanh Xuân, Hà Nội', '2004-03-12', 'MALE', 'vuhainam@gmail.com', 'ACTIVE', false, '2026-11-03 09:15:00+07'),
+(23, 'luubaongoc', crypt('Pass@123', gen_salt('bf')), 'Lưu Bảo Ngọc', 'Quận 7, TP Hồ Chí Minh', '2005-07-21', 'FEMALE', 'luubaongoc@gmail.com', 'ACTIVE', false, '2026-11-07 14:40:00+07'),
+(24, 'caothanhtung', crypt('Pass@123', gen_salt('bf')), 'Cao Thanh Tùng', 'Hải Châu, Đà Nẵng', '2003-12-02', 'MALE', 'caothanhtung@gmail.com', 'ACTIVE', false, '2026-11-10 08:05:00+07'),
+(25, 'ngothuha', crypt('Pass@123', gen_salt('bf')), 'Ngô Thu Hà', 'Ninh Kiều, Cần Thơ', '2004-09-30', 'FEMALE', 'ngothuha@gmail.com', 'ACTIVE', false, '2026-11-14 19:20:00+07'),
+(26, 'quachgiahuy', crypt('Pass@123', gen_salt('bf')), 'Quách Gia Huy', 'Biên Hòa, Đồng Nai', '2002-05-17', 'MALE', 'quachgiahuy@gmail.com', 'ACTIVE', false, '2026-11-16 10:30:00+07')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval('users_id_seq', (SELECT MAX(id) FROM users));
@@ -85,7 +91,7 @@ INSERT INTO conversations (id, name, type, is_encrypted, created_at, updated_at)
 -- [Trang Yêu cầu 2] Hội thoại đang trống (chưa có tin nhắn nào) để thử tìm kiếm/nhảy tới và tránh crash
 (6, 'Hội Thảo Luận Mới (Trống)', 'GROUP', false, NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'),
 -- [Trang Bonus] Cuộc trò chuyện giữa nguyenvana (id 2) và spammer01 (id 14) để gắn báo cáo spam với tin nhắn có thật
-(7, NULL, 'DIRECT', false, NOW() - INTERVAL '5 hours', NOW() - INTERVAL '4 hours')
+(7, NULL, 'DIRECT', false, '2026-11-10 21:00:00+07', '2026-11-10 21:30:00+07')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval('conversations_id_seq', (SELECT MAX(id) FROM conversations));
@@ -125,7 +131,7 @@ INSERT INTO messages (id, conversation_id, sender_id, content, recalled_at, reca
 (10, 2, 2, 'Chào Cường, tuần trước bạn đã xem qua tài liệu kiến trúc chưa?', NULL, NULL, NOW() - INTERVAL '3 days'),
 (11, 2, 4, 'Chào An! Mình đang kiểm tra lại deadline đồ án để hoàn thành đúng hạn.', NULL, NULL, NOW() - INTERVAL '2 hours'),
 -- [Trang Bonus] Tin nhắn spam thật từ spammer01 (id 14) gửi nguyenvana (id 2) trong c7
-(12, 7, 14, 'Dịch vụ vay vốn sinh viên lãi suất 0%, hỗ trợ làm đồ án bao đậu Zalo 0909xxxxxx!', NULL, NULL, NOW() - INTERVAL '4 hours')
+(12, 7, 14, 'Dịch vụ vay vốn sinh viên lãi suất 0%, hỗ trợ làm đồ án bao đậu Zalo 0909xxxxxx!', NULL, NULL, '2026-11-10 21:30:00+07')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval('messages_id_seq', COALESCE((SELECT MAX(id) FROM messages), 1), true);
@@ -154,7 +160,7 @@ INSERT INTO message_receipts (message_id, recipient_id, delivered_at, read_at) V
 -- Tin nhắn c2 (id 10, 11) và c7 (id 12)
 (10, 4, NOW() - INTERVAL '3 days' + INTERVAL '1 minute', NOW() - INTERVAL '3 days' + INTERVAL '2 minutes'),
 (11, 2, NOW() - INTERVAL '1 hour 59 minutes', NOW() - INTERVAL '1 hour 58 minutes'),
-(12, 2, NULL, NULL)
+(12, 2, '2026-11-10 21:30:30+07', '2026-11-10 21:40:00+07')
 ON CONFLICT (message_id, recipient_id) DO NOTHING;
 
 -- 8b. SEED MESSAGE DELETIONS ([Trang Yêu cầu 1] Xóa tin phía tôi: nguyenvana xóa tin nhắn id=2 phía mình)
@@ -175,35 +181,46 @@ INSERT INTO login_history (user_id, username, full_name, ip_address, device_info
 (2, 'nguyenvana', 'Nguyễn Văn An', '10.0.0.24', 'Windows 10 / UserApp Desktop', '2026-11-11 20:30:00+07'),
 (2, 'nguyenvana', 'Nguyễn Văn An', '192.168.1.105', 'Windows 11 / UserApp Desktop', '2026-11-12 09:00:00+07');
 
--- 10. SEED APP OPEN EVENTS
--- Month 1-12 in 2025 and Jan-Nov in 2026
+-- 10. SEED APP OPEN EVENTS [TV3]
+-- Sinh đúng theo cùng công thức với MockDataSeeder để A08/A09 cho cùng số liệu trên mock và PostgreSQL:
+-- user_id = (k % 14) + 1 (14 user gốc), ngày = (k % 27) + 1 (riêng 11/2026: (k % 16) + 1), giờ = k % 23, phút = (k * 7) % 59.
 DO $$
 DECLARE
-    u_id BIGINT;
+    counts2025 INT[] := ARRAY[15, 22, 38, 45, 60, 52, 48, 70, 85, 90, 110, 130];
+    counts2026 INT[] := ARRAY[140, 155, 170, 190, 210, 230, 250, 280, 310, 340, 120, 0];
     m INT;
     k INT;
+    max_day INT;
 BEGIN
     FOR m IN 1..12 LOOP
-        FOR k IN 1..((m * 8) + 10) LOOP
-            u_id := (k % 12) + 1;
+        FOR k IN 0..(counts2025[m] - 1) LOOP
             INSERT INTO app_open_events (user_id, opened_at)
-            VALUES (u_id, make_timestamptz(2025, m, ((k % 27) + 1), (k % 23), ((k * 7) % 59), 0, 'Asia/Ho_Chi_Minh'));
+            VALUES ((k % 14) + 1, make_timestamptz(2025, m, (k % 27) + 1, k % 23, (k * 7) % 59, 0, 'Asia/Ho_Chi_Minh'));
         END LOOP;
     END LOOP;
 
     FOR m IN 1..11 LOOP
-        FOR k IN 1..((m * 12) + 20) LOOP
-            u_id := (k % 12) + 1;
+        max_day := CASE WHEN m = 11 THEN 16 ELSE 27 END;
+        FOR k IN 0..(counts2026[m] - 1) LOOP
             INSERT INTO app_open_events (user_id, opened_at)
-            VALUES (u_id, make_timestamptz(2026, m, ((k % 27) + 1), (k % 23), ((k * 7) % 59), 0, 'Asia/Ho_Chi_Minh'));
+            VALUES ((k % 14) + 1, make_timestamptz(2026, m, (k % max_day) + 1, k % 23, (k * 7) % 59, 0, 'Asia/Ho_Chi_Minh'));
         END LOOP;
     END LOOP;
 END $$;
 
--- 11. SEED SPAM REPORTS ([Trang Bonus] Báo cáo gắn với tin nhắn spam có thật id=12)
-INSERT INTO spam_reports (reporter_id, reported_user_id, message_id, reason, status, reported_at) VALUES
-(2, 14, 12, 'Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.', 'PENDING', NOW() - INTERVAL '3 hours'),
-(3, 14, NULL, 'Liên tục spam tin nhắn làm phiền trong giờ làm việc.', 'RESOLVED', NOW() - INTERVAL '1 day'),
-(6, 10, NULL, 'Nghi vấn quấy rối và xúc phạm danh dự qua tin nhắn.', 'PENDING', NOW() - INTERVAL '4 hours')
+-- 11. SEED SPAM REPORTS [TV3] (khớp MockDataSeeder; SR001 gắn tin nhắn spam id 12)
+INSERT INTO spam_reports (id, reporter_id, reported_user_id, message_id, reason, status, reported_at) VALUES
+(1, 2, 14, 12, 'Tài khoản gửi tin nhắn rác quảng cáo vay tiền, lừa đảo sinh viên.', 'RESOLVED', '2026-11-10 21:45:00+07'),
+(2, 3, 14, NULL, 'Liên tục spam tin nhắn làm phiền trong giờ làm việc.', 'RESOLVED', '2026-11-11 08:20:00+07'),
+(3, 11, 13, NULL, 'Tài khoản có hành vi quấy rối khi tham gia thảo luận nhóm.', 'RESOLVED', '2026-11-09 15:00:00+07'),
+(4, 6, 10, NULL, 'Nghi vấn xúc phạm danh dự qua tin nhắn riêng.', 'PENDING', '2026-11-12 20:10:00+07'),
+(5, 5, 3, NULL, 'Báo cáo nhầm lẫn liên quan đến tài liệu nhóm học tập.', 'RESOLVED', '2026-11-14 11:30:00+07'),
+(6, 8, 7, NULL, 'Liên tục gửi tin nhắn quảng cáo bán hàng làm phiền vào ban đêm.', 'PENDING', '2026-11-15 18:00:00+07'),
+(7, 3, 6, NULL, 'Người này liên tục gửi tin nhắn kèm đường link lạ.', 'PENDING', '2026-11-16 09:50:00+07'),
+(8, 5, 8, NULL, 'Gửi tin nhắn tuyển dụng việc nhẹ lương cao đáng ngờ.', 'PENDING', '2026-11-16 09:55:00+07'),
+(9, 4, 10, NULL, 'Gửi lời mời đầu tư tiền ảo nhiều lần dù đã từ chối.', 'PENDING', '2026-11-16 10:00:00+07'),
+(10, 2, 3, NULL, 'Người này liên tục gửi đường dẫn quảng cáo không mong muốn.', 'PENDING', '2026-11-16 10:05:00+07')
 ON CONFLICT DO NOTHING;
+
+SELECT setval('spam_reports_id_seq', (SELECT MAX(id) FROM spam_reports));
 

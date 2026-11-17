@@ -172,6 +172,35 @@ public class MockDataSeeder {
         uSimilarName.setCreatedAt(sameCreatedAt);
         db.getUsers().add(uSimilarName);
 
+        // ------------------------------------------
+        // 1c. [TV3] Người dùng đăng ký trong tháng 11/2026 (id 22-26) để A05 "Tháng này" và A06 có dữ liệu
+        // ------------------------------------------
+        User uNov22 = new User(db.nextUserId(), "vuhainam", "Pass@123", "Vũ Hải Nam",
+                "Thanh Xuân, Hà Nội", LocalDate.of(2004, 3, 12), Gender.MALE,
+                "vuhainam@gmail.com", AccountStatus.ACTIVE);
+        uNov22.setCreatedAt(LocalDateTime.of(2026, 11, 3, 9, 15));
+        db.getUsers().add(uNov22);
+        User uNov23 = new User(db.nextUserId(), "luubaongoc", "Pass@123", "Lưu Bảo Ngọc",
+                "Quận 7, TP Hồ Chí Minh", LocalDate.of(2005, 7, 21), Gender.FEMALE,
+                "luubaongoc@gmail.com", AccountStatus.ACTIVE);
+        uNov23.setCreatedAt(LocalDateTime.of(2026, 11, 7, 14, 40));
+        db.getUsers().add(uNov23);
+        User uNov24 = new User(db.nextUserId(), "caothanhtung", "Pass@123", "Cao Thanh Tùng",
+                "Hải Châu, Đà Nẵng", LocalDate.of(2003, 12, 2), Gender.MALE,
+                "caothanhtung@gmail.com", AccountStatus.ACTIVE);
+        uNov24.setCreatedAt(LocalDateTime.of(2026, 11, 10, 8, 5));
+        db.getUsers().add(uNov24);
+        User uNov25 = new User(db.nextUserId(), "ngothuha", "Pass@123", "Ngô Thu Hà",
+                "Ninh Kiều, Cần Thơ", LocalDate.of(2004, 9, 30), Gender.FEMALE,
+                "ngothuha@gmail.com", AccountStatus.ACTIVE);
+        uNov25.setCreatedAt(LocalDateTime.of(2026, 11, 14, 19, 20));
+        db.getUsers().add(uNov25);
+        User uNov26 = new User(db.nextUserId(), "quachgiahuy", "Pass@123", "Quách Gia Huy",
+                "Biên Hòa, Đồng Nai", LocalDate.of(2002, 5, 17), Gender.MALE,
+                "quachgiahuy@gmail.com", AccountStatus.ACTIVE);
+        uNov26.setCreatedAt(LocalDateTime.of(2026, 11, 16, 10, 30));
+        db.getUsers().add(uNov26);
+
         // ==========================================
         // 2. SEED FRIENDSHIPS (Social Graph)
         // ==========================================
@@ -334,7 +363,8 @@ public class MockDataSeeder {
 
         // [Trang Bonus] Tin nhắn spam thật từ spammer01 gửi u1 để liên kết báo cáo spam
         Message mSpamReal = new Message(db.nextMessageId(), cSpam.getId(), uSpam.getId(), "Dịch vụ vay vốn sinh viên lãi suất 0%, hỗ trợ làm đồ án bao đậu Zalo 0909xxxxxx!");
-        mSpamReal.setCreatedAt(LocalDateTime.now().minusHours(4));
+        // [TV3] Tin spam gửi trước khi spammer01 bị khóa (SR001 được xử lý bằng cách khóa tài khoản)
+        mSpamReal.setCreatedAt(LocalDateTime.of(2026, 11, 10, 21, 30));
         db.getMessages().add(mSpamReal);
 
         // Receipt được lưu riêng cho từng người nhận, kể cả trong hội thoại nhóm.
@@ -359,7 +389,7 @@ public class MockDataSeeder {
 
         addReceipt(db, mc2Old, u3.getId(), MessageStatus.READ);
         addReceipt(db, mc2New, u1.getId(), MessageStatus.READ);
-        addReceipt(db, mSpamReal, u1.getId(), MessageStatus.SENT);
+        addReceipt(db, mSpamReal, u1.getId(), MessageStatus.READ);
 
         // ==========================================
         // 7. SEED LOGIN HISTORY
@@ -406,19 +436,61 @@ public class MockDataSeeder {
             for (int k = 0; k < opens; k++) {
                 Long uid = coreUsers.get(k % coreUsers.size()).getId();
                 db.getAppOpenEvents().add(new AppOpenEvent(db.nextAppOpenEventId(), uid,
-                        LocalDateTime.of(2026, month, (k % 27) + 1, (k % 23), (k * 7) % 59)));
+                        LocalDateTime.of(2026, month, (k % maxDay2026(month)) + 1, (k % 23), (k * 7) % 59)));
             }
         }
 
         // ==========================================
-        // 9. SEED SPAM REPORTS ([Trang Bonus] Báo cáo gắn với tin nhắn spam mSpamReal có thật)
+        // 9. SEED SPAM REPORTS [TV3]
+        // Mốc thời gian nhất quán: spammer01 và nguyenlocked bị khóa khi SR001/SR002/SR003 được xử lý,
+        // nên mọi báo cáo về hai tài khoản này đều đã xử lý. Báo cáo chờ xử lý nhắm vào tài khoản đang hoạt động
+        // để demo nút "Khóa tài khoản" ở A04. Mỗi cặp (người báo, người bị báo) có tối đa một báo cáo chờ xử lý.
         // ==========================================
-        db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u1.getId(), uSpam.getId(), mSpamReal.getId(),
-                "Tài khoản gửi tin nhắn rác quảng cáo cờ bạc, lừa đảo tài chính.", SpamReportStatus.PENDING));
-        db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u2.getId(), uSpam.getId(), null,
-                "Liên tục spam tin nhắn làm phiền trong giờ làm việc.", SpamReportStatus.RESOLVED));
-        db.getSpamReports().add(new SpamReport(db.nextSpamReportId(), u5.getId(), u9.getId(), null,
-                "Nghi vấn quấy rối và xúc phạm danh dự qua tin nhắn.", SpamReportStatus.PENDING));
+        SpamReport sr1 = new SpamReport(db.nextSpamReportId(), u1.getId(), uSpam.getId(), mSpamReal.getId(),
+                "Tài khoản gửi tin nhắn rác quảng cáo vay tiền, lừa đảo sinh viên.", SpamReportStatus.RESOLVED);
+        sr1.setReportedAt(LocalDateTime.of(2026, 11, 10, 21, 45));
+        db.getSpamReports().add(sr1);
+        SpamReport sr2 = new SpamReport(db.nextSpamReportId(), u2.getId(), uSpam.getId(), null,
+                "Liên tục spam tin nhắn làm phiền trong giờ làm việc.", SpamReportStatus.RESOLVED);
+        sr2.setReportedAt(LocalDateTime.of(2026, 11, 11, 8, 20));
+        db.getSpamReports().add(sr2);
+        SpamReport sr3 = new SpamReport(db.nextSpamReportId(), u10.getId(), u12.getId(), null,
+                "Tài khoản có hành vi quấy rối khi tham gia thảo luận nhóm.", SpamReportStatus.RESOLVED);
+        sr3.setReportedAt(LocalDateTime.of(2026, 11, 9, 15, 0));
+        db.getSpamReports().add(sr3);
+        SpamReport sr4 = new SpamReport(db.nextSpamReportId(), u5.getId(), u9.getId(), null,
+                "Nghi vấn xúc phạm danh dự qua tin nhắn riêng.", SpamReportStatus.PENDING);
+        sr4.setReportedAt(LocalDateTime.of(2026, 11, 12, 20, 10));
+        db.getSpamReports().add(sr4);
+        SpamReport sr5 = new SpamReport(db.nextSpamReportId(), u4.getId(), u2.getId(), null,
+                "Báo cáo nhầm lẫn liên quan đến tài liệu nhóm học tập.", SpamReportStatus.RESOLVED);
+        sr5.setReportedAt(LocalDateTime.of(2026, 11, 14, 11, 30));
+        db.getSpamReports().add(sr5);
+        SpamReport sr6 = new SpamReport(db.nextSpamReportId(), u7.getId(), u6.getId(), null,
+                "Liên tục gửi tin nhắn quảng cáo bán hàng làm phiền vào ban đêm.", SpamReportStatus.PENDING);
+        sr6.setReportedAt(LocalDateTime.of(2026, 11, 15, 18, 0));
+        db.getSpamReports().add(sr6);
+        SpamReport sr7 = new SpamReport(db.nextSpamReportId(), u2.getId(), u5.getId(), null,
+                "Người này liên tục gửi tin nhắn kèm đường link lạ.", SpamReportStatus.PENDING);
+        sr7.setReportedAt(LocalDateTime.of(2026, 11, 16, 9, 50));
+        db.getSpamReports().add(sr7);
+        SpamReport sr8 = new SpamReport(db.nextSpamReportId(), u4.getId(), u7.getId(), null,
+                "Gửi tin nhắn tuyển dụng việc nhẹ lương cao đáng ngờ.", SpamReportStatus.PENDING);
+        sr8.setReportedAt(LocalDateTime.of(2026, 11, 16, 9, 55));
+        db.getSpamReports().add(sr8);
+        SpamReport sr9 = new SpamReport(db.nextSpamReportId(), u3.getId(), u9.getId(), null,
+                "Gửi lời mời đầu tư tiền ảo nhiều lần dù đã từ chối.", SpamReportStatus.PENDING);
+        sr9.setReportedAt(LocalDateTime.of(2026, 11, 16, 10, 0));
+        db.getSpamReports().add(sr9);
+        SpamReport sr10 = new SpamReport(db.nextSpamReportId(), u1.getId(), u2.getId(), null,
+                "Người này liên tục gửi đường dẫn quảng cáo không mong muốn.", SpamReportStatus.PENDING);
+        sr10.setReportedAt(LocalDateTime.of(2026, 11, 16, 10, 5));
+        db.getSpamReports().add(sr10);
+    }
+
+    /** Ngày lớn nhất dùng khi sinh sự kiện mở app: tháng 11/2026 chỉ tới ngày 16 để không có dữ liệu ở tương lai. */
+    static int maxDay2026(int month) {
+        return month == 11 ? 16 : 27;
     }
 
     private static void addReceipt(MockDatabase db, Message message, Long recipientId, MessageStatus status) {
