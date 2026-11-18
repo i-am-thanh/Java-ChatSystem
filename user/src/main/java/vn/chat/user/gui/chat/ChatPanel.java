@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /** Khung U09/U11: GUI gọi ChatBUS/GroupBUS, không đọc/ghi mock hoặc gọi DAO. */
 public class ChatPanel extends JPanel {
@@ -54,6 +56,13 @@ public class ChatPanel extends JPanel {
     private final JLabel listEmpty = ChatStyles.label("Chưa có cuộc trò chuyện", 13, false, ChatStyles.MUTED);
     private final JPanel listCards = ChatStyles.panel(new CardLayout(), ChatStyles.WHITE);
     private final JPanel content = ChatStyles.panel(new CardLayout(), ChatStyles.CANVAS);
+    private JPanel conversationPane;
+    private JPanel searchDock;
+    private JButton searchButton;
+    private final MessageSearchDeletePanel searchUI;
+    private final JPanel threadFooter = ChatStyles.panel(new CardLayout(), ChatStyles.WHITE);
+    private boolean selectingMessages;
+    private final Set<Long> selectedMessageIds = new LinkedHashSet<>();
     private final JPanel header = ChatStyles.panel(new BorderLayout(12, 0), ChatStyles.WHITE);
     private final JPanel messages = new MessageListPanel();
     private final JScrollPane messageScroll = new JScrollPane(messages);
@@ -85,6 +94,7 @@ public class ChatPanel extends JPanel {
     public ChatPanel(User user) {
         currentUser = user;
         viewerId = user == null || user.getId() == null ? -1 : user.getId();
+        searchUI = new MessageSearchDeletePanel(user);
         initUI();
         refresh(true, false);
     }
@@ -92,7 +102,8 @@ public class ChatPanel extends JPanel {
     private void initUI() {
         setLayout(new BorderLayout());
         setBackground(ChatStyles.WHITE);
-        add(buildConversationList(), BorderLayout.WEST);
+        conversationPane = buildConversationList();
+        add(conversationPane, BorderLayout.WEST);
         content.add(buildEmptyThread(), "EMPTY");
         content.add(buildThread(), "THREAD");
         add(content, BorderLayout.CENTER);
@@ -223,7 +234,8 @@ public class ChatPanel extends JPanel {
         newestBar.add(newest);
         center.add(newestBar, BorderLayout.SOUTH);
         thread.add(center, BorderLayout.CENTER);
-        thread.add(buildComposer(), BorderLayout.SOUTH);
+        threadFooter.add(buildComposer(), "COMPOSER");
+        thread.add(threadFooter, BorderLayout.SOUTH);
         return thread;
     }
 
@@ -309,6 +321,66 @@ public class ChatPanel extends JPanel {
         item.setEnabled(false);
         item.setToolTipText("Chức năng chưa sẵn sàng.");
         return item;
+    }
+
+    /** Chỉ thay cách đặt giao diện U10, không tìm hoặc chọn lại hội thoại. */
+    private void openSearchPanel() {
+        if (searchDock != null) return;
+        clearMessageSelection();
+        searchDock = searchUI.createPanel(this::closeSearchPanel);
+        conversationPane.setVisible(false);
+        if (searchButton != null) searchButton.setBackground(ChatStyles.SOFT);
+        add(searchDock, BorderLayout.EAST);
+        revalidate(); repaint();
+    }
+
+    private void closeSearchPanel() {
+        searchUI.closePopover();
+        if (searchDock != null) remove(searchDock);
+        searchDock = null;
+        conversationPane.setVisible(true);
+        if (searchButton != null) searchButton.setBackground(ChatStyles.WHITE);
+        revalidate(); repaint();
+    }
+
+    /** Selection nằm riêng ở GUI; không đánh dấu hay thay đổi Message. */
+    private void beginMessageSelection(long messageId) {
+        closeSearchPanel();
+        selectingMessages = true;
+        selectedMessageIds.add(messageId);
+        showSelectionToolbar();
+        renderMessages(displayedMessages, false);
+    }
+
+    private void clearMessageSelection() {
+        boolean wasSelecting = selectingMessages;
+        selectingMessages = false; selectedMessageIds.clear();
+        ((CardLayout) threadFooter.getLayout()).show(threadFooter, "COMPOSER");
+        if (wasSelecting) renderMessages(displayedMessages, false);
+    }
+
+    private void showSelectionToolbar() {
+        for (Component component : threadFooter.getComponents())
+            if (Boolean.TRUE.equals(((JComponent) component).getClientProperty("u10.selection"))) threadFooter.remove(component);
+        boolean allOwn = !selectedMessageIds.isEmpty() && displayedMessages.stream()
+                .filter(message -> selectedMessageIds.contains(message.id())).allMatch(message -> message.senderId() == viewerId);
+        JPanel toolbar = searchUI.createSelectionToolbar(selectedMessageIds.size(), allOwn,
+                this::clearMessageSelection,
+                () -> showMessageConfirmation(MessageSearchDeletePanel.Confirmation.DELETE_FOR_ME),
+                () -> showMessageConfirmation(MessageSearchDeletePanel.Confirmation.RECALL));
+        toolbar.putClientProperty("u10.selection", true);
+        threadFooter.add(toolbar, "SELECTION");
+        ((CardLayout) threadFooter.getLayout()).show(threadFooter, "SELECTION");
+        threadFooter.revalidate(); threadFooter.repaint();
+    }
+
+    private void showMessageConfirmation(MessageSearchDeletePanel.Confirmation kind) {
+        ConversationItem selected = selectedItem();
+        String excerpt = displayedMessages.stream().filter(message -> selectedMessageIds.contains(message.id()))
+                .map(message -> (message.senderId() == viewerId ? "Bạn: " : message.senderName() + ": ") + message.content())
+                .collect(java.util.stream.Collectors.joining("\n"));
+        doLayout();
+        searchUI.showConfirmation(content, kind, selected == null ? "" : selected.title(), excerpt);
     }
 
     private void showDirectPicker() {
@@ -407,6 +479,7 @@ public class ChatPanel extends JPanel {
     }
 
     private void showGroupPage(GroupDialog.Page page) {
+        closeSearchPanel(); clearMessageSelection();
         if (selectedId != null) drafts.put(selectedId, composer.getText());
         closeGroupPage();
         groupPage = page;
@@ -425,6 +498,9 @@ public class ChatPanel extends JPanel {
     }
 
     private void selectConversation(long id) {
+        if (!Objects.equals(selectedId, id)) {
+            closeSearchPanel(); clearMessageSelection();
+        }
         boolean wasGroupPage = groupPage != null;
         closeGroupPage();
         if (Objects.equals(selectedId, id)) {
@@ -541,7 +617,9 @@ public class ChatPanel extends JPanel {
         JPanel actions = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 8, 0), ChatStyles.WHITE);
         actions.setBorder(BorderFactory.createEmptyBorder(5, 0, 0, 0));
         JButton search = ChatStyles.iconButton("header-search", 34, 30, "Tìm tin nhắn", ChatStyles.WHITE);
-        search.addActionListener(event -> new MessageSearchDeletePanel(currentUser).showDialog(ownerFrame()));
+        searchButton = search;
+        search.setBackground(searchDock != null ? ChatStyles.SOFT : ChatStyles.WHITE);
+        search.addActionListener(event -> openSearchPanel());
         JButton more = ChatStyles.iconButton("more", 30, 30, "Tùy chọn hội thoại", ChatStyles.WHITE);
         more.addActionListener(event -> {
             if (item.type() == ConversationType.GROUP) {
@@ -554,8 +632,12 @@ public class ChatPanel extends JPanel {
             }
             JPopupMenu menu = ChatStyles.groupPopup();
             ChatStyles.groupMenuItem(menu, "Tìm tin nhắn", "u09-menu-search", false,
-                    () -> new MessageSearchDeletePanel(currentUser).showDialog(ownerFrame()));
-            unavailableItem(menu, "Xóa lịch sử phía tôi", "u09-clear", false);
+                    this::openSearchPanel);
+            ChatStyles.groupMenuItem(menu, "Xóa lịch sử phía tôi", "u09-clear", false,
+                    () -> {
+                        closeSearchPanel(); doLayout();
+                        searchUI.showConfirmation(content, MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY, item.title(), "");
+                    });
             unavailableItem(menu, "Hủy kết bạn", "u09-person", false);
             unavailableItem(menu, "Chặn", "u09-block", false);
             unavailableItem(menu, "Báo spam", "u09-spam", true);
@@ -733,7 +815,8 @@ public class ChatPanel extends JPanel {
         ConversationItem selected = selectedItem();
         boolean incomingGroup = !own && selected != null && selected.type() == ConversationType.GROUP;
         int available = messageScroll.getViewport().getWidth();
-        int width = Math.max(160, Math.min(own ? 316 : 302, Math.max(available, 300) - 64));
+        int presentationWidth = selectingMessages ? 304 : searchDock != null ? 340 : own ? 316 : 302;
+        int width = Math.max(160, Math.min(presentationWidth, Math.max(available, 300) - 64));
         JPanel row = ChatStyles.panel(new BorderLayout(), ChatStyles.CANVAS);
         row.setAlignmentX(Component.LEFT_ALIGNMENT);
         row.setBorder(BorderFactory.createEmptyBorder(0, incomingGroup ? 8 : 32, 0, 16));
@@ -748,9 +831,13 @@ public class ChatPanel extends JPanel {
         JPopupMenu messageMenu = ChatStyles.groupPopup();
         if (own) ChatStyles.groupMenuItem(messageMenu, "Thông tin tin nhắn", "u09-message-info", false,
                 () -> showReceipts(message));
-        unavailableItem(messageMenu, "Chọn tin nhắn", "u09-select", false);
-        unavailableItem(messageMenu, "Xóa phía tôi", "u09-delete", true);
-        if (own) unavailableItem(messageMenu, "Thu hồi", "u09-recall", true);
+        ChatStyles.groupMenuItem(messageMenu, "Chọn tin nhắn", "u09-select", false, () -> beginMessageSelection(message.id()));
+        ChatStyles.groupMenuItem(messageMenu, "Xóa phía tôi", "u09-delete", true, () -> {
+            beginMessageSelection(message.id()); showMessageConfirmation(MessageSearchDeletePanel.Confirmation.DELETE_FOR_ME);
+        });
+        if (own) ChatStyles.groupMenuItem(messageMenu, "Thu hồi", "u09-recall", true, () -> {
+            beginMessageSelection(message.id()); showMessageConfirmation(MessageSearchDeletePanel.Confirmation.RECALL);
+        });
         JMenuItem copy = ChatStyles.groupMenuItem(messageMenu, "Sao chép", null, false,
                 () -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message.content()), null));
         copy.setEnabled(!message.recalled());
@@ -770,7 +857,7 @@ public class ChatPanel extends JPanel {
         bubbleRow.add(bubble, BorderLayout.CENTER);
         bubbleRow.add(moreSlot, own ? BorderLayout.WEST : BorderLayout.EAST);
         MouseAdapter hover = new MouseAdapter() {
-            @Override public void mouseEntered(MouseEvent event) { more.setVisible(true); }
+            @Override public void mouseEntered(MouseEvent event) { more.setVisible(!selectingMessages); }
             @Override public void mouseExited(MouseEvent event) {
                 SwingUtilities.invokeLater(() -> {
                     if (!messageMenu.isVisible() && bubbleRow.getMousePosition(true) == null) more.setVisible(false);
@@ -805,6 +892,25 @@ public class ChatPanel extends JPanel {
             metadata.add(status, BorderLayout.CENTER);
         }
         column.add(metadata, BorderLayout.SOUTH);
+        if (selectingMessages) {
+            JCheckBox selection = searchUI.createSelectionBox();
+            selection.setSelected(selectedMessageIds.contains(message.id()));
+            if (selection.isSelected()) bubble.setBorder(BorderFactory.createCompoundBorder(
+                    searchUI.selectionOutline(), bubble.getBorder()));
+            selection.addActionListener(event -> {
+                if (selection.isSelected()) selectedMessageIds.add(message.id()); else selectedMessageIds.remove(message.id());
+                showSelectionToolbar(); renderMessages(displayedMessages, false);
+            });
+            row.setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 16));
+            JPanel checkSlot = ChatStyles.panel(new BorderLayout(), ChatStyles.CANVAS);
+            checkSlot.setPreferredSize(new Dimension(48, 20)); checkSlot.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
+            checkSlot.add(selection, BorderLayout.NORTH); row.add(checkSlot, BorderLayout.WEST);
+            JPanel selectedRow = ChatStyles.panel(new BorderLayout(), ChatStyles.CANVAS);
+            selectedRow.add(column, own ? BorderLayout.EAST : BorderLayout.WEST);
+            row.add(selectedRow, BorderLayout.CENTER);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+            return row;
+        }
         if (incomingGroup) {
             JPanel incoming = ChatStyles.panel(new BorderLayout(4, 0), ChatStyles.CANVAS);
             JPanel avatar = ChatStyles.panel(new BorderLayout(), ChatStyles.CANVAS);
