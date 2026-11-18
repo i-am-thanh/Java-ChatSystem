@@ -323,6 +323,16 @@ public class ChatPanel extends JPanel {
         return item;
     }
 
+    /** U12: chỉ mở form với thông tin đang hiển thị, không tạo báo cáo hay sửa quan hệ xã hội. */
+    private void openSpamForm(ThreadMessage message) {
+        ConversationItem selected = selectedItem();
+        if (selected == null && message == null) return;
+        String name = message == null ? selected.title() : message.senderName();
+        String time = message == null || message.createdAt() == null ? ""
+                : TIME.format(message.createdAt());
+        new ReportSpamDialog(ownerFrame(), name, "", message == null ? null : message.content(), time).setVisible(true);
+    }
+
     /** Chỉ thay cách đặt giao diện U10, không tìm hoặc chọn lại hội thoại. */
     private void openSearchPanel() {
         if (searchDock != null) return;
@@ -640,7 +650,7 @@ public class ChatPanel extends JPanel {
                     });
             unavailableItem(menu, "Hủy kết bạn", "u09-person", false);
             unavailableItem(menu, "Chặn", "u09-block", false);
-            unavailableItem(menu, "Báo spam", "u09-spam", true);
+            ChatStyles.groupMenuItem(menu, "Báo spam", "u09-spam", true, () -> openSpamForm(null));
             ChatStyles.showGroupPopup(menu, more);
         });
         actions.add(search);
@@ -838,6 +848,7 @@ public class ChatPanel extends JPanel {
         if (own) ChatStyles.groupMenuItem(messageMenu, "Thu hồi", "u09-recall", true, () -> {
             beginMessageSelection(message.id()); showMessageConfirmation(MessageSearchDeletePanel.Confirmation.RECALL);
         });
+        if (!own) ChatStyles.groupMenuItem(messageMenu, "Báo spam", "u09-spam", true, () -> openSpamForm(message));
         JMenuItem copy = ChatStyles.groupMenuItem(messageMenu, "Sao chép", null, false,
                 () -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message.content()), null));
         copy.setEnabled(!message.recalled());
