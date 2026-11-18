@@ -4,10 +4,12 @@ import vn.chat.common.model.Conversation;
 import vn.chat.common.model.Message;
 import vn.chat.common.model.MessageReceipt;
 import vn.chat.common.model.User;
+import vn.chat.common.model.GroupEvent;
 import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.enums.ConversationType;
 import vn.chat.common.enums.MessageStatus;
 import vn.chat.user.dao.ChatDAO;
+import vn.chat.user.dao.GroupDAO;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -22,12 +24,14 @@ import java.util.Objects;
 public class ChatBUS {
 
     private final ChatDAO chatDAO = new ChatDAO();
-    /** Chung cho mọi ChatBUS trong cùng JVM, tránh tạo trùng DIRECT khi mở đồng thời. */
-    private static final Object WRITE_LOCK = new Object();
+    private final GroupDAO groupDAO = new GroupDAO();
+    /** Khóa ghi chung chat/nhóm trong cùng JVM: membership và receipt dùng cùng một trạng thái. */
+    static final Object WRITE_LOCK = new Object();
 
     /** Snapshot chỉ chứa dữ liệu U09 cần; không đưa mật khẩu/hồ sơ riêng lên GUI. */
     public record Participant(long id, String username, String name, boolean online, AccountStatus status) {}
     public record SendPermission(boolean allowed, String reason) {}
+    public enum DirectState { READY, BLOCKED, BLOCKED_BY_PEER, NOT_FRIENDS, UNAVAILABLE }
     public record ConversationItem(long id, ConversationType type, String title, boolean online,
                                    boolean encrypted, int memberCount, String preview,
                                    LocalDateTime lastActivity, int unreadCount) {}
@@ -38,19 +42,25 @@ public class ChatBUS {
 
     /** Lấy các hội thoại người xem hiện còn là thành viên. */
     public List<Conversation> getConversations(long userId) {
-        return isActive(userId) ? chatDAO.findConversationsByUserId(userId) : List.of();
+        synchronized (WRITE_LOCK) {
+            return isActive(userId) ? chatDAO.findConversationsByUserId(userId) : List.of();
+        }
     }
 
     /** Lấy lịch sử hiển thị cho một thành viên, áp dụng xóa riêng và mốc clearedBefore. */
     public List<Message> getMessages(long conversationId, long viewerUserId) {
-        return isActive(viewerUserId)
-                ? chatDAO.findVisibleMessagesByConversationId(conversationId, viewerUserId) : List.of();
+        synchronized (WRITE_LOCK) {
+            return isActive(viewerUserId)
+                    ? chatDAO.findVisibleMessagesByConversationId(conversationId, viewerUserId) : List.of();
+        }
     }
 
     /** Trả receipt theo từng người nhận; chỉ người gửi của tin nhắn được xem các receipt này. */
     public List<MessageReceipt> getMessageReceipts(long messageId, long senderUserId) {
-        return isActive(senderUserId)
-                ? chatDAO.findMessageReceiptsByMessageId(messageId, senderUserId) : List.of();
+        synchronized (WRITE_LOCK) {
+            return isActive(senderUserId)
+                    ? chatDAO.findMessageReceiptsByMessageId(messageId, senderUserId) : List.of();
+        }
     }
 
     /** Gửi tin mới tới hội thoại và tạo receipt SENT cho từng thành viên còn lại. */
@@ -106,68 +116,104 @@ public class ChatBUS {
     }
 
     public SendPermission getSendPermission(long conversationId, long senderId) {
-        if (!isActive(senderId)) return denied("Tài khoản của bạn không khả dụng. Không thể thao tác chat.");
-        Conversation conversation = chatDAO.findConversation(conversationId);
-        List<Long> members = chatDAO.findCurrentMembers(conversationId).stream()
-                .map(member -> member.getUserId()).distinct().toList();
-        if (conversation == null || !members.contains(senderId)) {
-            return denied("Bạn không còn quyền truy cập cuộc trò chuyện này.");
+        synchronized (WRITE_LOCK) {
+            if (!isActive(senderId)) return denied("Tài khoản của bạn không khả dụng. Không thể thao tác chat.");
+            Conversation conversation = chatDAO.findConversation(conversationId);
+            List<Long> members = chatDAO.findCurrentMembers(conversationId).stream()
+                    .map(member -> member.getUserId()).distinct().toList();
+            if (conversation == null || !members.contains(senderId)) {
+                return denied("Bạn không còn quyền truy cập cuộc trò chuyện này.");
+            }
+            if (conversation.getType() == ConversationType.DIRECT) {
+                if (members.size() != 2) return denied("Dữ liệu cuộc trò chuyện riêng không hợp lệ.");
+                long targetId = members.stream().filter(id -> id != senderId).findFirst().orElseThrow();
+                return directPermission(senderId, targetId);
+            }
+            if (conversation.getType() == ConversationType.GROUP) return new SendPermission(true, "");
+            return denied("Loại cuộc trò chuyện không hợp lệ.");
         }
-        if (conversation.getType() == ConversationType.DIRECT) {
-            if (members.size() != 2) return denied("Dữ liệu cuộc trò chuyện riêng không hợp lệ.");
-            long targetId = members.stream().filter(id -> id != senderId).findFirst().orElseThrow();
-            return directPermission(senderId, targetId);
-        }
-        if (conversation.getType() == ConversationType.GROUP) return new SendPermission(true, "");
-        return denied("Loại cuộc trò chuyện không hợp lệ.");
     }
 
     public boolean canViewConversation(long conversationId, long viewerId) {
-        return isActive(viewerId) && chatDAO.findConversation(conversationId) != null
-                && chatDAO.findCurrentMembers(conversationId).stream()
-                        .anyMatch(member -> Objects.equals(member.getUserId(), viewerId));
+        synchronized (WRITE_LOCK) {
+            return isActive(viewerId) && chatDAO.findConversation(conversationId) != null
+                    && chatDAO.findCurrentMembers(conversationId).stream()
+                            .anyMatch(member -> Objects.equals(member.getUserId(), viewerId));
+        }
+    }
+
+    /** Snapshot chỉ đọc cho U09; không thay đổi quan hệ xã hội của TV1. */
+    public DirectState getDirectState(long conversationId, long viewerId) {
+        synchronized (WRITE_LOCK) {
+            Conversation conversation = chatDAO.findConversation(conversationId);
+            if (conversation == null || conversation.getType() != ConversationType.DIRECT
+                    || !canViewConversation(conversationId, viewerId)) return DirectState.UNAVAILABLE;
+            List<Long> members = chatDAO.findCurrentMembers(conversationId).stream()
+                    .map(member -> member.getUserId()).distinct().toList();
+            if (members.size() != 2) return DirectState.UNAVAILABLE;
+            long peerId = members.stream().filter(id -> id != viewerId).findFirst().orElseThrow();
+            if (!isActive(peerId)) return DirectState.UNAVAILABLE;
+            if (chatDAO.isBlockedBy(viewerId, peerId)) return DirectState.BLOCKED;
+            if (chatDAO.isBlockedBy(peerId, viewerId)) return DirectState.BLOCKED_BY_PEER;
+            return chatDAO.areFriends(viewerId, peerId) ? DirectState.READY : DirectState.NOT_FRIENDS;
+        }
     }
 
     public List<ConversationItem> getConversationItems(long viewerId) {
-        return getConversations(viewerId).stream().map(conversation -> {
-            List<Message> messages = getMessages(conversation.getId(), viewerId);
-            Message last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
-            List<Participant> members = chatDAO.findCurrentMembers(conversation.getId()).stream()
-                    .map(member -> chatDAO.findUser(member.getUserId())).filter(Objects::nonNull)
-                    .map(this::participant).toList();
-            Participant peer = members.stream().filter(member -> member.id() != viewerId).findFirst().orElse(null);
-            boolean direct = conversation.getType() == ConversationType.DIRECT;
-            String title = direct ? (peer == null ? "Tài khoản không còn khả dụng" : peer.name())
-                    : (conversation.getName() == null || conversation.getName().isBlank() ? "Nhóm chat" : conversation.getName());
-            String preview = "Chưa có tin nhắn";
-            if (last != null) {
-                preview = last.isRecalled() ? "Tin nhắn đã được thu hồi"
-                        : (Objects.equals(last.getSenderId(), viewerId) ? "Bạn: "
-                        : (direct ? "" : nameOf(last.getSenderId()) + ": ")) + last.getContent();
-            }
-            return new ConversationItem(conversation.getId(), conversation.getType(), title,
-                    direct && peer != null && peer.online() && peer.status() == AccountStatus.ACTIVE,
-                    conversation.isEncrypted(), chatDAO.findCurrentMembers(conversation.getId()).size(), preview,
-                    last == null ? conversation.getCreatedAt() : last.getCreatedAt(),
-                    chatDAO.countUnreadMessages(conversation.getId(), viewerId));
-        }).sorted(Comparator.comparing(ConversationItem::lastActivity,
-                Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(Comparator.comparingLong(ConversationItem::id).reversed())).toList();
+        synchronized (WRITE_LOCK) {
+            return getConversations(viewerId).stream().map(conversation -> {
+                List<Message> messages = getMessages(conversation.getId(), viewerId);
+                Message last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
+                List<Participant> members = chatDAO.findCurrentMembers(conversation.getId()).stream()
+                        .map(member -> chatDAO.findUser(member.getUserId())).filter(Objects::nonNull)
+                        .map(this::participant).toList();
+                Participant peer = members.stream().filter(member -> member.id() != viewerId).findFirst().orElse(null);
+                boolean direct = conversation.getType() == ConversationType.DIRECT;
+                String title = direct ? (peer == null ? "Tài khoản không còn khả dụng" : peer.name())
+                        : (conversation.getName() == null || conversation.getName().isBlank() ? "Nhóm chat" : conversation.getName());
+                String preview = "Chưa có tin nhắn";
+                if (last != null) {
+                    preview = last.isRecalled() ? "Tin nhắn đã được thu hồi"
+                            : (Objects.equals(last.getSenderId(), viewerId) ? "Bạn: "
+                            : (direct ? "" : nameOf(last.getSenderId()) + ": ")) + last.getContent();
+                }
+                LocalDateTime lastActivity = last == null ? conversation.getCreatedAt() : last.getCreatedAt();
+                List<GroupEvent> events = groupDAO.findVisibleEvents(conversation.getId(), viewerId);
+                if (!events.isEmpty()) {
+                    GroupEvent latestEvent = events.get(events.size() - 1);
+                    if (last == null || lastActivity == null || !latestEvent.getCreatedAt().isBefore(lastActivity)) {
+                        preview = latestEvent.getContent();
+                        lastActivity = latestEvent.getCreatedAt();
+                    }
+                }
+                return new ConversationItem(conversation.getId(), conversation.getType(), title,
+                        direct && peer != null && peer.online() && peer.status() == AccountStatus.ACTIVE,
+                        conversation.isEncrypted(), chatDAO.findCurrentMembers(conversation.getId()).size(), preview,
+                        lastActivity,
+                        chatDAO.countUnreadMessages(conversation.getId(), viewerId));
+            }).sorted(Comparator.comparing(ConversationItem::lastActivity,
+                    Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(Comparator.comparingLong(ConversationItem::id).reversed())).toList();
+        }
     }
 
     public List<ThreadMessage> getThread(long conversationId, long viewerId) {
-        return getMessages(conversationId, viewerId).stream().map(message ->
-                new ThreadMessage(message.getId(), message.getSenderId(), nameOf(message.getSenderId()),
-                        message.isRecalled() ? "Tin nhắn đã được thu hồi" : message.getContent(),
-                        message.isRecalled(), message.getCreatedAt(),
-                        Objects.equals(message.getSenderId(), viewerId)
-                                ? getReceiptDetails(message.getId(), viewerId) : List.of())).toList();
+        synchronized (WRITE_LOCK) {
+            return getMessages(conversationId, viewerId).stream().map(message ->
+                    new ThreadMessage(message.getId(), message.getSenderId(), nameOf(message.getSenderId()),
+                            message.isRecalled() ? "Tin nhắn đã được thu hồi" : message.getContent(),
+                            message.isRecalled(), message.getCreatedAt(),
+                            Objects.equals(message.getSenderId(), viewerId)
+                                    ? getReceiptDetails(message.getId(), viewerId) : List.of())).toList();
+        }
     }
 
     public List<ReceiptDetail> getReceiptDetails(long messageId, long senderId) {
-        return getMessageReceipts(messageId, senderId).stream()
-                .map(receipt -> new ReceiptDetail(receipt.getRecipientId(), nameOf(receipt.getRecipientId()),
-                        receipt.getStatus(), receipt.getDeliveredAt(), receipt.getReadAt())).toList();
+        synchronized (WRITE_LOCK) {
+            return getMessageReceipts(messageId, senderId).stream()
+                    .map(receipt -> new ReceiptDetail(receipt.getRecipientId(), nameOf(receipt.getRecipientId()),
+                            receipt.getStatus(), receipt.getDeliveredAt(), receipt.getReadAt())).toList();
+        }
     }
 
     private SendPermission directPermission(long senderId, long targetId) {
@@ -231,12 +277,16 @@ public class ChatBUS {
 
     /** Đánh dấu đã đọc các tin còn hiển thị cho thành viên này trong cuộc trò chuyện. */
     public void markAsRead(long conversationId, long readerId) {
-        if (canViewConversation(conversationId, readerId)) chatDAO.markMessagesRead(conversationId, readerId);
+        synchronized (WRITE_LOCK) {
+            if (canViewConversation(conversationId, readerId)) chatDAO.markMessagesRead(conversationId, readerId);
+        }
     }
 
     /** Đánh dấu các tin chưa giao là đã nhận cho một thành viên cụ thể. */
     public void markAsDelivered(long conversationId, long recipientId) {
-        if (canViewConversation(conversationId, recipientId)) chatDAO.markMessagesDelivered(conversationId, recipientId);
+        synchronized (WRITE_LOCK) {
+            if (canViewConversation(conversationId, recipientId)) chatDAO.markMessagesDelivered(conversationId, recipientId);
+        }
     }
 
     /**

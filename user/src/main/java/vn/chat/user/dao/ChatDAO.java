@@ -70,6 +70,12 @@ public class ChatDAO {
                         || (Objects.equals(block.getBlockerId(), secondId) && Objects.equals(block.getBlockedId(), firstId)));
     }
 
+    /** Chỉ đọc chiều chặn để GUI không gợi ý bỏ chặn thay cho người khác. */
+    public boolean isBlockedBy(long blockerId, long blockedId) {
+        return db.getBlockRelations().stream().anyMatch(block ->
+                Objects.equals(block.getBlockerId(), blockerId) && Objects.equals(block.getBlockedId(), blockedId));
+    }
+
     public List<User> findFriendsForChat(long userId) {
         Set<Long> ids = db.getFriendships().stream()
                 .map(friendship -> friendship.getOtherUserId(userId))

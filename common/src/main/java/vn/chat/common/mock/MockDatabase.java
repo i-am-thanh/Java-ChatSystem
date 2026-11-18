@@ -20,6 +20,7 @@ public class MockDatabase {
     private final List<Message> messages = new CopyOnWriteArrayList<>();
     private final List<MessageReceipt> messageReceipts = new CopyOnWriteArrayList<>();
     private final List<MessageDeletion> messageDeletions = new CopyOnWriteArrayList<>();
+    private final List<GroupEvent> groupEvents = new CopyOnWriteArrayList<>();
     private final List<LoginHistory> loginHistories = new CopyOnWriteArrayList<>();
     private final List<AppOpenEvent> appOpenEvents = new CopyOnWriteArrayList<>();
     private final List<SpamReport> spamReports = new CopyOnWriteArrayList<>();
@@ -33,6 +34,7 @@ public class MockDatabase {
     private final AtomicLong conversationMemberIdGen = new AtomicLong(1);
     private final AtomicLong messageIdGen = new AtomicLong(1);
     private final AtomicLong messageDeletionIdGen = new AtomicLong(1);
+    private final AtomicLong groupEventIdGen = new AtomicLong(1);
     private final AtomicLong loginHistoryIdGen = new AtomicLong(1);
     private final AtomicLong appOpenEventIdGen = new AtomicLong(1);
     private final AtomicLong spamReportIdGen = new AtomicLong(1);
@@ -60,6 +62,7 @@ public class MockDatabase {
         messages.clear();
         messageReceipts.clear();
         messageDeletions.clear();
+        groupEvents.clear();
         loginHistories.clear();
         appOpenEvents.clear();
         spamReports.clear();
@@ -72,6 +75,7 @@ public class MockDatabase {
         conversationMemberIdGen.set(1);
         messageIdGen.set(1);
         messageDeletionIdGen.set(1);
+        groupEventIdGen.set(1);
         loginHistoryIdGen.set(1);
         appOpenEventIdGen.set(1);
         spamReportIdGen.set(1);
@@ -87,6 +91,7 @@ public class MockDatabase {
     public List<Message> getMessages() { return messages; }
     public List<MessageReceipt> getMessageReceipts() { return messageReceipts; }
     public List<MessageDeletion> getMessageDeletions() { return messageDeletions; }
+    public List<GroupEvent> getGroupEvents() { return groupEvents; }
     public List<LoginHistory> getLoginHistories() { return loginHistories; }
     public List<AppOpenEvent> getAppOpenEvents() { return appOpenEvents; }
     public List<SpamReport> getSpamReports() { return spamReports; }
@@ -100,6 +105,7 @@ public class MockDatabase {
     public Long nextConversationMemberId() { return conversationMemberIdGen.getAndIncrement(); }
     public Long nextMessageId() { return messageIdGen.getAndIncrement(); }
     public Long nextMessageDeletionId() { return messageDeletionIdGen.getAndIncrement(); }
+    public Long nextGroupEventId() { return groupEventIdGen.getAndIncrement(); }
     public Long nextLoginHistoryId() { return loginHistoryIdGen.getAndIncrement(); }
     public Long nextAppOpenEventId() { return appOpenEventIdGen.getAndIncrement(); }
     public Long nextSpamReportId() { return spamReportIdGen.getAndIncrement(); }
