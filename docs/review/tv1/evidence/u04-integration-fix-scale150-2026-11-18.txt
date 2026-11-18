@@ -1,0 +1,14 @@
+PASS profile tab displays inline without an extra window
+PASS profile content belongs to MainFrame
+PASS inline form Enter uses its save button
+PASS chat tab cannot submit a hidden profile form
+PASS return to profile restores Enter binding
+PASS repeated tab changes never launch U04 dialogs
+PASS return to chat leaves one application window
+PASS return to chat uses existing Navigator contract
+PASS return refreshes current user heading
+PASS inline logout cancellation keeps session
+PASS confirmed logout leaves only U01 through Navigator
+PASS logout disposes authenticated MainFrame
+PASS U04 preview opens alone without creating MainFrame behind it
+U04 EMBEDDING CHECKS PASSED: 13

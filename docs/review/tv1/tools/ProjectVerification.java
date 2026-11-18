@@ -30,7 +30,7 @@ public class ProjectVerification {
         return found;
     }
     static JButton button(Component root, String text) {
-        return components(root).stream().filter(c -> c instanceof JButton b && b.getText().contains(text))
+        return components(root).stream().filter(c -> c instanceof JButton b && b.getText() != null && b.getText().contains(text))
                 .map(c -> (JButton)c).findFirst().orElseThrow(() -> new IllegalStateException("Missing button: " + text));
     }
     static <T extends Window> T window(Class<T> type) {
@@ -46,7 +46,7 @@ public class ProjectVerification {
         long todos = components(content).stream().filter(c -> c.isShowing() && c instanceof JLabel l && l.getText() != null && l.getText().contains("TODO")).count();
         note(id + ".render", "PASS; " + image.getWidth() + "x" + image.getHeight() + "; TODO labels=" + todos);
         if (id.equals("U02")) {
-            for (Component c : components(content)) if (c instanceof JLabel l && l.getText() != null && !l.getText().startsWith("<html>")) {
+            for (Component c : components(content)) if (c instanceof JLabel l && l.isShowing() && l.getText() != null && !l.getText().startsWith("<html>")) {
                 int needed = l.getFontMetrics(l.getFont()).stringWidth(l.getText());
                 if (needed > l.getWidth()) note("U02.clipped-label", l.getText() + "; required=" + needed + "; width=" + l.getWidth());
             }
@@ -74,20 +74,54 @@ public class ProjectVerification {
                 check("USER.entrypoint", login.isShowing()); capture("U01", login);
                 modal(button(login, "Đăng ký"), "U02");
                 modal(button(login, "Quên mật khẩu"), "U03");
+                JTextField username = components(login).stream()
+                        .filter(c -> "username".equals(c.getName())).map(c -> (JTextField)c).findFirst().orElseThrow();
+                username.setText("nguyenvana");
                 JPasswordField password = components(login).stream().filter(c -> c instanceof JPasswordField).map(c -> (JPasswordField)c).findFirst().orElseThrow();
                 password.setText("wrong_password"); button(login, "Đăng nhập").doClick();
-                check("U01.wrong-password-error", components(login).stream().anyMatch(c -> c instanceof JLabel l && l.getText().contains("Sai tên đăng nhập")));
-                password.setText("Pass@123"); modal(button(login, "Đăng nhập"), null);
-                JFrame main = window(vn.chat.user.navigation.MainFrame.class);
-                check("USER.login-navigation", main.isShowing() && !login.isShowing());
-                JTabbedPane tabs = components(main).stream().filter(c -> c instanceof JTabbedPane).map(c -> (JTabbedPane)c).findFirst().orElseThrow();
-                note("USER.tab-count", tabs.getTabCount());
+            } catch (Exception ex) { throw new IllegalStateException(ex); }
+        });
+        // U01 dùng SwingWorker: nhường EDT để timer và kết quả xác thực được xử lý.
+        waitForUI(() -> window(vn.chat.user.gui.account.LoginFrame.class).getLoginState()
+                == vn.chat.user.gui.account.LoginState.INVALID_CREDENTIALS);
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame login = window(vn.chat.user.gui.account.LoginFrame.class);
+            check("U01.wrong-password-error", components(login).stream().anyMatch(c -> c instanceof JLabel l
+                    && l.getText() != null && l.getText().contains("Tên đăng nhập hoặc mật khẩu chưa đúng")));
+            JPasswordField password = components(login).stream().filter(c -> c instanceof JPasswordField)
+                    .map(c -> (JPasswordField)c).findFirst().orElseThrow();
+            password.setText("Pass@123"); button(login, "Đăng nhập").doClick();
+        });
+        waitForUI(() -> Arrays.stream(Window.getWindows()).anyMatch(w ->
+                w instanceof vn.chat.user.navigation.MainFrame && w.isShowing()));
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                vn.chat.user.navigation.MainFrame main = window(vn.chat.user.navigation.MainFrame.class);
+                check("USER.login-navigation", main.isShowing() && Arrays.stream(Window.getWindows())
+                        .noneMatch(w -> w instanceof vn.chat.user.gui.account.LoginFrame && w.isShowing()));
+                capture("U09-integrated-main", main);
+                vn.chat.user.navigation.MainFrame.Screen[] screens = {
+                        vn.chat.user.navigation.MainFrame.Screen.FRIENDS,
+                        vn.chat.user.navigation.MainFrame.Screen.REQUESTS,
+                        vn.chat.user.navigation.MainFrame.Screen.SEARCH,
+                        vn.chat.user.navigation.MainFrame.Screen.PROFILE};
                 String[] ids = {"U05", "U06", "U07", "U04"};
-                for (int i=0; i<ids.length; i++) { tabs.setSelectedIndex(i+1); capture(ids[i], main); }
-                tabs.setSelectedIndex(1); modal(button(tabs.getSelectedComponent(), "Hủy kết bạn"), "U08");
+                for (int i=0; i<ids.length; i++) { main.showScreen(screens[i]); capture(ids[i], main); }
+                main.showScreen(vn.chat.user.navigation.MainFrame.Screen.FRIENDS);
+                modal(button(main, "Hủy kết bạn"), "U08");
             } catch (Exception ex) { ex.printStackTrace(); failures++; }
             finally { for (Window w : Window.getWindows()) w.dispose(); }
         });
+    }
+    static void waitForUI(java.util.function.BooleanSupplier condition) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (System.currentTimeMillis() < deadline) {
+            boolean[] ready = {false};
+            SwingUtilities.invokeAndWait(() -> ready[0] = condition.getAsBoolean());
+            if (ready[0]) return;
+            Thread.sleep(30);
+        }
+        throw new IllegalStateException("Timed out waiting for Swing state.");
     }
     static void adminUI() throws Exception {
         AdminApp.main(new String[0]);

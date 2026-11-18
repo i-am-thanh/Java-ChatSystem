@@ -1,0 +1,43 @@
+PASS preview U03-01
+PASS labels fit U03-01
+PASS preview U03-02
+PASS labels fit U03-02
+PASS preview U03-03
+PASS labels fit U03-03
+PASS preview U03-04
+PASS labels fit U03-04
+PASS preview U03-05
+PASS labels fit U03-05
+PASS preview U03-06
+PASS labels fit U03-06
+PASS preview U03-07
+PASS labels fit U03-07
+PASS previews never reset or send
+PASS default email empty
+PASS Enter continues
+PASS blank email rejected
+PASS invalid email rejected
+PASS unknown email inline
+PASS invalid and unknown email preserve password
+PASS continue only checks email
+PASS confirmation shows stored recipient
+PASS Enter confirms
+PASS cancel preserves password without delivery
+PASS cancel retains email
+PASS sending visible after confirmation
+PASS busy disables duplicate submission and editing
+PASS busy disables back link
+PASS old password invalidated after success
+PASS new random password authenticates
+PASS success shows recipient
+PASS password never displayed in UI
+PASS success returns to login
+PASS mail failure preserves working password
+PASS mail failure preserves previous delivery
+PASS failure retains email
+PASS failure allows retry
+PASS retry delivers new working password
+PASS closing during delay cancels reset
+PASS short window scrolls
+PASS back link closes recovery
+U03 CHECKS PASSED: 42

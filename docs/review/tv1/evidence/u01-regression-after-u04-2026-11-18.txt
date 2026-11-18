@@ -1,0 +1,35 @@
+PASS preview U01-01
+PASS input height U01-01
+PASS labels fit U01-01
+PASS preview U01-02
+PASS input height U01-02
+PASS labels fit U01-02
+PASS preview U01-03
+PASS input height U01-03
+PASS labels fit U01-03
+PASS preview U01-04
+PASS input height U01-04
+PASS labels fit U01-04
+PASS preview U01-05
+PASS input height U01-05
+PASS labels fit U01-05
+PASS preview U01-06
+PASS input height U01-06
+PASS labels fit U01-06
+PASS default fields empty
+PASS Enter activates login
+PASS empty submit validates
+PASS password-only missing validates
+PASS loading visible after submit
+PASS duplicate submit disabled
+PASS fields disabled while loading
+PASS wrong credentials inline error
+PASS locked credentials inline error
+PASS show password
+PASS hide password
+PASS toggle preserves password
+PASS short window scrolls vertically
+PASS valid credentials navigate through Navigator
+PASS login disposed after success
+PASS close cancels pending login
+U01 CHECKS PASSED: 34

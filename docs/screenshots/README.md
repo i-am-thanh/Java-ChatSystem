@@ -3,10 +3,10 @@
 Lưu hình ảnh chụp màn hình thực tế của ứng dụng để đính kèm vào báo cáo nộp đồ án:
 
 ## 1. Phân hệ Người Dùng (UserApp)
-- `U01_DangNhap.png`: Màn hình Đăng nhập (U01)
-- `U02_DangKy.png`: Dialog Đăng ký tài khoản (U02)
-- `U03_QuenMatKhau.png`: Dialog Quên mật khẩu & gửi pass ngẫu nhiên (U03)
-- `U04_ThongTinCaNhan.png`: Màn hình Thông tin cá nhân & Đổi mật khẩu (U04)
+- `U01-01-dang-nhap.png` đến `U01-06-loi-ket-noi.png`: 6 trạng thái U01 đã triển khai bằng Swing và chụp từ app; [hướng dẫn chạy và kiểm tra](../review/tv1/U01_SWING.md).
+- `U02-01-dang-ky.png` đến `U02-12-chinh-sach-bao-mat.png`: 12 trạng thái U02 đã triển khai bằng Swing và chụp từ app; [hướng dẫn chạy và kiểm tra](../review/tv1/U02_SWING.md).
+- `U03-01-quen-mat-khau.png` đến `U03-07-gui-email-that-bai.png`: 7 trạng thái U03 đã triển khai bằng Swing; [hướng dẫn chạy, lấy mật khẩu trong hộp thư mock và kiểm tra](../review/tv1/U03_SWING.md).
+- `U04-01-ho-so-ca-nhan.png` đến `U04-18-xac-nhan-dang-xuat.png`: 18 trạng thái hồ sơ, đổi username/mật khẩu và đăng xuất bằng Swing; [hướng dẫn chạy và kiểm tra](../review/tv1/U04_SWING.md).
 - `U05_DanhSachBanBe.png`: Màn hình Danh sách bạn bè & lọc Online (U05)
 - `U06_LoiMoiKetBan.png`: Màn hình Lời mời kết bạn đến & đi (U06)
 - `U07_TimKiemNguoiDung.png`: Màn hình Tìm kiếm người dùng (U07)

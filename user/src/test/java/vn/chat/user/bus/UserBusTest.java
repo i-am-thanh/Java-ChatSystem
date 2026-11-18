@@ -34,4 +34,22 @@ class UserBusTest {
         Optional<User> user = accountBUS.login("nguyenvana", "wrong_password");
         assertFalse(user.isPresent(), "Mật khẩu sai không được phép đăng nhập");
     }
+
+    @Test
+    @DisplayName("Tài khoản bị khóa không được chuyển sang màn hình chính")
+    void testLockedAccount() {
+        assertEquals(AccountBUS.LoginStatus.LOCKED_ACCOUNT,
+                accountBUS.authenticate("nguyenlocked", "Pass@123").status());
+        assertTrue(accountBUS.login("nguyenlocked", "Pass@123").isEmpty());
+    }
+
+    @Test
+    @DisplayName("Thông tin không đúng hoặc thiếu không trả về người dùng")
+    void testInvalidLoginResult() {
+        var wrong = accountBUS.authenticate("nguyenvana", "wrong_password");
+        assertEquals(AccountBUS.LoginStatus.INVALID_CREDENTIALS, wrong.status());
+        assertNull(wrong.user());
+        assertEquals(AccountBUS.LoginStatus.INVALID_CREDENTIALS,
+                accountBUS.authenticate(" ", "Pass@123").status());
+    }
 }

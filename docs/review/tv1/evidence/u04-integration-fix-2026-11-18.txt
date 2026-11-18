@@ -1,0 +1,81 @@
+PASS preview U04-01
+PASS labels fit U04-01
+PASS preview U04-02
+PASS labels fit U04-02
+PASS preview U04-03
+PASS labels fit U04-03
+PASS preview U04-04
+PASS labels fit U04-04
+PASS preview U04-05
+PASS labels fit U04-05
+PASS preview U04-06
+PASS labels fit U04-06
+PASS preview U04-07
+PASS labels fit U04-07
+PASS preview U04-08
+PASS labels fit U04-08
+PASS preview U04-09
+PASS labels fit U04-09
+PASS preview U04-10
+PASS labels fit U04-10
+PASS preview U04-11
+PASS labels fit U04-11
+PASS preview U04-12
+PASS labels fit U04-12
+PASS preview U04-13
+PASS labels fit U04-13
+PASS preview U04-14
+PASS labels fit U04-14
+PASS preview U04-15
+PASS labels fit U04-15
+PASS preview U04-16
+PASS labels fit U04-16
+PASS preview U04-17
+PASS labels fit U04-17
+PASS preview U04-18
+PASS labels fit U04-18
+PASS previews never modify account
+PASS cancel discards profile draft
+PASS invalid profile does not partially save
+PASS profile saving visible
+PASS profile double save disabled
+PASS profile persists to shared mock user
+PASS blank username inline
+PASS duplicate username inline
+PASS username password validation
+PASS username check waits for explicit confirmation
+PASS back to username preserves draft
+PASS username commit preserves ID and changes login
+PASS currentPassword show
+PASS newPassword show
+PASS confirmPassword show
+PASS wrong current password inline
+PASS weak password inline
+PASS password mismatch inline
+PASS password changes only on success
+PASS password fields cleared after leaving form
+PASS logout overlay blocks clicks on underlying controls
+PASS logout keyboard focus stays within confirmation
+PASS logout cancellation restores profile
+PASS logout close button cancels without ending session
+PASS username connection failure preserves account
+PASS username connection failure keeps draft
+PASS username retry succeeds
+PASS password connection failure preserves password
+PASS password retry succeeds
+PASS closing cancels pending profile save
+PASS short profile content and sidebar scroll
+PASS profile tab displays inline without an extra window
+PASS profile content belongs to MainFrame
+PASS inline form Enter uses its save button
+PASS chat tab cannot submit a hidden profile form
+PASS return to profile restores Enter binding
+PASS repeated tab changes never launch U04 dialogs
+PASS return to chat leaves one application window
+PASS return to chat uses existing Navigator contract
+PASS return refreshes current user heading
+PASS inline logout cancellation keeps session
+PASS confirmed logout leaves only U01 through Navigator
+PASS logout disposes authenticated MainFrame
+PASS U04 preview opens alone without creating MainFrame behind it
+U04 CHECKS PASSED: 80

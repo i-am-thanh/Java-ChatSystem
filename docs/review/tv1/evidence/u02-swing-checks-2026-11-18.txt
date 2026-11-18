@@ -1,0 +1,55 @@
+PASS preview U02-01
+PASS labels fit U02-01
+PASS preview U02-02
+PASS labels fit U02-02
+PASS preview U02-03
+PASS labels fit U02-03
+PASS preview U02-04
+PASS labels fit U02-04
+PASS preview U02-05
+PASS labels fit U02-05
+PASS preview U02-06
+PASS labels fit U02-06
+PASS preview U02-07
+PASS labels fit U02-07
+PASS preview U02-08
+PASS labels fit U02-08
+PASS preview U02-09
+PASS labels fit U02-09
+PASS preview U02-10
+PASS labels fit U02-10
+PASS preview U02-11
+PASS labels fit U02-11
+PASS preview U02-12
+PASS labels fit U02-12
+PASS previews never create users
+PASS consent initially unchecked
+PASS default form empty
+PASS Enter submits registration
+PASS empty form validates inline
+PASS invalid email and birth date inline
+PASS weak password inline
+PASS confirmation mismatch inline
+PASS reading documents never accepts consent
+PASS documents preserve username
+PASS documents preserve password
+PASS documents preserve form error state
+PASS togglePassword shows
+PASS togglePassword hides
+PASS toggleConfirmation shows
+PASS toggleConfirmation hides
+PASS loading visible
+PASS busy prevents duplicate submissions
+PASS duplicate username from DAO inline
+PASS duplicate email from DAO inline
+PASS registered account can authenticate
+PASS only one account inserted
+PASS success returns to login
+PASS connection error retains input
+PASS connection error can retry
+PASS short window scrolls
+PASS short legal page and sidebar both scroll
+PASS Enter on document cannot submit registration
+PASS documents retain existing checked consent
+PASS closing cancels pending registration
+U02 CHECKS PASSED: 54
