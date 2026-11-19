@@ -1103,6 +1103,16 @@ public final class AdminUi {
         JOptionPane.showMessageDialog(parent, message, "Dữ liệu không hợp lệ", JOptionPane.WARNING_MESSAGE);
     }
 
+    /** Hiển thị thông báo thành công. */
+    public static void showSuccess(Component parent, String message) {
+        JOptionPane.showMessageDialog(parent, message, "Thành công", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** Hiển thị hộp thoại xác nhận Có / Không. */
+    public static boolean showConfirm(Component parent, String message) {
+        return JOptionPane.showConfirmDialog(parent, message, "Xác nhận", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
     public static Border rowDivider() {
         return BorderFactory.createMatteBorder(0, 0, 1, 0, LINE);
     }
