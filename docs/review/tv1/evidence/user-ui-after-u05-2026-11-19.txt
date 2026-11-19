@@ -1,0 +1,15 @@
+USER.entrypoint | PASS
+U01.render | PASS; 1024x720; TODO labels=0
+U02.render | PASS; 1024x720; TODO labels=0
+U03.render | PASS; 1024x720; TODO labels=0
+U01.wrong-password-error | PASS
+USER.login-navigation | PASS
+U09-integrated-main.render | PASS; 1024x720; TODO labels=0
+U05.render | PASS; 1024x720; TODO labels=0
+U06.render | PASS; 1024x720; TODO labels=1
+U07.render | PASS; 1024x720; TODO labels=1
+U04.render | PASS; 1024x720; TODO labels=0
+U05.render | PASS; 1024x720; TODO labels=0
+U08-confirmation.render | PASS; 1024x720; TODO labels=0
+U05.confirmation-overlay | PASS
+INSPECTION_COMPLETE mode=user failed-expectations=0

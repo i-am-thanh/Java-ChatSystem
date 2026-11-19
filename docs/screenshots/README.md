@@ -7,10 +7,10 @@ Lưu hình ảnh chụp màn hình thực tế của ứng dụng để đính k
 - `U02-01-dang-ky.png` đến `U02-12-chinh-sach-bao-mat.png`: 12 trạng thái U02 đã triển khai bằng Swing và chụp từ app; [hướng dẫn chạy và kiểm tra](../review/tv1/U02_SWING.md).
 - `U03-01-quen-mat-khau.png` đến `U03-07-gui-email-that-bai.png`: 7 trạng thái U03 đã triển khai bằng Swing; [hướng dẫn chạy, lấy mật khẩu trong hộp thư mock và kiểm tra](../review/tv1/U03_SWING.md).
 - `U04-01-ho-so-ca-nhan.png` đến `U04-18-xac-nhan-dang-xuat.png`: 18 trạng thái hồ sơ, đổi username/mật khẩu và đăng xuất bằng Swing; [hướng dẫn chạy và kiểm tra](../review/tv1/U04_SWING.md).
-- `U05_DanhSachBanBe.png`: Màn hình Danh sách bạn bè & lọc Online (U05)
-- `U06_LoiMoiKetBan.png`: Màn hình Lời mời kết bạn đến & đi (U06)
-- `U07_TimKiemNguoiDung.png`: Màn hình Tìm kiếm người dùng (U07)
-- `U08_XacNhanChanHuyBan.png`: Modal xác nhận hủy bạn bè / chặn (U08)
+- `U05-01-*.png` đến `U05-27-*.png`: 27 trạng thái bạn bè, online, danh sách chặn và bỏ chặn bằng Swing; [hướng dẫn chạy và kiểm tra](../review/tv1/U05_SWING.md).
+- `U06-01.png` đến `U06-30.png` (23 mã ảnh theo bộ tham chiếu): lời mời đã nhận/đã gửi, lọc, tải/lỗi/rỗng, xử lý và danh sách dài; [hướng dẫn chạy và kiểm tra](../review/tv1/U06_SWING.md).
+- `U07-01.png` đến `U07-14.png`: 14 trạng thái tìm bạn mới, quan hệ/lời mời và xác nhận; [hướng dẫn chạy và kiểm tra](../review/tv1/U07_SWING.md).
+- `U08-01.png` đến `U08-07.png`: xác nhận, thành công, lỗi khi hủy bạn/chặn và người đã chặn; [hướng dẫn chạy và kiểm tra](../review/tv1/U08_SWING.md).
 - `U09_DoanChat.png`: Giao diện chat trực tiếp & chat nhóm (U09)
 - `U10_TimKiemXoaTinNhan.png`: Giao diện tìm kiếm & xóa/thu hồi tin nhắn (U10)
 - `U11_QuanLyNhomChat.png`: Dialog tạo nhóm, phân quyền & mã hóa E2EE (U11)

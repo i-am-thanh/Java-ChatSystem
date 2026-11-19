@@ -108,7 +108,21 @@ public class ProjectVerification {
                 String[] ids = {"U05", "U06", "U07", "U04"};
                 for (int i=0; i<ids.length; i++) { main.showScreen(screens[i]); capture(ids[i], main); }
                 main.showScreen(vn.chat.user.navigation.MainFrame.Screen.FRIENDS);
-                modal(button(main, "Hủy kết bạn"), "U08");
+            } catch (Exception ex) { ex.printStackTrace(); failures++; }
+        });
+        waitForUI(() -> components(window(vn.chat.user.navigation.MainFrame.class)).stream()
+                .filter(c -> c instanceof vn.chat.user.gui.friend.FriendListPanel)
+                .map(c -> (vn.chat.user.gui.friend.FriendListPanel)c).noneMatch(vn.chat.user.gui.friend.FriendListPanel::isBusy));
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                JFrame main = window(vn.chat.user.navigation.MainFrame.class); capture("U05", main);
+                components(main).stream().filter(c -> c instanceof JButton b && b.isShowing() && b.getName() != null
+                        && b.getName().startsWith("friendMore_")).map(c -> (JButton)c).findFirst().orElseThrow().doClick();
+                Arrays.stream(Window.getWindows()).flatMap(w -> components(w).stream())
+                        .filter(c -> c instanceof JMenuItem && c.isShowing() && "friendAction1".equals(c.getName()))
+                        .map(c -> (JMenuItem)c).findFirst().orElseThrow().doClick();
+                capture("U08-confirmation", main);
+                check("U05.confirmation-overlay", components(main).stream().anyMatch(c -> "friendConfirmationOverlay".equals(c.getName()) && c.isShowing()));
             } catch (Exception ex) { ex.printStackTrace(); failures++; }
             finally { for (Window w : Window.getWindows()) w.dispose(); }
         });

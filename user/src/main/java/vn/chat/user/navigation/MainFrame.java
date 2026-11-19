@@ -7,7 +7,11 @@ import vn.chat.user.gui.account.ChatMeWindowChrome;
 import vn.chat.user.gui.account.ProfilePanel;
 import vn.chat.user.gui.chat.ChatPanel;
 import vn.chat.user.gui.friend.FriendListPanel;
+import vn.chat.user.gui.friend.FriendState;
 import vn.chat.user.gui.friend.FriendRequestPanel;
+import vn.chat.user.gui.friend.RequestState;
+import vn.chat.user.gui.friend.SearchState;
+import vn.chat.user.gui.friend.U08State;
 import vn.chat.user.gui.friend.UserSearchPanel;
 
 import javax.swing.*;
@@ -27,8 +31,28 @@ public class MainFrame extends JFrame {
     public enum Screen { CHAT, FRIENDS, REQUESTS, SEARCH, PROFILE }
     private JPanel sidebar;
     private Screen currentScreen;
+    private final ChatPanel chatPanel;
+    private final ProfilePanel profilePanel;
 
     public MainFrame(User user) {
+        this(user, null, null, null, null);
+    }
+
+    public MainFrame(User user, FriendState preview) {
+        this(user, preview, null, null, null);
+    }
+
+    public MainFrame(User user, RequestState preview) {
+        this(user, null, preview, null, null);
+    }
+
+    public MainFrame(User user, SearchState preview) {
+        this(user, null, null, preview, null);
+    }
+
+    public MainFrame(User user, U08State preview) { this(user, null, null, null, preview); }
+
+    private MainFrame(User user, FriendState friendPreview, RequestState requestPreview, SearchState searchPreview, U08State u08Preview) {
         super("ChatMe");
         currentUser = user;
         setName("ChatMeMain");
@@ -43,14 +67,16 @@ public class MainFrame extends JFrame {
         JPanel workspace = new JPanel(new BorderLayout());
         sidebar = buildSidebar(); sidebar.setName("moduleNavigation");
         workspace.add(sidebar, BorderLayout.WEST);
-        pages.add(new ChatPanel(currentUser), "CHAT");
-        pages.add(new FriendListPanel(currentUser), "FRIENDS");
-        pages.add(new FriendRequestPanel(currentUser), "REQUESTS");
-        pages.add(new UserSearchPanel(currentUser), "SEARCH");
-        pages.add(new ProfilePanel(currentUser), "PROFILE");
+        chatPanel = new ChatPanel(currentUser); profilePanel = new ProfilePanel(currentUser);
+        pages.add(chatPanel, "CHAT");
+        pages.add(u08Preview != null ? new FriendListPanel(currentUser, u08Preview) : friendPreview == null ? new FriendListPanel(currentUser) : new FriendListPanel(currentUser, friendPreview), "FRIENDS");
+        pages.add(requestPreview == null ? new FriendRequestPanel(currentUser) : new FriendRequestPanel(currentUser, requestPreview), "REQUESTS");
+        pages.add(searchPreview == null ? new UserSearchPanel(currentUser) : new UserSearchPanel(currentUser, searchPreview), "SEARCH");
+        pages.add(profilePanel, "PROFILE");
         workspace.add(pages, BorderLayout.CENTER);
         shell.add(workspace, BorderLayout.CENTER);
-        selectPage("CHAT");
+        selectPage(searchPreview != null ? "SEARCH" : requestPreview != null ? "REQUESTS" : friendPreview != null || u08Preview != null ? "FRIENDS" : "CHAT");
+        ChatMeWindowChrome.fitToWorkArea(this);
     }
 
     private JPanel buildSidebar() {
@@ -114,8 +140,10 @@ public class MainFrame extends JFrame {
 
     private void selectPage(String page) {
         currentScreen = Screen.valueOf(page);
-        sidebar.setVisible(currentScreen != Screen.PROFILE);
-        setMinimumSize(currentScreen == Screen.PROFILE ? new Dimension(860, 480) : new Dimension(960, 640));
+        boolean fullPage = currentScreen == Screen.PROFILE || currentScreen == Screen.FRIENDS || currentScreen == Screen.REQUESTS || currentScreen == Screen.SEARCH;
+        sidebar.setVisible(!fullPage);
+        Rectangle available = ChatMeWindowChrome.workArea(this);
+        setMinimumSize(new Dimension(Math.min(fullPage ? 860 : 960, available.width - 24), Math.min(fullPage ? 480 : 640, available.height - 24)));
         navigation.show(pages, page);
         buttons.forEach((key, button) -> {
             button.active = key.equals(page);
@@ -129,6 +157,10 @@ public class MainFrame extends JFrame {
     }
 
     public Screen getCurrentScreen() { return currentScreen; }
+
+    public void openFriendChat(long targetId) { chatPanel.openDirectChat(targetId); showScreen(Screen.CHAT); }
+    public void openFriendGroup() { showScreen(Screen.CHAT); chatPanel.openGroupCreation(); }
+    public void confirmLogout() { showScreen(Screen.PROFILE); profilePanel.requestLogout(); }
 
     private static final class NavButton extends JButton {
         private boolean active;

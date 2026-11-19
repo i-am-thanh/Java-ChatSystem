@@ -1,0 +1,52 @@
+PASS preview U07-01
+PASS normal fit U07-01
+PASS single sidebar U07-01
+PASS preview U07-02
+PASS normal fit U07-02
+PASS single sidebar U07-02
+PASS preview U07-03
+PASS normal fit U07-03
+PASS single sidebar U07-03
+PASS preview U07-04
+PASS normal fit U07-04
+PASS single sidebar U07-04
+PASS preview U07-05
+PASS normal fit U07-05
+PASS single sidebar U07-05
+PASS preview U07-06
+PASS normal fit U07-06
+PASS single sidebar U07-06
+PASS preview U07-07
+PASS normal fit U07-07
+PASS single sidebar U07-07
+PASS preview U07-08
+PASS normal fit U07-08
+PASS single sidebar U07-08
+PASS preview U07-09
+PASS normal fit U07-09
+PASS single sidebar U07-09
+PASS preview U07-10
+PASS normal fit U07-10
+PASS single sidebar U07-10
+PASS preview U07-11
+PASS normal fit U07-11
+PASS single sidebar U07-11
+PASS preview U07-12
+PASS normal fit U07-12
+PASS single sidebar U07-12
+PASS preview U07-13
+PASS normal fit U07-13
+PASS single sidebar U07-13
+PASS preview U07-14
+PASS normal fit U07-14
+PASS single sidebar U07-14
+PASS preview preserves requests
+PASS empty query stays empty
+PASS invalid email stops before BUS
+PASS send changes actual relationship
+PASS cancel confirmation visible
+PASS back keeps request
+PASS cancel removes actual request
+PASS decline updates pending request
+PASS friend menu unfriend works through BUS
+U07 CHECKS PASSED: 51

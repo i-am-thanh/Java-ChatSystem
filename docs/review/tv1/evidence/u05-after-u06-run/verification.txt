@@ -1,0 +1,113 @@
+PASS preview U05-01
+PASS normal window fits screen U05-01
+PASS one application window and no duplicate sidebar U05-01
+PASS preview U05-02
+PASS normal window fits screen U05-02
+PASS one application window and no duplicate sidebar U05-02
+PASS preview U05-03
+PASS normal window fits screen U05-03
+PASS one application window and no duplicate sidebar U05-03
+PASS preview U05-04
+PASS normal window fits screen U05-04
+PASS one application window and no duplicate sidebar U05-04
+PASS preview U05-05
+PASS normal window fits screen U05-05
+PASS one application window and no duplicate sidebar U05-05
+PASS preview U05-06
+PASS normal window fits screen U05-06
+PASS one application window and no duplicate sidebar U05-06
+PASS preview U05-07
+PASS normal window fits screen U05-07
+PASS one application window and no duplicate sidebar U05-07
+PASS preview U05-08
+PASS normal window fits screen U05-08
+PASS one application window and no duplicate sidebar U05-08
+PASS preview U05-09
+PASS normal window fits screen U05-09
+PASS one application window and no duplicate sidebar U05-09
+PASS preview U05-10
+PASS normal window fits screen U05-10
+PASS one application window and no duplicate sidebar U05-10
+PASS preview U05-11
+PASS normal window fits screen U05-11
+PASS one application window and no duplicate sidebar U05-11
+PASS preview U05-12
+PASS normal window fits screen U05-12
+PASS one application window and no duplicate sidebar U05-12
+PASS preview U05-13
+PASS normal window fits screen U05-13
+PASS one application window and no duplicate sidebar U05-13
+PASS preview U05-14
+PASS normal window fits screen U05-14
+PASS one application window and no duplicate sidebar U05-14
+PASS preview U05-15
+PASS normal window fits screen U05-15
+PASS one application window and no duplicate sidebar U05-15
+PASS preview U05-16
+PASS normal window fits screen U05-16
+PASS one application window and no duplicate sidebar U05-16
+PASS preview U05-17
+PASS normal window fits screen U05-17
+PASS one application window and no duplicate sidebar U05-17
+PASS preview U05-18
+PASS normal window fits screen U05-18
+PASS one application window and no duplicate sidebar U05-18
+PASS preview U05-19
+PASS normal window fits screen U05-19
+PASS one application window and no duplicate sidebar U05-19
+PASS preview U05-20
+PASS normal window fits screen U05-20
+PASS one application window and no duplicate sidebar U05-20
+PASS preview U05-21
+PASS normal window fits screen U05-21
+PASS one application window and no duplicate sidebar U05-21
+PASS preview U05-22
+PASS normal window fits screen U05-22
+PASS one application window and no duplicate sidebar U05-22
+PASS preview U05-23
+PASS normal window fits screen U05-23
+PASS one application window and no duplicate sidebar U05-23
+PASS preview U05-24
+PASS normal window fits screen U05-24
+PASS one application window and no duplicate sidebar U05-24
+PASS preview U05-25
+PASS normal window fits screen U05-25
+PASS one application window and no duplicate sidebar U05-25
+PASS preview U05-26
+PASS normal window fits screen U05-26
+PASS one application window and no duplicate sidebar U05-26
+PASS preview U05-27
+PASS normal window fits screen U05-27
+PASS one application window and no duplicate sidebar U05-27
+PASS all previews preserve mock data
+PASS long list scrolls in smaller normal window
+SMALL frame=java.awt.Dimension[width=900,height=560] sidebarPreferred=java.awt.Dimension[width=41,height=498] viewport=java.awt.Rectangle[x=0,y=0,width=232,height=516] account=java.awt.Rectangle[x=20,y=416,width=192,height=64]
+PASS short sidebar keeps account reachable
+PASS clear filter restores all friends
+PASS empty online view links to all friends
+PASS initial load failure shows retry state
+PASS actual account friends load through BUS
+PASS real filtering reports no results
+PASS load failure preserves cached list
+PASS stale presence is unknown rather than offline
+PASS reconnect progress visible
+PASS reconnect restores live mock snapshot
+PASS unblock confirmation defaults to cancel
+PASS confirmation blocks pointer events behind it
+PASS confirmation traps keyboard focus
+PASS cancelling never calls unblock
+PASS unblock failure shown inline
+PASS failed unblock retains relationship
+PASS unblock prevents duplicate submission
+PASS one write per confirmed attempt
+PASS successful unblock removes block without friendship restoration
+PASS unblock last user displays empty blocked state
+PASS actual MainFrame stays in normal mode
+PASS sidebar returns to existing chat
+PASS friend chat opens existing U09
+PASS group action opens existing U11
+PASS opening group form never creates a group automatically
+PASS unfriend menu removes selected friendship after confirmation
+PASS block menu persists selected outgoing block
+PASS closing cancels unblock before pending timer starts BUS
+U05 CHECKS PASSED: 111

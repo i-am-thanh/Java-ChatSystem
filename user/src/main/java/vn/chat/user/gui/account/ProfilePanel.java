@@ -387,7 +387,7 @@ public class ProfilePanel extends JPanel {
         clearSecrets(); resetErrors(); info = bus.getProfile(); state = ProfileState.VIEW; render();
     }
     private void backToUsername() { if (busy) return; wipePendingPassword(); resetErrors(); state = ProfileState.USERNAME; render(); }
-    private void requestLogout() { if (busy) return; logoutReturnState = state; state = ProfileState.CONFIRM_LOGOUT; render(); }
+    public void requestLogout() { if (busy) return; logoutReturnState = state; state = ProfileState.CONFIRM_LOGOUT; render(); }
     private void cancelLogout() { state = logoutReturnState == ProfileState.CONFIRM_LOGOUT ? ProfileState.VIEW : logoutReturnState; render(); }
 
     private void saveProfile() {

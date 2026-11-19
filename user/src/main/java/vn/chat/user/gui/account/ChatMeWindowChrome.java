@@ -9,6 +9,22 @@ import static vn.chat.user.gui.account.AuthUi.*;
 public final class ChatMeWindowChrome {
     private ChatMeWindowChrome() { }
 
+    public static Rectangle workArea(JFrame frame) {
+        GraphicsConfiguration config = frame.getGraphicsConfiguration();
+        Rectangle bounds = config.getBounds(); Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
+        return new Rectangle(bounds.x + insets.left, bounds.y + insets.top,
+                bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom);
+    }
+
+    /** Chỉ thu kích thước cửa sổ thường theo vùng làm việc, giữ UI scale của hệ điều hành. */
+    public static void fitToWorkArea(JFrame frame) {
+        Rectangle area = workArea(frame);
+        int width = Math.min(frame.getWidth(), area.width - 24), height = Math.min(frame.getHeight(), area.height - 24);
+        Dimension minimum = frame.getMinimumSize();
+        frame.setMinimumSize(new Dimension(Math.min(minimum.width, width), Math.min(minimum.height, height)));
+        frame.setBounds(area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height);
+    }
+
     public static void install(JFrame frame) {
         frame.setUndecorated(true);
         JPanel bar = new JPanel(new BorderLayout());

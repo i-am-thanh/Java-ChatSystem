@@ -468,7 +468,16 @@ public class ChatPanel extends JPanel {
         dialog.setVisible(true);
     }
 
-    private void openGroupCreation() {
+    /** Điểm tích hợp U05; BUS hiện có vẫn kiểm tra quyền mở hội thoại. */
+    public void openDirectChat(long targetId) {
+        long id = chatBUS.openDirectConversation(viewerId, targetId).getId();
+        filterType = ConversationType.DIRECT;
+        conversationSearch.setText("");
+        refresh(true, false);
+        selectConversation(id);
+    }
+
+    public void openGroupCreation() {
         filterType = ConversationType.GROUP;
         conversationSearch.setText("");
         filterConversations();

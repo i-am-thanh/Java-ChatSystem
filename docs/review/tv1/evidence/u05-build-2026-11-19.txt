@@ -1,0 +1,4 @@
+Command: .\mvnw.cmd -o -B clean package; subsequent package after UI fixes
+Result: BUILD SUCCESS
+user tests=50 failures=0 errors=0 skipped=0
+admin tests=19 failures=0 errors=0 skipped=0
