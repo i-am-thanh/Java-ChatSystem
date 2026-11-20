@@ -11,15 +11,15 @@ Lưu hình ảnh chụp màn hình thực tế của ứng dụng để đính k
 - `U06-01.png` đến `U06-30.png` (23 mã ảnh theo bộ tham chiếu): lời mời đã nhận/đã gửi, lọc, tải/lỗi/rỗng, xử lý và danh sách dài; [hướng dẫn chạy và kiểm tra](../review/tv1/U06_SWING.md).
 - `U07-01.png` đến `U07-14.png`: 14 trạng thái tìm bạn mới, quan hệ/lời mời và xác nhận; [hướng dẫn chạy và kiểm tra](../review/tv1/U07_SWING.md).
 - `U08-01.png` đến `U08-07.png`: xác nhận, thành công, lỗi khi hủy bạn/chặn và người đã chặn; [hướng dẫn chạy và kiểm tra](../review/tv1/U08_SWING.md).
-- `U09_DoanChat.png`: Giao diện chat trực tiếp & chat nhóm (U09)
-- `U10_TimKiemXoaTinNhan.png`: Giao diện tìm kiếm & xóa/thu hồi tin nhắn (U10)
-- `U11_QuanLyNhomChat.png`: Dialog tạo nhóm, phân quyền & mã hóa E2EE (U11)
-- `U12_LlmAssist_ReportSpam.png`: Modal gọi AI LLM & Báo cáo Spam (U12)
+- `U09-01-danh-sach-hoi-thoai.png` đến `U09-04-menu-tin-nhan.png`: 4 ảnh danh sách hội thoại, chat riêng, thông tin và menu tin nhắn (U09).
+- `U10-01-tim-kiem.png` đến `U10-04-xac-nhan-xoa.png`: 4 ảnh tìm hội thoại, khung tìm trong trò chuyện, chọn tin và xác nhận xóa phía tôi (U10).
+- `U11-01-tao-nhom.png` đến `U11-07-chat-nhom.png`: 7 ảnh tạo nhóm, quản lý thông tin/thành viên/bảo mật, menu thành viên, chọn admin tiếp quản và chat nhóm (U11).
+- `U12-01-goi-y-ai.png` đến `U12-03-xac-nhan-bao-spam.png`: 3 ảnh giao diện gợi ý AI, báo cáo spam và xác nhận báo cáo (U12).
 
 ## 2. Phân hệ Quản Trị Viên (AdminApp)
 - `A01_QuanLyNguoiDung.png`: Màn hình quản lý người dùng & phân quyền (A01)
 - `A02_LichSuDangNhap.png`: Xem lịch sử đăng nhập toàn hệ thống (A02)
-- `A03_QuanLyNhomChat.png`: Quản lý danh sách các nhóm chat & xem admin (A03)
+- `A03-01-danh-sach-nhom.png` đến `A03-03-chi-tiet-admin.png`: 3 ảnh danh sách nhóm, chi tiết thành viên và admin (A03).
 - `A04_BaoCaoSpam.png`: Danh sách báo cáo spam & khóa tài khoản vi phạm (A04)
 - `A05_NguoiDungMoi.png`: Danh sách người dùng đăng ký mới theo thời gian (A05)
 - `A06_BieuDoDangKy.png`: Biểu đồ JFreeChart người đăng ký theo 12 tháng (A06)
