@@ -87,10 +87,6 @@ public class AdminUserDAO {
     }
 
     public synchronized boolean updateUserStatus(long userId, boolean lock) {
-        // Không cho phép khóa tài khoản admin tối cao
-        if (userId == 1L && lock) {
-            return false;
-        }
         return db.getUsers().stream()
                 .filter(u -> u.getId() != null && u.getId() == userId)
                 .findFirst()
