@@ -12,9 +12,11 @@ erDiagram
     USERS ||--o{ LOGIN_HISTORY : "records"
     USERS ||--o{ APP_OPEN_EVENTS : "triggers"
     USERS ||--o{ SPAM_REPORTS : "reports/reported"
+    USERS ||--o{ GROUP_EVENTS : "acts_on"
 
     CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : "contains"
     CONVERSATIONS ||--o{ MESSAGES : "contains"
+    CONVERSATIONS ||--o{ GROUP_EVENTS : "logs"
     MESSAGES ||--o{ MESSAGE_DELETIONS : "deleted_by"
     MESSAGES ||--o{ MESSAGE_RECEIPTS : "receipt_for"
     MESSAGES ||--o{ SPAM_REPORTS : "evidence"
@@ -102,6 +104,17 @@ erDiagram
         varchar role
         timestamp joined_at
         timestamp cleared_before
+        timestamp left_at
+    }
+
+    GROUP_EVENTS {
+        bigint id PK
+        bigint conversation_id FK
+        bigint actor_id FK
+        bigint target_id FK
+        varchar event_type
+        text content
+        timestamp created_at
     }
 
     MESSAGES {
