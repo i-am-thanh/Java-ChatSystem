@@ -2,11 +2,11 @@ package vn.chat.user.navigation;
 
 import vn.chat.common.model.User;
 import vn.chat.common.ui.AppFont;
-import vn.chat.user.gui.UserDesignAssets;
 import vn.chat.user.gui.account.ChatMeWindowChrome;
 import vn.chat.user.gui.account.ProfilePanel;
 import vn.chat.user.gui.chat.ChatPanel;
 import vn.chat.user.gui.friend.FriendListPanel;
+import vn.chat.user.gui.friend.FriendUi;
 import vn.chat.user.gui.friend.FriendState;
 import vn.chat.user.gui.friend.FriendRequestPanel;
 import vn.chat.user.gui.friend.RequestState;
@@ -19,11 +19,12 @@ import java.awt.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Khung ChatMe theo U09: thanh tiêu đề 44px, sidebar 80px, giữ nguyên các panel hiện có. */
+/** Khung ChatMe: thanh tiêu đề và điều hướng trò chuyện đồng bộ với các màn hình người dùng. */
 public class MainFrame extends JFrame {
     private static final Color PEACH = new Color(0xEDB48C);
-    private static final Color NAV = new Color(0xF4CAA9);
-    private static final Color ACCENT = new Color(0x93451F);
+    private static final Color NAV = new Color(0xF5CDAA);
+    private static final Color ACCENT = new Color(0xA64418);
+    private static final Color INK = new Color(0x332821);
     private final User currentUser;
     private final CardLayout navigation = new CardLayout();
     private final JPanel pages = new JPanel(navigation);
@@ -57,7 +58,7 @@ public class MainFrame extends JFrame {
         currentUser = user;
         setName("ChatMeMain");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setSize(1024, 720);
+        setSize(1280, 800);
         setMinimumSize(new Dimension(960, 640));
         setLocationRelativeTo(null);
         JPanel shell = new JPanel(new BorderLayout());
@@ -81,61 +82,128 @@ public class MainFrame extends JFrame {
 
     private JPanel buildSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout());
-        sidebar.setPreferredSize(new Dimension(80, 0));
+        sidebar.setPreferredSize(new Dimension(272, 0));
         sidebar.setBackground(PEACH);
         JPanel top = new JPanel();
         top.setOpaque(false);
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
-        top.add(Box.createVerticalStrut(32));
-        JLabel logo = new JLabel(UserDesignAssets.logo());
-        logo.setAlignmentX(Component.CENTER_ALIGNMENT);
-        top.add(logo);
-        top.add(Box.createVerticalStrut(40));
-        addNavigation(top, "CHAT", "nav-chat", "Trò chuyện");
-        addNavigation(top, "FRIENDS", "nav-friends", "Bạn bè");
-        addNavigation(top, "REQUESTS", "nav-mail", "Lời mời kết bạn");
-        addNavigation(top, "SEARCH", "nav-add", "Tìm người");
+        top.setBorder(BorderFactory.createEmptyBorder(36, 20, 0, 20));
+        JPanel brand = new RoundedSurface(Color.WHITE, 30);
+        brand.setLayout(new BorderLayout(8, 0));
+        brand.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 8));
+        JLabel brandName = new JLabel("ChatMe", FriendUi.icon(FriendUi.Kind.CHAT, 22, ACCENT), SwingConstants.LEFT);
+        brandName.setFont(AppFont.bold(22));
+        brandName.setForeground(INK);
+        brandName.setIconTextGap(10);
+        brand.add(brandName, BorderLayout.CENTER);
+        brand.add(new JLabel(FriendUi.chibi()), BorderLayout.EAST);
+        brand.setPreferredSize(new Dimension(232, 70));
+        brand.setMinimumSize(new Dimension(232, 70));
+        brand.setMaximumSize(new Dimension(232, 70));
+        brand.setAlignmentX(Component.LEFT_ALIGNMENT);
+        top.add(brand);
+        top.add(Box.createVerticalStrut(22));
+        JLabel caption = new JLabel("KHÔNG GIAN CỦA BẠN");
+        caption.setFont(AppFont.bold(10));
+        caption.setForeground(ACCENT);
+        caption.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caption.setPreferredSize(new Dimension(232, 18));
+        caption.setMaximumSize(new Dimension(232, 18));
+        top.add(caption);
+        top.add(Box.createVerticalStrut(12));
+        addNavigation(top, "CHAT", FriendUi.Kind.CHAT, "Trò chuyện");
+        addNavigation(top, "FRIENDS", FriendUi.Kind.USERS, "Bạn bè");
+        addNavigation(top, "REQUESTS", FriendUi.Kind.MAIL, "Lời mời kết bạn");
+        addNavigation(top, "SEARCH", FriendUi.Kind.ADD, "Tìm bạn mới");
         sidebar.add(top, BorderLayout.NORTH);
-        JPanel footer = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        JPanel footer = new JPanel(new BorderLayout());
         footer.setOpaque(false);
-        footer.setBorder(BorderFactory.createEmptyBorder(0, 0, 38, 0));
+        footer.setBorder(BorderFactory.createEmptyBorder(0, 20, 36, 20));
         JButton profile = new JButton() {
             @Override protected void paintComponent(Graphics graphics) {
                 Graphics2D g = (Graphics2D) graphics.create();
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setColor(Color.WHITE); g.fillOval(0, 0, 38, 38);
-                String name = currentUser == null ? "?" : currentUser.getFullName();
-                String[] words = name == null ? new String[]{"?"} : name.trim().split("\\s+");
-                String text = words[words.length - 1].toUpperCase(java.util.Locale.ROOT);
-                text = text.substring(0, Math.min(2, text.length()));
-                g.setFont(AppFont.bold(12)); g.setColor(ACCENT);
-                FontMetrics metrics = g.getFontMetrics();
-                g.drawString(text, (38 - metrics.stringWidth(text)) / 2, 24);
-                if (currentUser != null && currentUser.isOnline()) {
-                    g.setColor(new Color(0x24704D)); g.fillOval(28, 28, 10, 10);
-                    g.setColor(PEACH); g.drawOval(28, 28, 10, 10);
-                }
+                g.setColor(new Color(0xFADDC7));
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 24, 24);
                 g.dispose();
+                super.paintComponent(graphics);
             }
         };
-        profile.setPreferredSize(new Dimension(38, 38));
+        profile.setPreferredSize(new Dimension(232, 64));
+        profile.setLayout(new BorderLayout(12, 0));
+        profile.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
+        String fullName = currentUser == null || currentUser.getFullName() == null
+                || currentUser.getFullName().isBlank() ? "Tài khoản" : currentUser.getFullName();
+        String[] words = fullName.trim().split("\\s+");
+        String initials = words[words.length - 1].substring(0, 1)
+                + (words.length > 1 ? words[0].substring(0, 1) : "");
+        JPanel avatar = new JPanel(new GridBagLayout()) {
+            @Override protected void paintComponent(Graphics graphics) {
+                Graphics2D g = (Graphics2D) graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(Color.WHITE);
+                g.fillOval(0, 0, getWidth(), getHeight());
+                g.dispose();
+                super.paintComponent(graphics);
+            }
+        };
+        avatar.setOpaque(false);
+        avatar.setPreferredSize(new Dimension(36, 36));
+        JLabel initialsLabel = new JLabel(initials.toUpperCase(java.util.Locale.ROOT));
+        initialsLabel.setFont(AppFont.bold(11));
+        initialsLabel.setForeground(ACCENT);
+        avatar.add(initialsLabel);
+        JPanel portrait = new JPanel(new GridBagLayout()) {
+            @Override protected void paintChildren(Graphics graphics) {
+                super.paintChildren(graphics);
+                if (currentUser != null && currentUser.isOnline()) {
+                    graphics.setColor(new Color(0x24704D));
+                    graphics.fillOval(27, (getHeight() + 36) / 2 - 9, 9, 9);
+                }
+            }
+        };
+        portrait.setOpaque(false);
+        portrait.setPreferredSize(new Dimension(36, 36));
+        portrait.add(avatar);
+        profile.add(portrait, BorderLayout.WEST);
+        JPanel accountText = new JPanel();
+        accountText.setOpaque(false);
+        accountText.setLayout(new BoxLayout(accountText, BoxLayout.Y_AXIS));
+        JLabel accountName = new JLabel(fullName);
+        accountName.setFont(AppFont.bold(12));
+        accountName.setForeground(INK);
+        accountName.setAlignmentX(Component.LEFT_ALIGNMENT);
+        accountName.setPreferredSize(new Dimension(1, 22));
+        accountName.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
+        JLabel username = new JLabel(currentUser == null ? "" : "@" + currentUser.getUsername());
+        username.setFont(AppFont.regular(11));
+        username.setForeground(new Color(0x826F65));
+        username.setAlignmentX(Component.LEFT_ALIGNMENT);
+        username.setPreferredSize(new Dimension(1, 18));
+        username.setMaximumSize(new Dimension(Integer.MAX_VALUE, 18));
+        accountText.add(accountName);
+        accountText.add(username);
+        profile.add(accountText, BorderLayout.CENTER);
+        profile.add(new JLabel(FriendUi.icon(FriendUi.Kind.DOWN, 16, ACCENT)), BorderLayout.EAST);
         profile.setName("openPROFILE");
         profile.setContentAreaFilled(false); profile.setBorderPainted(false);
+        profile.setFocusPainted(false);
+        profile.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         profile.setToolTipText("Hồ sơ cá nhân");
         profile.getAccessibleContext().setAccessibleName("Hồ sơ cá nhân");
         profile.addActionListener(event -> selectPage("PROFILE"));
-        footer.add(profile);
+        footer.add(profile, BorderLayout.CENTER);
         sidebar.add(footer, BorderLayout.SOUTH);
         return sidebar;
     }
 
-    private void addNavigation(JPanel container, String page, String asset, String title) {
-        NavButton button = new NavButton(asset, title);
+    private void addNavigation(JPanel container, String page, FriendUi.Kind icon, String title) {
+        NavButton button = new NavButton(icon, title);
         button.setName("open" + page);
         button.addActionListener(event -> selectPage(page));
         buttons.put(page, button);
         container.add(button);
-        container.add(Box.createVerticalStrut(16));
+        container.add(Box.createVerticalStrut(12));
     }
 
     private void selectPage(String page) {
@@ -143,10 +211,12 @@ public class MainFrame extends JFrame {
         boolean fullPage = currentScreen == Screen.PROFILE || currentScreen == Screen.FRIENDS || currentScreen == Screen.REQUESTS || currentScreen == Screen.SEARCH;
         sidebar.setVisible(!fullPage);
         Rectangle available = ChatMeWindowChrome.workArea(this);
-        setMinimumSize(new Dimension(Math.min(fullPage ? 860 : 960, available.width - 24), Math.min(fullPage ? 480 : 640, available.height - 24)));
+        setMinimumSize(new Dimension(Math.min(960, available.width - 24), Math.min(640, available.height - 24)));
         navigation.show(pages, page);
         buttons.forEach((key, button) -> {
             button.active = key.equals(page);
+            button.setForeground(button.active ? ACCENT : INK);
+            button.setFont(button.active ? AppFont.bold(12) : AppFont.regular(12));
             button.repaint();
         });
         revalidate(); repaint();
@@ -164,11 +234,15 @@ public class MainFrame extends JFrame {
 
     private static final class NavButton extends JButton {
         private boolean active;
-        NavButton(String asset, String title) {
-            super(UserDesignAssets.icon(asset));
-            Dimension size = new Dimension(52, 48);
+        NavButton(FriendUi.Kind icon, String title) {
+            super(title, FriendUi.icon(icon, 18, ACCENT));
+            Dimension size = new Dimension(232, 46);
             setPreferredSize(size); setMinimumSize(size); setMaximumSize(size);
-            setAlignmentX(Component.CENTER_ALIGNMENT);
+            setAlignmentX(Component.LEFT_ALIGNMENT);
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setIconTextGap(12);
+            setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 10));
+            setFont(AppFont.regular(12));
             setContentAreaFilled(false); setBorderPainted(false); setFocusPainted(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setToolTipText(title);
@@ -178,7 +252,21 @@ public class MainFrame extends JFrame {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(active ? Color.WHITE : NAV);
-            g.fillRoundRect(0, 0, getWidth(), getHeight(), 24, 24);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
+            g.dispose();
+            super.paintComponent(graphics);
+        }
+    }
+
+    private static final class RoundedSurface extends JPanel {
+        private final Color color;
+        private final int arc;
+        RoundedSurface(Color color, int arc) { this.color = color; this.arc = arc; setOpaque(false); }
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(color);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
             g.dispose();
             super.paintComponent(graphics);
         }

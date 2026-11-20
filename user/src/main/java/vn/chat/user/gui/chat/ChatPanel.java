@@ -118,10 +118,12 @@ public class ChatPanel extends JPanel {
         left.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, ChatStyles.LINE));
         JPanel controls = ChatStyles.panel(null, ChatStyles.WHITE);
         controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
-        controls.setBorder(BorderFactory.createEmptyBorder(32, 16, 16, 16));
+        controls.setBorder(BorderFactory.createEmptyBorder(36, 16, 16, 16));
         JPanel title = ChatStyles.panel(new BorderLayout(8, 0), ChatStyles.WHITE);
-        title.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
-        title.add(ChatStyles.label("Trò chuyện", 20, true, ChatStyles.TEXT), BorderLayout.CENTER);
+        title.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 0));
+        title.setPreferredSize(new Dimension(288, 40));
+        title.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        title.add(ChatStyles.label("Trò chuyện", 28, true, ChatStyles.TEXT), BorderLayout.CENTER);
         JButton open = ChatStyles.iconButton("new-chat", 34, 34, "Mở cuộc trò chuyện", ChatStyles.SOFT);
         open.addActionListener(event -> showNewChatMenu(open));
         open.setEnabled(viewerId > 0);

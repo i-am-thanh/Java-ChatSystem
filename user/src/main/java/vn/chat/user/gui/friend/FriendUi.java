@@ -7,11 +7,11 @@ import java.awt.geom.*;
 import javax.imageio.ImageIO;
 
 /** Thành phần riêng TV1 cho U05–U07; icon vector, bố cục do LayoutManager quản lý. */
-final class FriendUi {
+public final class FriendUi {
     static final Color PEACH = new Color(0xEDB48C), PRIMARY = new Color(0xEFB28B), INK = new Color(0x332821),
             MUTED = new Color(0x826F65), LINK = new Color(0xA64418), LINE = new Color(0xE9DCD4),
             SOFT = new Color(0xFFFCFA), GREEN = new Color(0x24704D), RED = new Color(0xD91D12);
-    enum Kind { CHAT, USERS, MAIL, ADD, BLOCK, SEARCH, CLOSE, REFRESH, MORE, DOWN, WARNING, CHECK, USER }
+    public enum Kind { CHAT, USERS, MAIL, ADD, BLOCK, SEARCH, CLOSE, REFRESH, MORE, DOWN, WARNING, CHECK, USER }
     private FriendUi() { }
     static JLabel label(String text, int size, boolean bold, Color color) {
         JLabel label = new JLabel(text); label.setFont(bold ? AppFont.bold(size) : AppFont.regular(size)); label.setForeground(color);
@@ -58,7 +58,7 @@ final class FriendUi {
         String initials = words[first].substring(0, 1) + (words.length > 1 ? words[words.length-1].substring(0, 1) : "");
         circle.add(label(initials.toUpperCase(java.util.Locale.ROOT), size < 40 ? 11 : 12, true, LINK)); return circle;
     }
-    static Icon icon(Kind kind, int size, Color color) {
+    public static Icon icon(Kind kind, int size, Color color) {
         return new Icon() {
             public int getIconWidth() { return size; }
             public int getIconHeight() { return size; }
@@ -87,7 +87,7 @@ final class FriendUi {
             }
         };
     }
-    static Icon chibi() {
+    public static Icon chibi() {
         try {
             var image = ImageIO.read(FriendUi.class.getResource("/vn/chat/user/images/chatme-chibi.png"));
             // Giữ ảnh gốc độ phân giải cao, cắt theo khung nhân vật rồi vẽ trực tiếp
