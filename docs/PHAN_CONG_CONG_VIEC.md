@@ -110,31 +110,36 @@ Tỷ lệ đóng góp trong báo cáo: điền theo việc thực tế khi kết
 
 ## 4. Phân công V2 (server, chạy thật)
 
-Đặc tả yêu cầu backend Java, TCP Socket, TLS, PostgreSQL, hai JAR và cấu hình DB ngoài JAR. Khi đó truy vấn và nghiệp vụ DB đặt ở module `server`, nên `dao` hiện ở `user` và `admin` sẽ chuyển sang server.
+Mốc thời gian và việc từng giai đoạn: [`KE_HOACH_VERSION2.md`](KE_HOACH_VERSION2.md). Truy vấn và nghiệp vụ CSDL đặt ở module `server`; `dao` hiện ở `user` và `admin` chuyển sang server, client gọi qua TCP Socket + TLS. Chỉ `server.jar` kết nối PostgreSQL.
 
 | Phần | Chủ trì |
 |---|---|
-| Lõi server: TCP socket, giao thức, TLS (NFR-14), phiên đăng nhập (NFR-11), kiểm tra quyền Admin (NFR-12), phát hiện mất kết nối trong 30 giây (NFR-16), lỗi một client không làm dừng server (NFR-19), cấu hình DB ngoài JAR (NFR-15) | TV1 |
-| Xác thực: BCrypt (NFR-10), gửi mật khẩu qua email, trạng thái online, nghiệp vụ bạn bè, quản trị người dùng | TV1 |
-| Chat: định tuyến realtime (NFR-07), tin offline (NFR-17), trạng thái tin, tìm kiếm, xóa và thu hồi, nhóm, kiểm tra Group Admin (NFR-13), E2EE | TV2 |
-| LLM qua API, báo cáo spam, toàn bộ thống kê và biểu đồ, hiệu năng truy vấn thống kê (NFR-09) | TV3 |
-| Đóng gói JAR (`user.jar`, `admin.jar`, `server.jar`) và file cấu hình (NFR-05) | TV3 |
+| Khung server và giao thức: module `server`, `ServerApp`, điều phối request, `common/protocol`, đọc cấu hình ngoài JAR (NFR-15), kết nối CSDL, kiểm tra quyền Admin (NFR-12) | TV3 (Thành) |
+| TLS (NFR-14), phiên đăng nhập (NFR-11), phát hiện mất kết nối trong 30 giây (NFR-16), lỗi một client không làm dừng server (NFR-19) | TV1 (Vy) |
+| Xác thực BCrypt (NFR-10), gửi mật khẩu qua email, hồ sơ, trạng thái online, nghiệp vụ bạn bè và chặn (U01–U08) | TV1 (Vy) |
+| Chat realtime (NFR-07), tin offline (NFR-17), trạng thái tin, tìm kiếm, xóa và thu hồi, nhóm, kiểm tra Group Admin (NFR-13), E2EE, A03; lớp kết nối phía client `ServerConnection` | TV2 (Trang) |
+| Đăng nhập Admin, quản lý người dùng và nhật ký đăng nhập (A01, A02), báo cáo spam, LLM qua API, toàn bộ thống kê và biểu đồ (A04–A09), hiệu năng truy vấn thống kê (NFR-09) | TV3 (Thành) |
+| Đóng gói JAR (`user.jar`, `admin.jar`, `server.jar`), file cấu hình (NFR-05), file nén nộp bài | TV3 (Thành) |
+| Báo cáo V2: tổng hợp, thông tin nhóm, hướng dẫn sử dụng (TV1); thiết kế hệ thống (TV2); thiết kế CSDL, chức năng nổi bật, link YouTube và GitHub (TV3) | Theo phần |
 | Transaction (NFR-18) | Mỗi người trong phần nghiệp vụ của mình |
+
+Thay đổi so với kế hoạch ban đầu: A01, A02 chuyển từ TV1 sang TV3 (Thành đã làm ở V1); khung server, cấu hình ngoài JAR và quyền Admin chuyển sang TV3 để giảm tải cho TV1, người đang giữ TLS, phiên đăng nhập và toàn bộ nghiệp vụ tài khoản, bạn bè.
 
 ---
 
-## 5. Phân bổ NFR (TẠM CHƯA ĐỤNG)
+## 5. Phân bổ NFR (áp dụng từ V2)
 
 | NFR | Nội dung | Phụ trách |
 |---|---|---|
 | NFR-01 | Chạy trên Windows 10/11 | Cả nhóm (mỗi người kiểm tra màn hình của mình) |
-| NFR-02 | Backend dùng Java Framework | Cả nhóm chọn; TV1 dựng lõi server |
-| NFR-03 | TCP Socket, không dùng WebSocket | TV1 (lõi), TV2 (chat) |
+| NFR-02 | Backend dùng Java Framework | Cả nhóm chốt ở Mốc 0 (đề xuất Hibernate/JPA); TV3 dựng khung server |
+| NFR-03 | TCP Socket, không dùng WebSocket | TV3 (khung, giao thức), TV1 (TLS, phiên), TV2 (chat) |
 | NFR-04 | PostgreSQL | TV3 (script), mỗi người cho bảng của mình |
 | NFR-05 | Đóng gói JAR | TV3 |
 | NFR-06 đến NFR-08 | 20 client đồng thời, tin nhắn dưới 1 giây, tải 100 tin dưới 2 giây | TV2 |
 | NFR-09 | Truy vấn thống kê không làm chậm chat | TV3 |
-| NFR-10, 11, 12, 14, 15 | BCrypt, xác thực, quyền Admin, TLS, cấu hình DB ngoài JAR | TV1 |
+| NFR-10, 11, 14 | BCrypt, xác thực, TLS | TV1 |
+| NFR-12, 15 | Quyền Admin, cấu hình DB ngoài JAR | TV3 |
 | NFR-13 | Quyền Group Admin | TV2 |
 | NFR-16, 19 | Mất kết nối, lỗi client | TV1 |
 | NFR-17 | Tin offline | TV2 |
