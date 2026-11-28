@@ -49,7 +49,7 @@ public class NewRegistrationPanel extends JPanel {
         JPanel header = AdminUi.header("Đăng ký mới", this::applyFilters);
         header.setAlignmentX(LEFT_ALIGNMENT);
         north.add(header);
-        north.add(Box.createVerticalStrut(30));
+        north.add(Box.createVerticalStrut(53)); // khoảng cách tiêu đề - thẻ lọc như Figma
         JPanel filter = buildFilterCard();
         filter.setAlignmentX(LEFT_ALIGNMENT);
         north.add(filter);

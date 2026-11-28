@@ -27,13 +27,31 @@ public class AdminUserBUS {
     public enum SortOption {
         NAME_ASC("Họ tên: A-Z"),
         NAME_DESC("Họ tên: Z-A"),
-        CREATED_DESC("Ngày tạo: Mới nhất"),
-        CREATED_ASC("Ngày tạo: Cũ nhất"),
+        CREATED_DESC("Thời gian tạo: Mới nhất"),
+        CREATED_ASC("Thời gian tạo: Cũ nhất"),
         USERNAME_ASC("Username: A-Z");
 
         private final String label;
 
         SortOption(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** Trường dùng để tìm kiếm ở A01 (ô chọn bên trái ô tìm kiếm). */
+    public enum SearchField {
+        ALL("Tên / username"),
+        FULL_NAME("Họ tên"),
+        USERNAME("Username");
+
+        private final String label;
+
+        SearchField(String label) {
             this.label = label;
         }
 
@@ -61,7 +79,16 @@ public class AdminUserBUS {
      * Tìm kiếm và sắp xếp danh sách người dùng theo từ khóa, trạng thái và tiêu chí sắp xếp.
      */
     public List<User> searchUsers(String query, AccountStatus statusFilter, SortOption sort) {
+        return searchUsers(query, SearchField.ALL, statusFilter, sort);
+    }
+
+    /**
+     * Như trên nhưng chỉ tìm trong một trường (ADM-01.02: lọc theo tên / tên đăng nhập / trạng thái).
+     * ALL tìm trong họ tên, username, email và địa chỉ.
+     */
+    public List<User> searchUsers(String query, SearchField field, AccountStatus statusFilter, SortOption sort) {
         List<User> list = adminUserDAO.findAllUsers();
+        SearchField by = field != null ? field : SearchField.ALL;
 
         // 1. Lọc theo trạng thái
         if (statusFilter != null) {
@@ -74,10 +101,21 @@ public class AdminUserBUS {
         if (query != null && !query.isBlank()) {
             String norm = AdminUi.normalize(query);
             list = list.stream()
-                    .filter(u -> (u.getUsername() != null && AdminUi.normalize(u.getUsername()).contains(norm))
-                            || (u.getFullName() != null && AdminUi.normalize(u.getFullName()).contains(norm))
-                            || (u.getEmail() != null && AdminUi.normalize(u.getEmail()).contains(norm))
-                            || (u.getAddress() != null && AdminUi.normalize(u.getAddress()).contains(norm)))
+                    .filter(u -> {
+                        boolean byName = u.getFullName() != null && AdminUi.normalize(u.getFullName()).contains(norm);
+                        boolean byUsername = u.getUsername() != null && AdminUi.normalize(u.getUsername()).contains(norm);
+                        switch (by) {
+                            case FULL_NAME:
+                                return byName;
+                            case USERNAME:
+                                return byUsername;
+                            case ALL:
+                            default:
+                                return byName || byUsername
+                                        || (u.getEmail() != null && AdminUi.normalize(u.getEmail()).contains(norm))
+                                        || (u.getAddress() != null && AdminUi.normalize(u.getAddress()).contains(norm));
+                        }
+                    })
                     .toList();
         }
 

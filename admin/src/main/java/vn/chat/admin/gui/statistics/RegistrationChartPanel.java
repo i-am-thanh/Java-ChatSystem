@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Màn hình A06 - Biểu đồ đăng ký (ADM-06.01, ADM-06.02).
- * Chọn năm, vẽ biểu đồ đường số người đăng ký mới theo 12 tháng (JFreeChart).
+ * Chọn năm, vẽ biểu đồ cột số người đăng ký mới theo 12 tháng (JFreeChart), dựng theo Figma A06.
  * Phân công: [TV3]
  */
 public class RegistrationChartPanel extends MonthlyChartPanel {
@@ -24,28 +24,31 @@ public class RegistrationChartPanel extends MonthlyChartPanel {
     }
 
     @Override
-    protected ChartData loadData(int year) {
-        int[] values = statisticsBUS.getMonthlyRegistrations(year);
-        return new ChartData(values, summaryTiles(values, "Tổng đăng ký mới", "người", year));
+    protected int[] loadValues(int year) {
+        return statisticsBUS.getMonthlyRegistrations(year);
     }
 
     @Override
-    protected String seriesName() {
-        return "Người đăng ký mới";
+    protected String summaryText(int year, int[] values) {
+        int total = 0;
+        for (int v : values) {
+            total += v;
+        }
+        return "Tổng: " + total;
     }
 
     @Override
-    protected String chartTitle(int year) {
-        return "Số người đăng ký mới theo tháng - năm " + year;
+    protected String axisCaption() {
+        return "Số người đăng ký";
     }
 
     @Override
-    protected String axisHint() {
-        return "Trục ngang: 12 tháng · Trục dọc: số người đăng ký mới";
+    protected String axisInfo() {
+        return null;
     }
 
     @Override
-    protected boolean useBars() {
-        return false;
+    protected String valueText(int value) {
+        return value + " đăng ký";
     }
 }

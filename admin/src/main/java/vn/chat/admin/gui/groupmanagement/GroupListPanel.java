@@ -1,97 +1,120 @@
 package vn.chat.admin.gui.groupmanagement;
 
+import vn.chat.admin.bus.AdminGroupBUS;
+import vn.chat.admin.bus.AdminGroupBUS.GroupMember;
+import vn.chat.admin.bus.AdminGroupBUS.GroupSort;
+import vn.chat.admin.bus.AdminGroupBUS.GroupSummary;
 import vn.chat.admin.gui.statistics.AdminUi;
 import vn.chat.admin.gui.statistics.AdminUi.LineIcon;
+import vn.chat.common.model.Conversation;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * A03: chỉ trình bày các frame danh sách/rỗng/chi tiết của Figma.
- * Câu chữ và số đếm là nội dung hiển thị cố định của frame, không phải dữ liệu mock.
- * Không gọi BUS/DAO, lọc/sắp xếp, tính số thành viên/admin hoặc thay đổi dữ liệu.
+ * Màn hình A03 - Quản lý nhóm (ADM-03), dựng theo Figma ChatMe Quản trị.
+ * Danh sách nhóm lọc theo tên, sắp xếp theo tên / thời gian tạo; trang chi tiết có hai tab
+ * "Thành viên" và "Admin". Dữ liệu lấy từ {@link AdminGroupBUS}.
+ * Phân công: [TV2] Phụ trách chính
  */
 public class GroupListPanel extends JPanel {
-    public enum Presentation { LIST, EMPTY, MEMBERS, ADMINS }
 
-    private final CardLayout pages = new CardLayout();
-    private final JPanel memberPages = new JPanel(new CardLayout());
-    private final AdminUi.TabBar detailTabs;
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final String[] GROUP_COLUMNS = {"Tên nhóm", "Ngày tạo", "Thành viên", "Admin", ""};
     private static final String[] MEMBER_COLUMNS = {"Họ tên", "Username", "Vai trò"};
 
-    public GroupListPanel() {
-        this(Presentation.LIST);
-    }
+    private final AdminGroupBUS groupBUS = new AdminGroupBUS();
+    private final CardLayout pages = new CardLayout();
 
-    /** Cấu hình frame UI độc lập, không dựa trên kết quả truy vấn hay bộ lọc. */
-    public GroupListPanel(Presentation presentation) {
+    // Trang danh sách
+    private JTextField txtSearch;
+    private JComboBox<GroupSort> cboSort;
+    private final JLabel lblCount = AdminUi.sectionLabel("");
+    private final DefaultTableModel groupModel = readOnlyModel(GROUP_COLUMNS);
+    private JTable groupTable;
+    private JScrollPane groupScroll;
+    private JPanel groupEmpty;
+    private List<GroupSummary> groups = new ArrayList<>();
+
+    // Trang chi tiết
+    private Conversation currentGroup;
+    private final JLabel lblGroupName = new JLabel();
+    private final JLabel lblCreated = AdminUi.mutedLabel("");
+    private final JLabel lblMemberCount = AdminUi.mutedLabel("");
+    private final AdminUi.TabBar detailTabs;
+    private JTextField txtMemberSearch;
+    private final DefaultTableModel memberModel = readOnlyModel(MEMBER_COLUMNS);
+    private JScrollPane memberScroll;
+    private JTable memberTable;
+    private JPanel memberEmpty;
+
+    public GroupListPanel() {
         setLayout(pages);
         setBackground(AdminUi.BG);
-        detailTabs = new AdminUi.TabBar(new String[]{"Thành viên (4)", "Admin (2)"}, index ->
-                ((CardLayout) memberPages.getLayout()).show(memberPages, index == 0 ? "MEMBERS" : "ADMINS"));
+        detailTabs = new AdminUi.TabBar(new String[]{"Thành viên (0)", "Admin (0)"}, index -> loadMembers());
         detailTabs.setLayout(new GridLayout(1, 2, 8, 0));
-        add(buildList(false), "LIST");
-        add(buildList(true), "EMPTY");
+        add(buildList(), "LIST");
         add(buildDetail(), "DETAIL");
-        showPresentation(presentation);
+        loadGroups();
+        pages.show(this, "LIST");
     }
 
-    /** Chỉ chuyển khung trình bày; không đọc/lọc/tính lại dữ liệu. */
-    public void showPresentation(Presentation presentation) {
-        if (presentation == Presentation.LIST || presentation == Presentation.EMPTY) {
-            pages.show(this, presentation == Presentation.EMPTY ? "EMPTY" : "LIST");
-        } else {
-            boolean admins = presentation == Presentation.ADMINS;
-            detailTabs.setSelectedIndex(admins ? 1 : 0);
-            ((CardLayout) memberPages.getLayout()).show(memberPages, admins ? "ADMINS" : "MEMBERS");
-            pages.show(this, "DETAIL");
-        }
-    }
+    // ===================== Trang danh sách =====================
 
     private JPanel page() {
         JPanel page = AdminUi.page();
-        // Chỉ thay lề A03; không chỉnh AdminUi hoặc AdminFrame.
         page.setBorder(new EmptyBorder(32, 24, 20, 24));
         return page;
     }
 
-    private JPanel buildList(boolean empty) {
+    private JPanel buildList() {
         JPanel page = page();
         JPanel content = column();
-        content.add(fixed(AdminUi.header("Quản lý nhóm", () -> {}), 42));
+        content.add(fixed(AdminUi.header("Quản lý nhóm", this::loadGroups), 42));
         content.add(Box.createVerticalStrut(50));
-        content.add(fixed(filterCard(empty ? "0 nhóm" : "12 nhóm"), 112));
+        content.add(fixed(filterCard(), 112));
         content.add(Box.createVerticalStrut(20));
-
-        JTable table = groupTable(empty);
-        content.add(fixed(tableCard(table, empty), 342));
+        content.add(fixed(groupTableCard(), 342));
         content.add(Box.createVerticalGlue());
         page.add(content, BorderLayout.CENTER);
         return page;
     }
 
-    private JPanel filterCard(String countText) {
+    private JPanel filterCard() {
         AdminUi.RoundedPanel card = AdminUi.card(new GridBagLayout());
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = 0; constraints.gridx = 0;
         constraints.weightx = 1; constraints.fill = GridBagConstraints.HORIZONTAL;
         constraints.insets = new Insets(0, 0, 0, 16);
-        JTextField search = AdminUi.searchField("Tìm theo tên nhóm");
-        search.setMinimumSize(new Dimension(80, 36));
-        card.add(search, constraints);
+        txtSearch = AdminUi.searchField("Tìm theo tên nhóm");
+        txtSearch.setMinimumSize(new Dimension(80, 36));
+        txtSearch.addActionListener(e -> loadGroups());
+        card.add(txtSearch, constraints);
         JButton apply = AdminUi.primaryButton("Áp dụng");
         apply.setPreferredSize(new Dimension(124, 36));
+        apply.addActionListener(e -> loadGroups());
         constraints.gridx = 1; constraints.weightx = 0; constraints.insets = new Insets(0, 0, 0, 12);
         card.add(apply, constraints);
         JButton reset = AdminUi.secondaryButton("Đặt lại");
         reset.setPreferredSize(new Dimension(120, 36));
+        reset.addActionListener(e -> {
+            txtSearch.setText("");
+            cboSort.setSelectedItem(GroupSort.CREATED_NEWEST);
+            loadGroups();
+        });
         constraints.gridx = 2; constraints.insets = new Insets(0, 0, 0, 0);
         card.add(reset, constraints);
 
@@ -99,51 +122,70 @@ public class GroupListPanel extends JPanel {
         lower.setOpaque(false);
         JPanel sort = new JPanel(new BorderLayout(18, 0)); sort.setOpaque(false);
         sort.add(AdminUi.mutedLabel("Sắp xếp:"), BorderLayout.WEST);
-        JComboBox<String> options = AdminUi.combo(new String[]{
-                "Ngày tạo · Mới nhất", "Ngày tạo · Cũ nhất", "Tên nhóm · A–Z", "Tên nhóm · Z–A"});
-        options.setPreferredSize(new Dimension(270, 36));
-        sort.add(options, BorderLayout.CENTER);
+        cboSort = AdminUi.combo(GroupSort.values());
+        cboSort.setPreferredSize(new Dimension(270, 36));
+        cboSort.addActionListener(e -> loadGroups());
+        sort.add(cboSort, BorderLayout.CENTER);
         lower.add(sort, BorderLayout.WEST);
-        JLabel count = AdminUi.sectionLabel(countText);
-        count.setFont(AdminUi.bold(12)); lower.add(count, BorderLayout.EAST);
+        lblCount.setFont(AdminUi.bold(12));
+        lower.add(lblCount, BorderLayout.EAST);
         constraints.gridy = 1; constraints.gridx = 0; constraints.gridwidth = 3;
         constraints.weightx = 1; constraints.insets = new Insets(12, 0, 0, 0);
         card.add(lower, constraints);
-        // Không gắn xử lý áp dụng/đặt lại hoặc RowSorter cho combo trên.
         return card;
     }
 
-    private JTable groupTable(boolean empty) {
-        String[][] copy = empty ? new String[0][5] : new String[][]{
-                {"Nhóm Đồ án Java", "16/11/2026\n15:30", "4", "2", "Chi tiết"},
-                {"Nhóm học tập", "16/11/2026\n15:10", "3", "1", "Chi tiết"},
-                {"Nhóm Thiết kế UI", "16/11/2026\n14:30", "5", "3", "Chi tiết"},
-                {"Nhóm phát triển ứng dụng\nChatMe", "16/11/2026\n14:10", "12", "3", "Chi tiết"},
-                {"Nhóm Java cơ bản", "16/11/2026\n13:30", "4", "1", "Chi tiết"},
-                {"Nhóm Java nâng cao", "16/11/2026\n13:10", "5", "2", "Chi tiết"}
-        };
-        JTable table = table(copy, GROUP_COLUMNS, 50);
-        table.getColumnModel().getColumn(0).setCellRenderer(new GroupNameRenderer());
-        table.getColumnModel().getColumn(1).setCellRenderer(new DateCopyRenderer());
-        table.getColumnModel().getColumn(2).setCellRenderer(new AdminUi.TextRenderer(true, SwingConstants.CENTER, AdminUi.TEXT));
-        table.getColumnModel().getColumn(3).setCellRenderer(new AdminUi.TextRenderer(true, SwingConstants.CENTER, AdminUi.TEXT));
-        table.getColumnModel().getColumn(4).setCellRenderer(new DetailButtonRenderer());
-        AdminUi.setHeaderAlignment(table, 2, SwingConstants.CENTER);
-        AdminUi.setHeaderAlignment(table, 3, SwingConstants.CENTER);
-        AdminUi.setColumnWidth(table, 0, 318, false);
-        AdminUi.setColumnWidth(table, 1, 104, false);
-        AdminUi.setColumnWidth(table, 2, 90, true);
-        AdminUi.setColumnWidth(table, 3, 90, true);
-        AdminUi.setColumnWidth(table, 4, 140, true);
-        table.addMouseListener(new MouseAdapter() {
+    private JPanel groupTableCard() {
+        groupTable = table(groupModel, 50);
+        groupTable.getColumnModel().getColumn(0).setCellRenderer(new GroupNameRenderer());
+        groupTable.getColumnModel().getColumn(1).setCellRenderer(new DateCopyRenderer());
+        groupTable.getColumnModel().getColumn(2).setCellRenderer(new AdminUi.TextRenderer(true, SwingConstants.CENTER, AdminUi.TEXT));
+        groupTable.getColumnModel().getColumn(3).setCellRenderer(new AdminUi.TextRenderer(true, SwingConstants.CENTER, AdminUi.TEXT));
+        groupTable.getColumnModel().getColumn(4).setCellRenderer(new DetailButtonRenderer());
+        AdminUi.setHeaderAlignment(groupTable, 2, SwingConstants.CENTER);
+        AdminUi.setHeaderAlignment(groupTable, 3, SwingConstants.CENTER);
+        AdminUi.setColumnWidth(groupTable, 0, 318, false);
+        AdminUi.setColumnWidth(groupTable, 1, 104, false);
+        AdminUi.setColumnWidth(groupTable, 2, 90, true);
+        AdminUi.setColumnWidth(groupTable, 3, 90, true);
+        AdminUi.setColumnWidth(groupTable, 4, 140, true);
+        groupTable.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
-                // Chỉ mở khung chi tiết mẫu có trong SVG, không tra nhóm theo ID.
-                if (table.rowAtPoint(event.getPoint()) == 0 && table.columnAtPoint(event.getPoint()) == 4)
-                    showPresentation(Presentation.MEMBERS);
+                int row = groupTable.rowAtPoint(event.getPoint());
+                if (row < 0 || row >= groups.size()) return;
+                if (groupTable.columnAtPoint(event.getPoint()) == 4 || event.getClickCount() == 2) {
+                    openDetail(groups.get(row).getGroup());
+                }
             }
         });
-        return table;
+        groupTable.addMouseMotionListener(new MouseAdapter() {
+            @Override public void mouseMoved(MouseEvent event) {
+                boolean onButton = groupTable.columnAtPoint(event.getPoint()) == 4
+                        && groupTable.rowAtPoint(event.getPoint()) >= 0;
+                groupTable.setCursor(Cursor.getPredefinedCursor(onButton ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            }
+        });
+        groupScroll = tableScroll(groupTable);
+        groupEmpty = AdminUi.emptyState(LineIcon.Kind.USERS, "Chưa có nhóm");
+        groupEmpty.setBorder(new EmptyBorder(26, 0, 0, 0));
+        return tableCard(groupScroll);
     }
+
+    /** ADM-03.01 - 03.02: đọc lại danh sách theo ô tìm kiếm và kiểu sắp xếp. */
+    private void loadGroups() {
+        if (cboSort == null) return;
+        groups = groupBUS.searchGroups(txtSearch.getText(), (GroupSort) cboSort.getSelectedItem());
+        groupModel.setRowCount(0);
+        for (GroupSummary s : groups) {
+            Conversation g = s.getGroup();
+            groupModel.addRow(new Object[]{g.getName(), dateTime(g.getCreatedAt()),
+                    String.valueOf(s.getMemberCount()), String.valueOf(s.getAdminCount()), "Chi tiết"});
+        }
+        lblCount.setText(groups.size() + " nhóm");
+        showTableOrEmpty(groupScroll, groupTable, groupEmpty, groups.isEmpty());
+    }
+
+    // ===================== Trang chi tiết =====================
 
     private JPanel buildDetail() {
         JPanel page = page();
@@ -155,12 +197,17 @@ public class GroupListPanel extends JPanel {
         back.setFont(AdminUi.bold(12));
         back.setIcon(new LineIcon(LineIcon.Kind.ARROW_LEFT, AdminUi.ACCENT, 16));
         back.setIconTextGap(8); back.setBorder(new EmptyBorder(0, 0, 0, 0));
-        back.addActionListener(event -> showPresentation(Presentation.LIST));
+        back.addActionListener(event -> {
+            loadGroups();
+            pages.show(this, "LIST");
+        });
         JPanel backRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)); backRow.setOpaque(false); backRow.add(back);
         title.add(fixed(backRow, 16)); title.add(Box.createVerticalStrut(8));
         JLabel label = new JLabel("Chi tiết nhóm"); label.setFont(AdminUi.bold(26)); label.setForeground(AdminUi.TEXT);
         title.add(fixed(label, 32)); heading.add(title, BorderLayout.CENTER);
-        JPanel refresh = AdminUi.header("", () -> {});
+        JPanel refresh = AdminUi.header("", () -> {
+            if (currentGroup != null) openDetail(currentGroup);
+        });
         JPanel refreshSlot = new JPanel(new GridBagLayout()); refreshSlot.setOpaque(false);
         refreshSlot.add(refresh); heading.add(refreshSlot, BorderLayout.EAST);
         content.add(fixed(heading, 56));
@@ -170,13 +217,26 @@ public class GroupListPanel extends JPanel {
         JPanel tabRow = new JPanel(new BorderLayout()); tabRow.setOpaque(false);
         detailTabs.setPreferredSize(new Dimension(360, 40)); tabRow.add(detailTabs, BorderLayout.WEST);
         content.add(fixed(tabRow, 40)); content.add(Box.createVerticalStrut(14));
-        content.add(fixed(AdminUi.searchField("Tìm tên hoặc username"), 36));
+        txtMemberSearch = AdminUi.searchField("Tìm tên hoặc username");
+        txtMemberSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { loadMembers(); }
+            @Override public void removeUpdate(DocumentEvent e) { loadMembers(); }
+            @Override public void changedUpdate(DocumentEvent e) { loadMembers(); }
+        });
+        content.add(fixed(txtMemberSearch, 36));
         content.add(Box.createVerticalStrut(16));
 
-        memberPages.setOpaque(false);
-        memberPages.add(tableCard(memberTable(false), false), "MEMBERS");
-        memberPages.add(tableCard(memberTable(true), false), "ADMINS");
-        content.add(fixed(memberPages, 260));
+        memberTable = table(memberModel, 44);
+        memberTable.getColumnModel().getColumn(0).setCellRenderer(new MemberNameRenderer());
+        memberTable.getColumnModel().getColumn(1).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
+        memberTable.getColumnModel().getColumn(2).setCellRenderer(new RoleRenderer());
+        AdminUi.setColumnWidth(memberTable, 0, 300, false);
+        AdminUi.setColumnWidth(memberTable, 1, 290, false);
+        AdminUi.setColumnWidth(memberTable, 2, 160, true);
+        memberScroll = tableScroll(memberTable);
+        memberEmpty = AdminUi.emptyState(LineIcon.Kind.USERS, "Không có thành viên phù hợp");
+        memberEmpty.setBorder(new EmptyBorder(16, 0, 0, 0));
+        content.add(fixed(tableCard(memberScroll), 260));
         content.add(Box.createVerticalGlue());
         page.add(content, BorderLayout.CENTER);
         return page;
@@ -188,43 +248,60 @@ public class GroupListPanel extends JPanel {
         JPanel tileSlot = new JPanel(new BorderLayout()); tileSlot.setOpaque(false);
         tileSlot.add(groupTile(60, 28), BorderLayout.NORTH); card.add(tileSlot, BorderLayout.WEST);
         JPanel labels = column();
-        JLabel title = new JLabel("Nhóm Đồ án Java"); title.setFont(AdminUi.bold(21)); title.setForeground(AdminUi.TEXT);
-        labels.add(fixed(title, 26)); labels.add(Box.createVerticalStrut(10));
-        JLabel created = AdminUi.mutedLabel("Ngày tạo: 16/11/2026 · 15:30");
-        created.setFont(AdminUi.font(12)); labels.add(created);
+        lblGroupName.setFont(AdminUi.bold(21)); lblGroupName.setForeground(AdminUi.TEXT);
+        labels.add(fixed(lblGroupName, 26)); labels.add(Box.createVerticalStrut(10));
+        lblCreated.setFont(AdminUi.font(12)); labels.add(lblCreated);
         card.add(labels, BorderLayout.CENTER);
         JPanel countSlot = new JPanel(new BorderLayout()); countSlot.setOpaque(false);
-        JLabel count = AdminUi.mutedLabel("4 thành viên"); count.setFont(AdminUi.font(12));
-        countSlot.add(count, BorderLayout.SOUTH); card.add(countSlot, BorderLayout.EAST);
+        lblMemberCount.setFont(AdminUi.font(12));
+        countSlot.add(lblMemberCount, BorderLayout.SOUTH); card.add(countSlot, BorderLayout.EAST);
         return card;
     }
 
-    private JTable memberTable(boolean admins) {
-        // Hai bảng trình bày riêng từ hai frame, không lọc danh sách theo vai trò.
-        String[][] copy = admins ? new String[][]{
-                {"Nguyễn Văn An", "nguyenvana", "Admin"},
-                {"Trần Thị Bích", "tranthibich", "Admin"}
-        } : new String[][]{
-                {"Nguyễn Văn An", "nguyenvana", "Admin"},
-                {"Trần Thị Bích", "tranthibich", "Admin"},
-                {"Lê Quang Cường", "lequangcuong", "Thành viên"},
-                {"Phạm Thị Dung", "phamthidung", "Thành viên"}
-        };
-        JTable table = table(copy, MEMBER_COLUMNS, 44);
-        table.getColumnModel().getColumn(0).setCellRenderer(new MemberNameRenderer());
-        table.getColumnModel().getColumn(1).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
-        table.getColumnModel().getColumn(2).setCellRenderer(new RoleRenderer());
-        AdminUi.setColumnWidth(table, 0, 300, false);
-        AdminUi.setColumnWidth(table, 1, 290, false);
-        AdminUi.setColumnWidth(table, 2, 160, true);
-        return table;
+    /** Mở trang chi tiết của một nhóm (tab Thành viên). */
+    private void openDetail(Conversation group) {
+        currentGroup = groupBUS.getGroup(group.getId()).orElse(group);
+        lblGroupName.setText(currentGroup.getName());
+        LocalDateTime created = currentGroup.getCreatedAt();
+        lblCreated.setText(created == null ? "Ngày tạo: -" : "Ngày tạo: " + created.format(DATE) + " · " + created.format(TIME));
+        txtMemberSearch.setText("");
+        detailTabs.setSelectedIndex(0);
+        loadMembers();
+        pages.show(this, "DETAIL");
     }
 
-    private JTable table(String[][] copy, String[] columns, int rowHeight) {
-        // TableModel là thành phần Swing chỉ đọc, không phải model nghiệp vụ.
-        JTable table = new JTable(new DefaultTableModel(copy, columns) {
+    /** ADM-03.03 - 03.04: danh sách thành viên hoặc admin theo tab đang chọn, lọc theo ô tìm kiếm. */
+    private void loadMembers() {
+        if (currentGroup == null) return;
+        long id = currentGroup.getId();
+        int memberCount = groupBUS.getMembers(id, "", false).size();
+        int adminCount = groupBUS.getMembers(id, "", true).size();
+        detailTabs.setLabel(0, "Thành viên (" + memberCount + ")");
+        detailTabs.setLabel(1, "Admin (" + adminCount + ")");
+        lblMemberCount.setText(memberCount + " thành viên");
+        List<GroupMember> members = groupBUS.getMembers(id, txtMemberSearch.getText(), detailTabs.getSelectedIndex() == 1);
+        memberModel.setRowCount(0);
+        for (GroupMember m : members) {
+            memberModel.addRow(new Object[]{m.getUser().getFullName(), m.getUser().getUsername(),
+                    m.isAdmin() ? "Admin" : "Thành viên"});
+        }
+        showTableOrEmpty(memberScroll, memberTable, memberEmpty, members.isEmpty());
+    }
+
+    // ===================== Tiện ích =====================
+
+    private static String dateTime(LocalDateTime t) {
+        return t == null ? "-" : t.format(DATE) + "\n" + t.format(TIME);
+    }
+
+    private static DefaultTableModel readOnlyModel(String[] columns) {
+        return new DefaultTableModel(columns, 0) {
             @Override public boolean isCellEditable(int row, int column) { return false; }
-        });
+        };
+    }
+
+    private JTable table(DefaultTableModel model, int rowHeight) {
+        JTable table = new JTable(model);
         AdminUi.styleTable(table, rowHeight);
         table.getTableHeader().setPreferredSize(new Dimension(0, 40));
         table.setAutoCreateRowSorter(false);
@@ -233,20 +310,26 @@ public class GroupListPanel extends JPanel {
         return table;
     }
 
-    private JPanel tableCard(JTable table, boolean empty) {
-        AdminUi.RoundedPanel card = AdminUi.card(new BorderLayout());
-        card.setBorder(new EmptyBorder(1, 1, 1, 1));
+    private static JScrollPane tableScroll(JTable table) {
         JScrollPane scroll = AdminUi.tableScroll(table);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getVerticalScrollBar().setPreferredSize(new Dimension(8, 0));
-        if (empty) {
-            JPanel blank = AdminUi.emptyState(LineIcon.Kind.USERS, "Chưa có nhóm");
-            blank.setBorder(new EmptyBorder(26, 0, 0, 0));
-            scroll.setViewportView(blank);
-            scroll.setColumnHeaderView(table.getTableHeader());
-        }
+        return scroll;
+    }
+
+    private static JPanel tableCard(JScrollPane scroll) {
+        AdminUi.RoundedPanel card = AdminUi.card(new BorderLayout());
+        card.setBorder(new EmptyBorder(1, 1, 1, 1));
         card.add(scroll, BorderLayout.CENTER);
         return card;
+    }
+
+    /** Không có dòng nào thì hiện trạng thái rỗng dưới tiêu đề cột như Figma. */
+    private static void showTableOrEmpty(JScrollPane scroll, JTable table, JPanel empty, boolean isEmpty) {
+        scroll.setViewportView(isEmpty ? empty : table);
+        scroll.setColumnHeaderView(table.getTableHeader());
+        scroll.revalidate();
+        scroll.repaint();
     }
 
     private static JPanel groupTile(int size, int iconSize) {
@@ -274,6 +357,8 @@ public class GroupListPanel extends JPanel {
         return row;
     }
 
+    // ===================== Renderer =====================
+
     private static final class GroupNameRenderer implements TableCellRenderer {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused, int row, int column) {
             JPanel cell = new JPanel(new BorderLayout(10, 0)); cell.setBackground(AdminUi.CARD);
@@ -282,9 +367,15 @@ public class GroupListPanel extends JPanel {
             cell.add(tileSlot, BorderLayout.WEST);
             JTextArea name = new JTextArea(value == null ? "" : value.toString());
             name.setFont(AdminUi.bold(12.5f)); name.setForeground(AdminUi.TEXT);
+            name.setLineWrap(true); name.setWrapStyleWord(true);
             name.setEditable(false); name.setOpaque(false); name.setBorder(null);
+            // Tên dài xuống tối đa 2 dòng như "Nhóm phát triển ứng dụng / ChatMe" trong Figma
+            int width = Math.max(60, table.getColumnModel().getColumn(column).getWidth() - 16 - 8 - 32 - 10);
+            name.setSize(new Dimension(width, Short.MAX_VALUE));
+            name.setPreferredSize(new Dimension(width, Math.min(name.getPreferredSize().height, 34)));
             JPanel text = new JPanel(new GridBagLayout()); text.setOpaque(false);
-            GridBagConstraints constraints = new GridBagConstraints(); constraints.weightx = 1; constraints.anchor = GridBagConstraints.WEST;
+            GridBagConstraints constraints = new GridBagConstraints(); constraints.weightx = 1;
+            constraints.anchor = GridBagConstraints.WEST; constraints.fill = GridBagConstraints.HORIZONTAL;
             text.add(name, constraints); cell.add(text, BorderLayout.CENTER);
             return cell;
         }
@@ -313,12 +404,12 @@ public class GroupListPanel extends JPanel {
     }
 
     private static final class MemberNameRenderer implements TableCellRenderer {
-        private static final String[] INITIALS = {"AN", "TB", "LC", "PD"};
         public Component getTableCellRendererComponent(JTable table, Object value, boolean selected, boolean focused, int row, int column) {
+            String fullName = value == null ? "" : value.toString();
             JPanel cell = new JPanel(new BorderLayout(12, 0)); cell.setBackground(AdminUi.CARD);
             cell.setBorder(new EmptyBorder(0, 16, 0, 8));
-            cell.add(new AdminUi.Avatar(INITIALS[row], 32), BorderLayout.WEST);
-            JLabel name = new JLabel(value == null ? "" : value.toString()); name.setFont(AdminUi.bold(12)); name.setForeground(AdminUi.TEXT);
+            cell.add(new AdminUi.Avatar(AdminUi.initials(fullName), 32), BorderLayout.WEST);
+            JLabel name = new JLabel(fullName); name.setFont(AdminUi.bold(12)); name.setForeground(AdminUi.TEXT);
             cell.add(name, BorderLayout.CENTER); return cell;
         }
     }

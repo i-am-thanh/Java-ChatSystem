@@ -71,7 +71,7 @@ public class SpamReportPanel extends JPanel {
         JPanel header = AdminUi.header("Báo cáo spam", this::refresh);
         header.setAlignmentX(LEFT_ALIGNMENT);
         north.add(header);
-        north.add(Box.createVerticalStrut(30));
+        north.add(Box.createVerticalStrut(53)); // khoảng cách tiêu đề - thẻ lọc như Figma
         JPanel filter = buildFilterCard();
         filter.setAlignmentX(LEFT_ALIGNMENT);
         north.add(filter);

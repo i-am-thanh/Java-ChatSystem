@@ -396,6 +396,18 @@ public class StatisticsBUS {
         return result;
     }
 
+    /** Số người dùng khác nhau có mở ứng dụng ít nhất một lần trong năm (dòng "Trong năm" của A09). */
+    public int getYearlyActiveUsers(int year) {
+        Set<Long> users = new HashSet<>();
+        for (AppOpenEvent e : statisticsDAO.findAllAppOpenEvents()) {
+            LocalDateTime t = e.getOpenedAt();
+            if (t != null && t.getYear() == year && e.getUserId() != null) {
+                users.add(e.getUserId());
+            }
+        }
+        return users.size();
+    }
+
     /** Tổng số lần mở app theo tháng của năm (thông tin phụ cho A09). */
     public int[] getMonthlyAppOpens(int year) {
         int[] result = new int[12];

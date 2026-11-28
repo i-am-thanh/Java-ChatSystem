@@ -4,11 +4,12 @@ import vn.chat.admin.bus.AdminUserBUS;
 import vn.chat.admin.gui.statistics.AdminUi;
 import vn.chat.admin.gui.statistics.AdminUi.LineIcon;
 import vn.chat.common.enums.AccountStatus;
-import vn.chat.common.enums.Gender;
 import vn.chat.common.model.User;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableCellRenderer;
 import java.awt.*;
@@ -20,21 +21,29 @@ import java.util.List;
 
 /**
  * Màn hình A01 - Quản lý người dùng (ADM-01.01 đến ADM-01.11), dựng chuẩn theo Figma ChatMe Quản trị.
- * Gồm bộ lọc đa năng, tab phân loại trạng thái, bảng danh sách người dùng chuyên nghiệp và các hộp thoại tác vụ.
+ * Bộ lọc (tên / username, trạng thái, sắp xếp), bảng ID - Họ tên / Email - Username - Trạng thái - Ngày tạo
+ * và menu "⋮" ở mỗi dòng mở các thao tác: xem chi tiết, lịch sử đăng nhập, sửa, đặt lại mật khẩu, khóa, xóa.
  * Phân công: [TV1] Phụ trách chính - Hỗ trợ hoàn thiện: [TV3]
  */
 public class UserManagementPanel extends JPanel {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final int COL_ID = 0;
+    private static final int COL_NAME = 1;
+    private static final int COL_USERNAME = 2;
+    private static final int COL_STATUS = 3;
+    private static final int COL_CREATED = 4;
+    private static final int COL_MENU = 5;
 
     private final AdminUserBUS adminUserBUS = new AdminUserBUS();
 
     // Bộ lọc
+    private JComboBox<AdminUserBUS.SearchField> cboField;
     private JTextField txtSearch;
     private JComboBox<StatusFilterItem> cboStatus;
     private JComboBox<AdminUserBUS.SortOption> cboSort;
-    private AdminUi.TabBar tabs;
+    private final JLabel lblCount = new JLabel();
+    private final JLabel lblBreakdown = new JLabel();
 
     // Bảng dữ liệu
     private final UserTableModel tableModel = new UserTableModel();
@@ -76,24 +85,31 @@ public class UserManagementPanel extends JPanel {
         north.setOpaque(false);
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
 
-        // Header: Tiêu đề + Nút "+ Thêm người dùng" + Nút "Làm mới"
+        // Header: Tiêu đề + nút "Thêm người dùng"
         JPanel header = buildHeader();
         header.setAlignmentX(LEFT_ALIGNMENT);
         north.add(header);
-        north.add(Box.createVerticalStrut(20));
+        north.add(Box.createVerticalStrut(36));
 
-        // Filter Card
+        // Thẻ bộ lọc
         JPanel filterCard = buildFilterCard();
         filterCard.setAlignmentX(LEFT_ALIGNMENT);
         north.add(filterCard);
-        north.add(Box.createVerticalStrut(16));
+        north.add(Box.createVerticalStrut(12));
 
-        // Tabs phân loại
-        String[] tabTitles = {"Tất cả (0)", "Đang hoạt động (0)", "Bị khóa (0)"};
-        tabs = new AdminUi.TabBar(tabTitles, idx -> onTabChanged(idx));
-        tabs.setAlignmentX(LEFT_ALIGNMENT);
-        tabs.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
-        north.add(tabs);
+        // Dòng tổng hợp: "12 người dùng   10 đang hoạt động · 2 bị khóa"
+        JPanel summary = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        summary.setOpaque(false);
+        lblCount.setFont(AdminUi.bold(13));
+        lblCount.setForeground(AdminUi.TEXT);
+        lblCount.setBorder(new EmptyBorder(0, 0, 0, 48));
+        lblBreakdown.setFont(AdminUi.font(12));
+        lblBreakdown.setForeground(AdminUi.MUTED);
+        summary.add(lblCount);
+        summary.add(lblBreakdown);
+        summary.setAlignmentX(LEFT_ALIGNMENT);
+        summary.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
+        north.add(summary);
 
         page.add(north, BorderLayout.NORTH);
         page.add(buildTableCard(), BorderLayout.CENTER);
@@ -109,102 +125,109 @@ public class UserManagementPanel extends JPanel {
         lbl.setForeground(AdminUi.TEXT);
         bar.add(lbl, BorderLayout.WEST);
 
-        JPanel rightActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
-        rightActions.setOpaque(false);
-
-        JButton btnAdd = AdminUi.primaryButton("+ Thêm người dùng");
-        btnAdd.setPreferredSize(new Dimension(170, 42));
+        JButton btnAdd = AdminUi.primaryButton("Thêm người dùng");
+        btnAdd.setIcon(new LineIcon(LineIcon.Kind.USER_PLUS, AdminUi.ACCENT, 16));
+        btnAdd.setIconTextGap(12);
+        btnAdd.setBorder(new EmptyBorder(8, 12, 8, 12));
+        btnAdd.setPreferredSize(new Dimension(186, 42));
         btnAdd.addActionListener(e -> openCreateDialog());
-
-        JButton btnLock = AdminUi.secondaryButton("Khóa / Mở khóa");
-        btnLock.setPreferredSize(new Dimension(150, 42));
-        btnLock.addActionListener(e -> handleLockSelectedUser());
-
-        JButton btnRefresh = AdminUi.secondaryButton("Làm mới");
-        btnRefresh.setIcon(new LineIcon(LineIcon.Kind.REFRESH, AdminUi.ACCENT, 16));
-        btnRefresh.setIconTextGap(10);
-        btnRefresh.setPreferredSize(new Dimension(130, 42));
-        btnRefresh.addActionListener(e -> applyFilters());
-
-        rightActions.add(btnAdd);
-        rightActions.add(btnLock);
-        rightActions.add(btnRefresh);
-        bar.add(rightActions, BorderLayout.EAST);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        right.setOpaque(false);
+        right.add(btnAdd);
+        bar.add(right, BorderLayout.EAST);
         return bar;
     }
 
+    /**
+     * Bộ lọc theo Figma A01: chọn trường tìm (Tên / username), ô tìm kiếm, trạng thái;
+     * dòng dưới là Sắp xếp, Đặt lại, Làm mới. Kết quả cập nhật ngay khi gõ hoặc đổi lựa chọn.
+     */
     private JPanel buildFilterCard() {
         AdminUi.RoundedPanel card = AdminUi.card(new GridBagLayout());
-        card.setBorder(new EmptyBorder(14, 16, 14, 16));
-        GridBagConstraints c = new GridBagConstraints();
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.anchor = GridBagConstraints.WEST;
+        card.setBorder(new EmptyBorder(14, 16, 12, 16));
 
-        txtSearch = AdminUi.textField("Tìm theo họ tên, username, email...");
-        txtSearch.addActionListener(e -> applyFilters());
-
+        cboField = AdminUi.combo(AdminUserBUS.SearchField.values());
+        txtSearch = AdminUi.searchField("Nhập họ tên hoặc username");
         cboStatus = AdminUi.combo(new StatusFilterItem[]{
-                new StatusFilterItem(null, "Tất cả trạng thái"),
+                new StatusFilterItem(null, "Mọi trạng thái"),
                 new StatusFilterItem(AccountStatus.ACTIVE, "Đang hoạt động"),
                 new StatusFilterItem(AccountStatus.LOCKED, "Bị khóa")
         });
-        cboStatus.setPreferredSize(new Dimension(160, AdminUi.FIELD_HEIGHT));
+        cboSort = AdminUi.combo(new AdminUserBUS.SortOption[]{
+                AdminUserBUS.SortOption.CREATED_DESC, AdminUserBUS.SortOption.CREATED_ASC,
+                AdminUserBUS.SortOption.NAME_ASC, AdminUserBUS.SortOption.NAME_DESC});
 
-        cboSort = AdminUi.combo(AdminUserBUS.SortOption.values());
-        cboSort.setPreferredSize(new Dimension(220, AdminUi.FIELD_HEIGHT));
+        cboField.addActionListener(e -> {
+            AdminUserBUS.SearchField f = (AdminUserBUS.SearchField) cboField.getSelectedItem();
+            txtSearch.putClientProperty("JTextField.placeholderText",
+                    f == AdminUserBUS.SearchField.FULL_NAME ? "Nhập họ tên"
+                            : f == AdminUserBUS.SearchField.USERNAME ? "Nhập username" : "Nhập họ tên hoặc username");
+            txtSearch.repaint();
+            applyFilters();
+        });
+        txtSearch.addActionListener(e -> applyFilters());
+        txtSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                applyFilters();
+            }
 
-        // Hàng 0: Nhãn
-        c.gridy = 0;
-        c.insets = new Insets(0, 0, 6, 12);
-        c.gridx = 0;
-        c.weightx = 1.0;
-        card.add(AdminUi.fieldLabel("Tìm kiếm người dùng"), c);
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                applyFilters();
+            }
 
-        c.gridx = 1;
-        c.weightx = 0;
-        card.add(AdminUi.fieldLabel("Trạng thái"), c);
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                applyFilters();
+            }
+        });
+        cboStatus.addActionListener(e -> applyFilters());
+        cboSort.addActionListener(e -> applyFilters());
 
-        c.gridx = 2;
-        c.insets = new Insets(0, 0, 6, 0);
-        card.add(AdminUi.fieldLabel("Sắp xếp"), c);
+        // Độ rộng các ô đo từ Figma A01 (px trên khung 1024)
+        JPanel row1 = AdminUi.filterRow(new Component[]{cboField, txtSearch, cboStatus},
+                new int[]{145, 395, 153}, new int[]{12, 15}, null);
 
-        // Hàng 1: Ô nhập
-        c.gridy = 1;
-        c.insets = new Insets(0, 0, 0, 12);
-        c.gridx = 0;
-        c.weightx = 1.0;
-        card.add(txtSearch, c);
-
-        c.gridx = 1;
-        c.weightx = 0;
-        card.add(cboStatus, c);
-
-        c.gridx = 2;
-        c.insets = new Insets(0, 0, 0, 0);
-        card.add(cboSort, c);
-
-        // Hàng 2: Nút thao tác
-        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
-        btnRow.setOpaque(false);
+        JPanel row2 = new JPanel(new BorderLayout());
+        row2.setOpaque(false);
+        JPanel sortLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        sortLeft.setOpaque(false);
+        JLabel lblSort = AdminUi.mutedLabel("Sắp xếp:");
+        lblSort.setBorder(new EmptyBorder(0, 0, 0, 18));
+        sortLeft.add(lblSort);
+        cboSort.setPreferredSize(new Dimension(248, AdminUi.FIELD_HEIGHT));
+        sortLeft.add(cboSort);
 
         JButton btnReset = AdminUi.secondaryButton("Đặt lại");
-        btnReset.setPreferredSize(new Dimension(108, AdminUi.FIELD_HEIGHT + 2));
+        btnReset.setBorder(new EmptyBorder(8, 8, 8, 8));
+        btnReset.setFont(AdminUi.bold(12.5f));
+        btnReset.setPreferredSize(new Dimension(84, AdminUi.FIELD_HEIGHT));
         btnReset.addActionListener(e -> resetFilters());
+        JButton btnRefresh = AdminUi.secondaryButton("Làm mới");
+        btnRefresh.setIcon(new LineIcon(LineIcon.Kind.REFRESH, AdminUi.ACCENT, 14));
+        btnRefresh.setIconTextGap(6);
+        btnRefresh.setBorder(new EmptyBorder(8, 8, 8, 8));
+        btnRefresh.setFont(AdminUi.bold(12.5f));
+        btnRefresh.setPreferredSize(new Dimension(104, AdminUi.FIELD_HEIGHT));
+        btnRefresh.addActionListener(e -> applyFilters());
+        JPanel btnRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        btnRight.setOpaque(false);
+        btnRight.add(btnReset);
+        btnRight.add(Box.createHorizontalStrut(10));
+        btnRight.add(btnRefresh);
 
-        JButton btnApply = AdminUi.primaryButton("Áp dụng");
-        btnApply.setPreferredSize(new Dimension(136, AdminUi.FIELD_HEIGHT + 2));
-        btnApply.addActionListener(e -> applyFilters());
+        row2.add(sortLeft, BorderLayout.WEST);
+        row2.add(btnRight, BorderLayout.EAST);
 
-        btnRow.add(btnReset);
-        btnRow.add(btnApply);
-
-        c.gridy = 2;
+        GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
-        c.gridwidth = 3;
-        c.weightx = 1.0;
-        c.insets = new Insets(14, 0, 0, 0);
-        card.add(btnRow, c);
-
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        c.insets = new Insets(0, 0, 8, 0);
+        card.add(row1, c);
+        c.insets = new Insets(0, 0, 0, 0);
+        card.add(row2, c);
         return card;
     }
 
@@ -213,23 +236,22 @@ public class UserManagementPanel extends JPanel {
         card.setBorder(new EmptyBorder(1, 1, 1, 1));
 
         table = new JTable(tableModel);
-        AdminUi.styleTable(table, 48);
+        AdminUi.styleTable(table, 52);
 
-        table.getColumnModel().getColumn(0).setCellRenderer(new UserInfoCellRenderer());
-        table.getColumnModel().getColumn(1).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
-        table.getColumnModel().getColumn(2).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
-        table.getColumnModel().getColumn(3).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
-        table.getColumnModel().getColumn(4).setCellRenderer(new AdminUi.DateTimeRenderer());
-        table.getColumnModel().getColumn(5).setCellRenderer(new UserStatusRenderer());
-        table.getColumnModel().getColumn(6).setCellRenderer(new AdminUi.ButtonRenderer("Thao tác"));
+        table.getColumnModel().getColumn(COL_ID).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.MUTED));
+        table.getColumnModel().getColumn(COL_NAME).setCellRenderer(new NameEmailRenderer());
+        table.getColumnModel().getColumn(COL_USERNAME).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
+        table.getColumnModel().getColumn(COL_STATUS).setCellRenderer(new UserStatusRenderer());
+        table.getColumnModel().getColumn(COL_CREATED).setCellRenderer(new AdminUi.TextRenderer(false, SwingConstants.LEFT, AdminUi.TEXT));
+        table.getColumnModel().getColumn(COL_MENU).setCellRenderer(new MenuDotsRenderer());
+        table.getColumnModel().getColumn(COL_CREATED).setHeaderRenderer(new CreatedHeaderRenderer());
 
-        AdminUi.setColumnWidth(table, 0, 210, false);
-        AdminUi.setColumnWidth(table, 1, 180, false);
-        AdminUi.setColumnWidth(table, 2, 140, false);
-        AdminUi.setColumnWidth(table, 3, 140, false);
-        AdminUi.setColumnWidth(table, 4, 130, false);
-        AdminUi.setColumnWidth(table, 5, 120, true);
-        AdminUi.setColumnWidth(table, 6, 96, true);
+        AdminUi.setColumnWidth(table, COL_ID, 46, true);
+        AdminUi.setColumnWidth(table, COL_NAME, 182, false);
+        AdminUi.setColumnWidth(table, COL_USERNAME, 150, false);
+        AdminUi.setColumnWidth(table, COL_STATUS, 148, true);
+        AdminUi.setColumnWidth(table, COL_CREATED, 140, true);
+        AdminUi.setColumnWidth(table, COL_MENU, 56, true);
 
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -239,20 +261,31 @@ public class UserManagementPanel extends JPanel {
                 if (row < 0 || row >= tableModel.getRowCount()) {
                     return;
                 }
+                table.setRowSelectionInterval(row, row);
                 User selected = tableModel.getUser(row);
-                if (col == 6) {
-                    showActionMenu(e.getComponent(), e.getX(), e.getY(), selected);
+                if (col == COL_MENU || SwingUtilities.isRightMouseButton(e)) {
+                    Rectangle cell = table.getCellRect(row, COL_MENU, true);
+                    showActionMenu(table, cell.x + cell.width - 8, cell.y + cell.height / 2 + 10, selected);
                 } else if (e.getClickCount() == 2) {
                     openDetailDialog(selected, 0);
                 }
             }
         });
-
         table.addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
                 int col = table.columnAtPoint(e.getPoint());
-                table.setCursor(Cursor.getPredefinedCursor(col == 6 ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+                table.setCursor(Cursor.getPredefinedCursor(col == COL_MENU ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            }
+        });
+        // Bấm tiêu đề "Ngày tạo" để đổi chiều sắp xếp theo thời gian tạo
+        table.getTableHeader().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (table.getTableHeader().columnAtPoint(e.getPoint()) == COL_CREATED) {
+                    cboSort.setSelectedItem(cboSort.getSelectedItem() == AdminUserBUS.SortOption.CREATED_DESC
+                            ? AdminUserBUS.SortOption.CREATED_ASC : AdminUserBUS.SortOption.CREATED_DESC);
+                }
             }
         });
 
@@ -269,36 +302,13 @@ public class UserManagementPanel extends JPanel {
 
         JPanel wrap = new JPanel(new BorderLayout());
         wrap.setOpaque(false);
-        wrap.setBorder(new EmptyBorder(14, 0, 0, 0));
+        wrap.setBorder(new EmptyBorder(12, 0, 0, 0));
         wrap.add(card, BorderLayout.CENTER);
         return wrap;
     }
 
-    private void handleLockSelectedUser() {
-        int selectedRow = table.getSelectedRow();
-        if (selectedRow < 0 || selectedRow >= tableModel.getRowCount()) {
-            AdminUi.showError(this, "Vui lòng chọn một người dùng trên bảng để khóa hoặc mở khóa.");
-            return;
-        }
-        User user = tableModel.getUser(selectedRow);
-        if (user.getId() == 1L) {
-            AdminUi.showError(this, "Không thể khóa tài khoản Quản trị viên tối cao!");
-            return;
-        }
-        boolean isLocked = user.getStatus() == AccountStatus.LOCKED;
-        String action = isLocked ? "mở khóa" : "khóa";
-        if (AdminUi.showConfirm(this, "Bạn có chắc chắn muốn " + action + " tài khoản @" + user.getUsername() + "?")) {
-            boolean ok = adminUserBUS.lockOrUnlockUser(user.getId(), !isLocked);
-            if (ok) {
-                applyFilters();
-                AdminUi.showSuccess(this, "Đã " + action + " tài khoản @" + user.getUsername() + " thành công!");
-            } else {
-                AdminUi.showError(this, "Không thể " + action + " tài khoản.");
-            }
-        }
-    }
-
     private void resetFilters() {
+        cboField.setSelectedIndex(0);
         txtSearch.setText("");
         cboStatus.setSelectedIndex(0);
         cboSort.setSelectedIndex(0);
@@ -306,38 +316,28 @@ public class UserManagementPanel extends JPanel {
     }
 
     private void applyFilters() {
+        if (cboSort == null || cboStatus == null || cboField == null) {
+            return; // đang dựng giao diện
+        }
         String query = txtSearch.getText().trim();
         StatusFilterItem statusItem = (StatusFilterItem) cboStatus.getSelectedItem();
         AccountStatus statusFilter = statusItem != null ? statusItem.status : null;
         AdminUserBUS.SortOption sort = (AdminUserBUS.SortOption) cboSort.getSelectedItem();
+        AdminUserBUS.SearchField field = (AdminUserBUS.SearchField) cboField.getSelectedItem();
 
-        // Cập nhật tab số lượng
-        List<User> allUsers = adminUserBUS.getAllUsers();
-        long activeCount = allUsers.stream().filter(u -> u.getStatus() == AccountStatus.ACTIVE).count();
-        long lockedCount = allUsers.stream().filter(u -> u.getStatus() == AccountStatus.LOCKED).count();
-        tabs.setLabel(0, "Tất cả (" + allUsers.size() + ")");
-        tabs.setLabel(1, "Đang hoạt động (" + activeCount + ")");
-        tabs.setLabel(2, "Bị khóa (" + lockedCount + ")");
-
-        currentResults = adminUserBUS.searchUsers(query, statusFilter, sort);
+        currentResults = adminUserBUS.searchUsers(query, field, statusFilter, sort);
         tableModel.setUsers(currentResults);
+        long activeCount = currentResults.stream().filter(u -> u.getStatus() == AccountStatus.ACTIVE).count();
+        long lockedCount = currentResults.stream().filter(u -> u.getStatus() == AccountStatus.LOCKED).count();
+        lblCount.setText(currentResults.size() + " người dùng");
+        lblBreakdown.setText(activeCount + " đang hoạt động · " + lockedCount + " bị khóa");
+        table.getTableHeader().repaint();
 
         if (currentResults.isEmpty()) {
             tableCardLayout.show(tableCardContainer, "EMPTY");
         } else {
             tableCardLayout.show(tableCardContainer, "TABLE");
         }
-    }
-
-    private void onTabChanged(int tabIndex) {
-        if (tabIndex == 0) {
-            cboStatus.setSelectedIndex(0);
-        } else if (tabIndex == 1) {
-            cboStatus.setSelectedIndex(1);
-        } else if (tabIndex == 2) {
-            cboStatus.setSelectedIndex(2);
-        }
-        applyFilters();
     }
 
     private void showActionMenu(Component invoker, int x, int y, User user) {
@@ -423,7 +423,7 @@ public class UserManagementPanel extends JPanel {
     // ===================== Table Model & Custom Renderers =====================
 
     private static class UserTableModel extends AbstractTableModel {
-        private final String[] columns = {"Người dùng", "Email", "Địa chỉ", "Ngày sinh / Giới tính", "Ngày tạo", "Trạng thái", "Thao tác"};
+        private final String[] columns = {"ID", "Họ tên / Email", "Username", "Trạng thái", "Ngày tạo", ""};
         private List<User> users = new ArrayList<>();
 
         public void setUsers(List<User> list) {
@@ -454,78 +454,110 @@ public class UserManagementPanel extends JPanel {
         public Object getValueAt(int rowIndex, int columnIndex) {
             User u = users.get(rowIndex);
             return switch (columnIndex) {
-                case 0 -> u;
-                case 1 -> u.getEmail() != null ? u.getEmail() : "-";
-                case 2 -> u.getAddress() != null && !u.getAddress().isBlank() ? u.getAddress() : "-";
-                case 3 -> formatDobAndGender(u);
-                case 4 -> u.getCreatedAt();
-                case 5 -> u.getStatus();
-                case 6 -> "Thao tác";
+                case COL_ID -> u.getId() == null ? "" : String.format("%02d", u.getId());
+                case COL_NAME -> u;
+                case COL_USERNAME -> u.getUsername() != null ? u.getUsername() : "";
+                case COL_STATUS -> u.getStatus();
+                case COL_CREATED -> u.getCreatedAt() != null ? u.getCreatedAt().format(DATE_FORMATTER) : "-";
                 default -> "";
             };
         }
-
-        private String formatDobAndGender(User u) {
-            String dob = u.getDateOfBirth() != null ? u.getDateOfBirth().format(DATE_FORMATTER) : "-";
-            String gen = u.getGender() == Gender.MALE ? "Nam" : (u.getGender() == Gender.FEMALE ? "Nữ" : "Khác");
-            return dob + " • " + gen;
-        }
     }
 
-    /** Ô người dùng hiển thị Avatar tròn + Họ tên đậm + @username nhạt bên dưới */
-    private static class UserInfoCellRenderer implements TableCellRenderer {
-        private final JPanel panel = new JPanel(new BorderLayout(10, 0));
-        private final AdminUi.Avatar avatar = new AdminUi.Avatar("", 34);
+    /** Ô "Họ tên / Email": họ tên in đậm, email nhỏ màu nhạt bên dưới. */
+    private static class NameEmailRenderer implements TableCellRenderer {
+        private final JPanel panel = new JPanel(new GridBagLayout());
         private final JLabel lblName = new JLabel();
-        private final JLabel lblUsername = new JLabel();
+        private final JLabel lblEmail = new JLabel();
 
-        UserInfoCellRenderer() {
-            panel.setBorder(new EmptyBorder(4, 8, 4, 8));
-            panel.setOpaque(true);
-
-            JPanel textPanel = new JPanel(new GridLayout(2, 1, 0, 2));
-            textPanel.setOpaque(false);
+        NameEmailRenderer() {
+            JPanel stack = new JPanel(new GridLayout(2, 1, 0, 2));
+            stack.setOpaque(false);
             lblName.setFont(AdminUi.bold(13));
             lblName.setForeground(AdminUi.TEXT);
-            lblUsername.setFont(AdminUi.font(11.5f));
-            lblUsername.setForeground(AdminUi.MUTED);
-            textPanel.add(lblName);
-            textPanel.add(lblUsername);
-
-            panel.add(avatar, BorderLayout.WEST);
-            panel.add(textPanel, BorderLayout.CENTER);
+            lblEmail.setFont(AdminUi.font(11.5f));
+            lblEmail.setForeground(AdminUi.MUTED);
+            stack.add(lblName);
+            stack.add(lblEmail);
+            GridBagConstraints c = new GridBagConstraints();
+            c.anchor = GridBagConstraints.WEST;
+            c.fill = GridBagConstraints.HORIZONTAL;
+            c.weightx = 1;
+            c.insets = new Insets(0, 16, 0, 8);
+            panel.add(stack, c);
         }
 
         @Override
         public Component getTableCellRendererComponent(JTable tbl, Object value, boolean isSelected, boolean hasFocus, int r, int c) {
             if (value instanceof User u) {
-                String fullName = u.getFullName() != null ? u.getFullName() : "";
-                avatar.setText(AdminUi.initials(fullName));
-                lblName.setText(fullName);
-                lblUsername.setText("@" + u.getUsername());
+                lblName.setText(u.getFullName() != null ? u.getFullName() : "");
+                lblEmail.setText(u.getEmail() != null ? u.getEmail() : "");
             }
             panel.setBackground(isSelected ? AdminUi.PRIMARY_SOFT : AdminUi.CARD);
             return panel;
         }
     }
 
-    /** Ô trạng thái hiển thị huy hiệu Đang hoạt động / Bị khóa */
+    /** Ô trạng thái: huy hiệu Đang hoạt động / Bị khóa, căn trái như Figma. */
     private static class UserStatusRenderer implements TableCellRenderer {
-        private final JPanel panel = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        private final JPanel panel = new JPanel(new GridBagLayout());
         private final JLabel badgeActive = AdminUi.badge("Đang hoạt động", AdminUi.SUCCESS_BG, AdminUi.SUCCESS_TEXT);
         private final JLabel badgeLocked = AdminUi.badge("Bị khóa", AdminUi.DANGER_BG, AdminUi.DANGER_TEXT);
+        private final GridBagConstraints gc = new GridBagConstraints();
 
         UserStatusRenderer() {
             panel.setOpaque(true);
+            badgeActive.setBorder(new EmptyBorder(5, 12, 5, 12));
+            badgeLocked.setBorder(new EmptyBorder(5, 12, 5, 12));
+            gc.anchor = GridBagConstraints.WEST;
+            gc.weightx = 1;
+            gc.insets = new Insets(0, 10, 0, 4);
         }
 
         @Override
         public Component getTableCellRendererComponent(JTable tbl, Object value, boolean isSelected, boolean hasFocus, int r, int c) {
             panel.removeAll();
-            boolean active = value == AccountStatus.ACTIVE;
-            panel.add(active ? badgeActive : badgeLocked);
+            panel.add(value == AccountStatus.ACTIVE ? badgeActive : badgeLocked, gc);
             panel.setBackground(isSelected ? AdminUi.PRIMARY_SOFT : AdminUi.CARD);
             return panel;
+        }
+    }
+
+    /** Ô "⋮" mở menu thao tác của từng người dùng. */
+    private static class MenuDotsRenderer implements TableCellRenderer {
+        private final JLabel label = new JLabel(new LineIcon(LineIcon.Kind.MORE, AdminUi.MUTED, 16), SwingConstants.CENTER);
+
+        MenuDotsRenderer() {
+            label.setOpaque(true);
+            label.setToolTipText("Thao tác");
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable tbl, Object value, boolean isSelected, boolean hasFocus, int r, int c) {
+            label.setBackground(isSelected ? AdminUi.PRIMARY_SOFT : AdminUi.CARD);
+            return label;
+        }
+    }
+
+    /** Tiêu đề "Ngày tạo" kèm mũi tên chiều sắp xếp ở bên phải (chỉ hiện khi đang sắp theo thời gian tạo). */
+    private class CreatedHeaderRenderer extends AdminUi.HeaderRenderer {
+        private final Icon down = new LineIcon(LineIcon.Kind.ARROW_DOWN, AdminUi.ACCENT, 13);
+        private final Icon up = new LineIcon(LineIcon.Kind.ARROW_UP, AdminUi.ACCENT, 13);
+
+        CreatedHeaderRenderer() {
+            super(SwingConstants.LEFT);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable t, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            JLabel l = (JLabel) super.getTableCellRendererComponent(t, value, isSelected, hasFocus, row, column);
+            Object sort = cboSort == null ? null : cboSort.getSelectedItem();
+            l.setIcon(sort == AdminUserBUS.SortOption.CREATED_DESC ? down
+                    : sort == AdminUserBUS.SortOption.CREATED_ASC ? up : null);
+            l.setHorizontalTextPosition(SwingConstants.LEADING);
+            l.setIconTextGap(Math.max(8, t.getColumnModel().getColumn(column).getWidth() - 110));
+            return l;
         }
     }
 }

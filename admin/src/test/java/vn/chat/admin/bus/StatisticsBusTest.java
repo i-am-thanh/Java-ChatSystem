@@ -161,4 +161,15 @@ class StatisticsBusTest {
         assertEquals(120, bus.getMonthlyAppOpens(2026)[10]);
         assertTrue(bus.getActivityYears().containsAll(List.of(2025, 2026)));
     }
+
+    @Test
+    @DisplayName("A09: số người mở app trong năm không đếm trùng người mở nhiều tháng")
+    void yearlyActiveUsers() {
+        int[] y2026 = bus.getMonthlyActiveUsers(2026);
+        int peak = Arrays.stream(y2026).max().orElse(0);
+        assertEquals(14, bus.getYearlyActiveUsers(2026));
+        assertTrue(bus.getYearlyActiveUsers(2026) >= peak);
+        assertTrue(bus.getYearlyActiveUsers(2026) < Arrays.stream(y2026).sum());
+        assertEquals(0, bus.getYearlyActiveUsers(2020));
+    }
 }

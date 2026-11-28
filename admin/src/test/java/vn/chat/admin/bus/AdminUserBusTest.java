@@ -47,6 +47,20 @@ class AdminUserBusTest {
     }
 
     @Test
+    @DisplayName("Tìm riêng theo họ tên hoặc riêng theo username")
+    void testSearchBySingleField() {
+        // "admin" chỉ có trong username / email của tài khoản quản trị, họ tên là "Quản Trị Viên ..."
+        assertTrue(adminUserBUS.searchUsers("admin", AdminUserBUS.SearchField.FULL_NAME, null, null).isEmpty());
+        List<User> byUsername = adminUserBUS.searchUsers("admin", AdminUserBUS.SearchField.USERNAME, null, null);
+        assertTrue(byUsername.stream().anyMatch(u -> u.getUsername().equals("admin")));
+        assertTrue(byUsername.stream().allMatch(u -> u.getUsername().toLowerCase().contains("admin")));
+
+        List<User> byName = adminUserBUS.searchUsers("nguyen van", AdminUserBUS.SearchField.FULL_NAME, null, null);
+        assertFalse(byName.isEmpty());
+        assertTrue(byName.stream().allMatch(u -> u.getFullName().startsWith("Nguyễn Văn")));
+    }
+
+    @Test
     @DisplayName("Lọc người dùng theo trạng thái hoạt động và bị khóa")
     void testFilterByStatus() {
         List<User> activeList = adminUserBUS.searchUsers("", AccountStatus.ACTIVE, null);

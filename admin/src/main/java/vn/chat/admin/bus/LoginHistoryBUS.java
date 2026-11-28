@@ -18,8 +18,8 @@ import java.util.List;
 public class LoginHistoryBUS {
 
     public enum SortOption {
-        TIME_DESC("Thời gian: Mới nhất"),
-        TIME_ASC("Thời gian: Cũ nhất"),
+        TIME_DESC("Mới nhất trước"),
+        TIME_ASC("Cũ nhất trước"),
         NAME_ASC("Họ tên: A-Z"),
         NAME_DESC("Họ tên: Z-A"),
         USERNAME_ASC("Username: A-Z");

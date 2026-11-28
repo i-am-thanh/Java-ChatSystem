@@ -94,9 +94,18 @@ public final class AdminUi {
         if (fullName == null || fullName.isBlank()) {
             return "?";
         }
-        String[] parts = fullName.trim().split("\\s+");
-        String first = parts[0].substring(0, 1);
-        String last = parts.length > 1 ? parts[parts.length - 1].substring(0, 1) : "";
+        // Bỏ qua từ không bắt đầu bằng chữ cái/chữ số, ví dụ "(Trống)"
+        List<String> parts = new ArrayList<>();
+        for (String word : fullName.trim().split("\\s+")) {
+            if (!word.isEmpty() && Character.isLetterOrDigit(word.codePointAt(0))) {
+                parts.add(word);
+            }
+        }
+        if (parts.isEmpty()) {
+            return "?";
+        }
+        String first = parts.get(0).substring(0, 1);
+        String last = parts.size() > 1 ? parts.get(parts.size() - 1).substring(0, 1) : "";
         return (first + last).toUpperCase(new Locale("vi"));
     }
 
@@ -155,6 +164,42 @@ public final class AdminUi {
         l.setFont(bold(13));
         l.setForeground(TEXT);
         return l;
+    }
+
+    /**
+     * Một hàng ô lọc có độ rộng theo tỉ lệ đo từ Figma (px trên khung 1024), tự co giãn theo cửa sổ.
+     * labels (có thể null, phần tử null = không có nhãn) nằm phía trên từng ô; gaps[i] là khoảng cách
+     * giữa ô i và ô i + 1. Phần tử widths bằng 0 nghĩa là giữ nguyên độ rộng ưa thích của ô.
+     */
+    public static JPanel filterRow(Component[] fields, int[] widths, int[] gaps, String[] labels) {
+        JPanel p = new JPanel(new GridBagLayout());
+        p.setOpaque(false);
+        GridBagConstraints c = new GridBagConstraints();
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.anchor = GridBagConstraints.WEST;
+        for (int i = 0; i < fields.length; i++) {
+            int gap = i < gaps.length ? gaps[i] : 0;
+            boolean flexible = widths[i] > 0;
+            c.gridx = i;
+            c.weightx = widths[i];
+            if (labels != null) {
+                c.gridy = 0;
+                c.insets = new Insets(0, 0, 8, gap);
+                JLabel l = fieldLabel(labels[i] == null ? " " : labels[i]);
+                if (flexible) {
+                    l.setPreferredSize(new Dimension(1, l.getPreferredSize().height));
+                }
+                p.add(l, c);
+            }
+            c.gridy = 1;
+            c.insets = new Insets(0, 0, 0, gap);
+            if (flexible) {
+                fields[i].setPreferredSize(new Dimension(1, FIELD_HEIGHT));
+                fields[i].setMinimumSize(new Dimension(1, FIELD_HEIGHT));
+            }
+            p.add(fields[i], c);
+        }
+        return p;
     }
 
     // ===== Thẻ bo góc =====
@@ -924,9 +969,11 @@ public final class AdminUi {
             l.setBackground(HEADER_BG);
             l.setOpaque(true);
             l.setHorizontalAlignment(alignment);
+            // Cột căn giữa dùng lề hẹp để tiêu đề dài (vd. "Người đã chat") không bị cắt "..."
+            int pad = alignment == SwingConstants.CENTER ? 4 : 16;
             l.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
-                    new EmptyBorder(0, 16, 0, 12)));
+                    new EmptyBorder(0, pad, 0, alignment == SwingConstants.CENTER ? 4 : 12)));
             return l;
         }
     }
@@ -989,18 +1036,18 @@ public final class AdminUi {
         }
     }
 
-    /** Ô "Avatar + họ tên in đậm". Giá trị là họ tên. */
+    /** Ô "Avatar + họ tên in đậm". Giá trị là họ tên; tên dài bị rút gọn "..." thay vì biến mất. */
     public static class AvatarNameRenderer implements TableCellRenderer {
-        private final JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        private final Avatar avatar = new Avatar("", 34);
+        private final JPanel panel = new JPanel(new BorderLayout(10, 0));
+        private final Avatar avatar = new Avatar("", 30);
         private final JLabel name = new JLabel();
 
         public AvatarNameRenderer() {
-            panel.setBorder(new EmptyBorder(0, 4, 0, 0));
+            panel.setBorder(new EmptyBorder(0, 16, 0, 8));
             name.setFont(bold(13));
             name.setForeground(TEXT);
-            panel.add(avatar);
-            panel.add(name);
+            panel.add(avatar, BorderLayout.WEST);
+            panel.add(name, BorderLayout.CENTER);
         }
 
         @Override
@@ -1009,8 +1056,7 @@ public final class AdminUi {
             String fullName = value == null ? "" : value.toString();
             avatar.setText(initials(fullName));
             name.setText(fullName);
-            FlowLayout fl = (FlowLayout) panel.getLayout();
-            fl.setVgap(Math.max(0, (table.getRowHeight(row) - 34) / 2));
+            name.setToolTipText(fullName);
             panel.setBackground(isSelected ? PRIMARY_SOFT : CARD);
             return panel;
         }
@@ -1122,7 +1168,7 @@ public final class AdminUi {
     public static class LineIcon implements Icon {
         public enum Kind {
             REFRESH, CALENDAR, SEARCH, CHECK, ARROW_LEFT, ARROW_RIGHT, INFO, WARNING, USERS, USER_PLUS,
-            LOCK, USER, CHART
+            LOCK, USER, CHART, ARROW_DOWN, ARROW_UP, MORE, LOGOUT
         }
 
         private final Kind kind;
@@ -1206,10 +1252,11 @@ public final class AdminUi {
                     break;
                 }
                 case USERS:
-                    g2.drawOval(3, 2, 5, 5);
-                    g2.draw(new Arc2D.Float(1, 9, 9, 8, 0, 180, Arc2D.OPEN));
-                    g2.drawOval(10, 3, 4, 4);
-                    g2.draw(new Arc2D.Float(10, 9.5f, 6, 7, 20, 160, Arc2D.OPEN));
+                    // Một người phía trước và một người phía sau bên phải, như icon trong Figma
+                    g2.drawOval(2, 2, 6, 6);
+                    g2.draw(new Arc2D.Float(0.5f, 10, 9, 8.5f, 0, 180, Arc2D.OPEN));
+                    g2.draw(new Arc2D.Float(8, 2, 5.5f, 6, -60, 150, Arc2D.OPEN));
+                    g2.draw(new Arc2D.Float(9.5f, 10, 6, 8.5f, 0, 90, Arc2D.OPEN));
                     break;
                 case USER_PLUS:
                     g2.drawOval(3, 2, 6, 6);
@@ -1227,12 +1274,41 @@ public final class AdminUi {
                     g2.drawOval(5, 2, 6, 6);
                     g2.draw(new Arc2D.Float(2.5f, 10, 11, 9, 0, 180, Arc2D.OPEN));
                     break;
-                case CHART:
-                    g2.drawLine(2, 14, 14, 14);
-                    g2.drawLine(4, 12, 4, 8);
-                    g2.drawLine(8, 12, 8, 4);
-                    g2.drawLine(12, 12, 12, 6);
+                case ARROW_DOWN:
+                    g2.drawLine(8, 3, 8, 13);
+                    g2.drawLine(8, 13, 4, 9);
+                    g2.drawLine(8, 13, 12, 9);
                     break;
+                case ARROW_UP:
+                    g2.drawLine(8, 3, 8, 13);
+                    g2.drawLine(8, 3, 4, 7);
+                    g2.drawLine(8, 3, 12, 7);
+                    break;
+                case MORE:
+                    g2.fill(new java.awt.geom.Ellipse2D.Float(6.8f, 2f, 2.4f, 2.4f));
+                    g2.fill(new java.awt.geom.Ellipse2D.Float(6.8f, 6.8f, 2.4f, 2.4f));
+                    g2.fill(new java.awt.geom.Ellipse2D.Float(6.8f, 11.6f, 2.4f, 2.4f));
+                    break;
+                case CHART:
+                    // Trục dọc + trục ngang và ba cột như icon biểu đồ trong Figma
+                    g2.drawLine(2, 2, 2, 14);
+                    g2.drawLine(2, 14, 14, 14);
+                    g2.drawLine(6, 11, 6, 8);
+                    g2.drawLine(9, 11, 9, 4);
+                    g2.drawLine(12, 11, 12, 7);
+                    break;
+                case LOGOUT: {
+                    Path2D door = new Path2D.Float();
+                    door.moveTo(7, 2);
+                    door.lineTo(3, 2);
+                    door.lineTo(3, 14);
+                    door.lineTo(7, 14);
+                    g2.draw(door);
+                    g2.drawLine(7, 8, 14, 8);
+                    g2.drawLine(11, 5, 14, 8);
+                    g2.drawLine(11, 11, 14, 8);
+                    break;
+                }
                 default:
                     break;
             }

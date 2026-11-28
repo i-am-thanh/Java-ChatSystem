@@ -181,9 +181,14 @@ public final class ChatStyles {
 
     static String initials(String name) {
         if (name == null || name.isBlank()) return "?";
-        String[] words = name.trim().split("\\s+");
-        String first = new String(Character.toChars(words[0].codePointAt(0)));
-        String last = words.length == 1 ? "" : new String(Character.toChars(words[words.length - 1].codePointAt(0)));
+        // Bỏ qua từ không bắt đầu bằng chữ cái/chữ số, ví dụ "(Trống)" trong "Hội Thảo Luận Mới (Trống)"
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (String word : name.trim().split("\\s+")) {
+            if (!word.isEmpty() && Character.isLetterOrDigit(word.codePointAt(0))) words.add(word);
+        }
+        if (words.isEmpty()) return "?";
+        String first = new String(Character.toChars(words.get(0).codePointAt(0)));
+        String last = words.size() == 1 ? "" : new String(Character.toChars(words.get(words.size() - 1).codePointAt(0)));
         return (first + last).toUpperCase(java.util.Locale.ROOT);
     }
 

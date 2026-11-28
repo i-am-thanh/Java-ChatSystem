@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Màn hình A09 - Biểu đồ hoạt động (ADM-09.01, ADM-09.02).
- * Chọn năm, vẽ biểu đồ cột số người dùng có mở ứng dụng theo từng tháng (JFreeChart).
+ * Chọn năm, vẽ biểu đồ cột số người dùng có mở ứng dụng theo từng tháng (JFreeChart), dựng theo Figma A09.
  * Phân công: [TV3]
  */
 public class ActivityChartPanel extends MonthlyChartPanel {
@@ -24,37 +24,28 @@ public class ActivityChartPanel extends MonthlyChartPanel {
     }
 
     @Override
-    protected ChartData loadData(int year) {
-        int[] users = statisticsBUS.getMonthlyActiveUsers(year);
-        int[] opens = statisticsBUS.getMonthlyAppOpens(year);
-        String[][] tiles = summaryTiles(users, "Tổng lượt mở app", "người", year);
-        int totalOpens = 0;
-        for (int v : opens) {
-            totalOpens += v;
-        }
-        // Ô đầu tiên hiển thị tổng lượt mở app của năm; hai ô sau tính theo số người hoạt động
-        tiles[0] = new String[]{"Tổng lượt mở app", String.valueOf(totalOpens), "Năm " + year};
-        tiles[2][0] = "Người hoạt động trung bình";
-        return new ChartData(users, tiles);
+    protected int[] loadValues(int year) {
+        return statisticsBUS.getMonthlyActiveUsers(year);
     }
 
     @Override
-    protected String seriesName() {
-        return "Người dùng mở ứng dụng";
+    protected String summaryText(int year, int[] values) {
+        // Một người mở app nhiều tháng chỉ tính một lần trong năm
+        return "Trong năm: " + statisticsBUS.getYearlyActiveUsers(year) + " người";
     }
 
     @Override
-    protected String chartTitle(int year) {
-        return "Số người dùng có mở ứng dụng theo tháng - năm " + year;
+    protected String axisCaption() {
+        return "Số người mở app";
     }
 
     @Override
-    protected String axisHint() {
-        return "Trục ngang: tháng · Trục dọc: số người dùng có mở ứng dụng";
+    protected String axisInfo() {
+        return "Số người dùng khác nhau có mở ứng dụng trong tháng; mỗi người chỉ tính một lần mỗi tháng.";
     }
 
     @Override
-    protected boolean useBars() {
-        return true;
+    protected String valueText(int value) {
+        return value + " người";
     }
 }
