@@ -1,59 +1,36 @@
 package vn.chat.common.net;
 
-import com.google.gson.*;
+import com.google.gson.JsonObject;
+import vn.chat.common.protocol.Packet;
+
 import java.io.IOException;
 
-/** Temporary wire adapter; replace here when TV3 publishes common/protocol/Packet. */
+/** Wire adapter nối ServerConnection với lớp Packet chuẩn trong common/protocol. */
 final class Phase0PacketCodec {
-    private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     JsonObject request(String id, String command, JsonObject payload) {
-        JsonObject packet = new JsonObject();
-        packet.addProperty("type", "request");
-        packet.addProperty("id", id);
-        packet.addProperty("command", command);
-        packet.add("payload", payload);
-        return packet;
+        return Packet.request(id, command, payload).toJsonObject();
     }
 
     record Incoming(ServerConnection.Response response, ServerConnection.Event event) { }
 
     Incoming read(String line) throws IOException {
         try {
-            JsonObject packet = gson.fromJson(line, JsonObject.class);
-            if (packet == null) throw new IllegalArgumentException();
-            return switch (string(packet, "type")) {
-                case "response" -> {
-                    String id = string(packet, "id");
-                    JsonElement error = packet.get("error");
-                    JsonElement payload = packet.get("payload");
-                    if (error != null && !error.isJsonNull()) {
-                        JsonObject detail = error.getAsJsonObject();
-                        if (payload != null && !payload.isJsonNull()) throw new IllegalArgumentException();
-                        yield new Incoming(new ServerConnection.Response(id, null,
-                                new ServerConnection.RemoteError(string(detail, "code"), string(detail, "message"))), null);
+            Packet packet = Packet.fromJson(line);
+            return switch (packet.type()) {
+                case RESPONSE -> {
+                    if (packet.error() != null) {
+                        yield new Incoming(new ServerConnection.Response(packet.id(), null,
+                                new ServerConnection.RemoteError(packet.error().code(), packet.error().message())), null);
                     }
-                    if (payload == null || !payload.isJsonObject()) throw new IllegalArgumentException();
-                    yield new Incoming(new ServerConnection.Response(id, payload.getAsJsonObject(), null), null);
+                    yield new Incoming(new ServerConnection.Response(packet.id(), packet.payload(), null), null);
                 }
-                case "event" -> {
-                    String name = string(packet, "event");
-                    JsonElement payload = packet.get("payload");
-                    if (payload == null || !payload.isJsonObject()) throw new IllegalArgumentException();
-                    yield new Incoming(null, new ServerConnection.Event(name, payload.getAsJsonObject()));
-                }
-                default -> throw new IllegalArgumentException();
+                case EVENT -> new Incoming(null, new ServerConnection.Event(packet.event(), packet.payload()));
+                case REQUEST -> throw new IllegalArgumentException("Unexpected request packet on client");
             };
         } catch (RuntimeException e) {
-            // Do not expose raw JSON, credentials or session identifiers in errors.
-            throw new IOException("Invalid Phase 0 server packet");
+            // Không lộ raw JSON, credentials hay sessionId trong thông báo lỗi.
+            throw new IOException("Invalid protocol server packet");
         }
-    }
-
-    private static String string(JsonObject packet, String key) {
-        JsonElement value = packet.get(key);
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
-                || value.getAsString().isBlank()) throw new IllegalArgumentException();
-        return value.getAsString();
     }
 }

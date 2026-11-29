@@ -1,0 +1,119 @@
+# ĐẶC TẢ GIAO THỨC CLIENT–SERVER (PROTOCOL V2)
+
+**Áp dụng cho:** `common`, `server`, `user`, `admin` (Phiên bản 2 — TCP Socket + TLS 1.2/1.3).  
+**Lớp cài đặt chuẩn:** `vn.chat.common.protocol.Packet`, `Commands`, `Events`, `ErrorCodes`.  
+**Client dùng chung:** `vn.chat.common.net.ServerConnection`.  
+**Điều phối phía Server:** `vn.chat.server.net.Dispatcher` + `TlsChatServer`.
+
+---
+
+## 1. Quy ước truyền tải (Framing)
+
+- Kết nối TCP được mã hóa bằng **TLS 1.2 / TLS 1.3** (`SSLServerSocket` / `SSLSocket`).
+- Mỗi gói tin là **1 chuỗi JSON trên 1 dòng**, mã hóa UTF-8, kết thúc bằng `\n`, độ dài tối đa **8192 ký tự** (`JsonLineChannel.MAX_LINE_CHARS`).
+- **Bảo mật log:** Không bao giờ ghi `payload`, `password`, `sessionId` hoặc API key ra log.
+
+---
+
+## 2. Cấu trúc 3 loại gói tin (`Packet`)
+
+### 2.1. Request (Client → Server)
+```json
+{
+  "type": "request",
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "command": "LOGIN",
+  "payload": {
+    "username": "nguyenvana",
+    "password": "Pass@123"
+  }
+}
+```
+
+### 2.2. Response thành công (Server → Client)
+Khớp cùng trường `"id"` với request tương ứng. Không bao giờ chứa đồng thời `payload` và `error`.
+```json
+{
+  "type": "response",
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "payload": {
+    "session": {
+      "sessionId": "...",
+      "userId": 2,
+      "username": "nguyenvana",
+      "role": "USER"
+    }
+  }
+}
+```
+
+### 2.3. Response lỗi (Server → Client)
+```json
+{
+  "type": "response",
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Chức năng yêu cầu quyền quản trị viên."
+  }
+}
+```
+
+### 2.4. Push Event (Server → Client, 1 chiều)
+Server chủ động đẩy xuống các kết nối đang mở khi có tin nhắn mới, cập nhật nhóm, đổi trạng thái online hoặc khóa tài khoản. `ServerConnection` tự chuyển callback lên Swing EDT.
+```json
+{
+  "type": "event",
+  "event": "NEW_MESSAGE",
+  "payload": {
+    "conversationId": 5,
+    "messageId": 102,
+    "senderId": 2,
+    "content": "Chào bạn!"
+  }
+}
+```
+
+---
+
+## 3. Phân quyền tại `Dispatcher`
+
+| Mức đăng ký | Phương thức | Kiểm tra ở Server |
+|---|---|---|
+| Công khai (Public) | `registerPublic(cmd, handler)` | Không yêu cầu đăng nhập (`PING`, `LOGIN`, `REGISTER`, `FORGOT_PASSWORD`) |
+| Đã đăng nhập (Auth) | `registerAuthenticated(cmd, handler)` | Bắt buộc có phiên hợp lệ trong `SessionManager`; thiếu trả `UNAUTHENTICATED` |
+| Quản trị (Admin) | `registerAdmin(cmd, handler)` | Bắt buộc có phiên **và** `role == UserRole.ADMIN` (`NFR-12`); sai quyền trả `FORBIDDEN` |
+
+Server luôn lấy `userId` và `role` từ `SessionManager` theo `connectionId` của kết nối, **không bao giờ tin** `userId`/`role` do client tự gửi trong `payload`.
+
+---
+
+## 4. Danh sách mã lệnh đã đăng ký sẵn ở Mốc 0
+
+| Mã lệnh | Quyền | Payload gửi lên | Payload trả về |
+|---|---|---|---|
+| `PING` | Public | `{}` | `{"pong": true, "serverTime": "..."}` |
+| `LOGIN` | Public | `{"username": "...", "password": "..."}` | `{"session": {"sessionId", "userId", "username", "role"}}` |
+| `WHOAMI` | Authenticated | `{}` | `{"session": {"sessionId", "userId", "username", "role"}}` |
+| `LOGOUT` | Public/Auth | `{}` | `{"loggedOut": true}` |
+| `ADMIN_PING` | Admin | `{}` | `{"ok": true, "role": "ADMIN"}` |
+
+Các lệnh Giai đoạn 1–2 đã khai báo hằng số sẵn trong `vn.chat.common.protocol.Commands` và `vn.chat.common.protocol.Events` để 3 thành viên dùng thống nhất:
+- **TV1 (Vy):** `REGISTER`, `FORGOT_PASSWORD`, `PROFILE_*`, `USERNAME_CHANGE`, `PASSWORD_CHANGE`, `FRIEND_*`, `USER_SEARCH`, `USER_BLOCK`, `USER_UNBLOCK`, `BLOCK_LIST`.
+- **TV2 (Trang):** `CONVERSATION_*`, `MESSAGE_*`, `GROUP_*`, các push event `NEW_MESSAGE`, `MESSAGE_RECALLED`, `RECEIPT_UPDATED`, `GROUP_UPDATED`.
+- **TV3 (Thành):** `SPAM_REPORT_CREATE`, `LLM_REWRITE`, toàn bộ nhóm `ADMIN_*`.
+
+---
+
+## 5. Mã lỗi chuẩn (`ErrorCodes`)
+
+`INVALID_REQUEST`, `UNKNOWN_COMMAND`, `UNAUTHENTICATED`, `FORBIDDEN`, `INVALID_CREDENTIALS`, `LOCKED_ACCOUNT`, `ALREADY_AUTHENTICATED`, `NOT_FOUND`, `CONFLICT`, `INTERNAL_ERROR`.
+
+---
+
+## 6. Ghi chú tương thích ngược Mốc 0 → Mốc 1
+
+- `TlsChatServer` tự nhận diện gói tin:
+  - Nếu JSON có trường `"type"` → xử lý qua **`Dispatcher`** theo chuẩn V2 này.
+  - Nếu JSON không có `"type"` → tạm giữ nhánh cũ (`AuthRequest` → `AuthBUS` → `AuthResponse`) để 12 test `TlsLoginTest` và `run-tls.ps1` của TV1 không bị gián đoạn.
+- Khi TV1 chuyển hoàn toàn sang `ServerConnection` + `Packet` ở Giai đoạn 1, nhánh legacy này sẽ được gỡ bỏ.
