@@ -2,14 +2,21 @@ package vn.chat.server.net;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.Strictness;
 import vn.chat.common.net.JsonLineChannel;
 import vn.chat.common.protocol.AuthRequest;
 import vn.chat.common.protocol.AuthResponse;
+import vn.chat.common.protocol.ErrorCodes;
+import vn.chat.common.protocol.Packet;
 import vn.chat.server.bus.AuthBUS;
 import vn.chat.server.session.SessionManager;
-import javax.net.ssl.*;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -17,21 +24,33 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** TLS transport -> BUS -> DAO. Mỗi kết nối được xử lý tuần tự, các client chạy độc lập. */
+/**
+ * TLS transport -> Dispatcher (chuẩn Packet V2) hoặc AuthBUS (tương thích ngược Mốc 0).
+ * Mỗi kết nối chạy trên một worker độc lập; hỗ trợ đẩy Push Event xuống kết nối đang mở.
+ */
 public final class TlsChatServer implements AutoCloseable {
     private final SSLServerSocket listener;
     private final AuthBUS auth;
     private final SessionManager sessions;
+    private final Dispatcher dispatcher;
     private final ConcurrentHashMap<UUID, SSLSocket> connections = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, JsonLineChannel> channels = new ConcurrentHashMap<>();
     private final ExecutorService workers = new ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS,
             new SynchronousQueue<>(), new ThreadPoolExecutor.AbortPolicy());
     private final AtomicBoolean serving = new AtomicBoolean();
     private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
+    /** Giữ chữ ký khởi tạo Mốc 0 cho TlsLoginTest; tự tạo Dispatcher mặc định. */
     public TlsChatServer(SSLContext context, InetAddress address, int port, AuthBUS auth,
                          SessionManager sessions) throws IOException {
+        this(context, address, port, auth, sessions, Dispatcher.createDefault(auth, sessions));
+    }
+
+    public TlsChatServer(SSLContext context, InetAddress address, int port, AuthBUS auth,
+                         SessionManager sessions, Dispatcher dispatcher) throws IOException {
         this.auth = auth;
         this.sessions = sessions;
+        this.dispatcher = dispatcher;
         listener = (SSLServerSocket) context.getServerSocketFactory().createServerSocket();
         try {
             listener.setEnabledProtocols(new String[]{"TLSv1.3", "TLSv1.2"});
@@ -43,6 +62,41 @@ public final class TlsChatServer implements AutoCloseable {
     }
 
     public int port() { return listener.getLocalPort(); }
+    public Dispatcher dispatcher() { return dispatcher; }
+
+    /** Đẩy một gói Packet.event(...) tới đúng 1 kết nối đang mở; trả true nếu gửi thành công. */
+    public boolean sendEvent(UUID connectionId, Packet event) {
+        if (connectionId == null || event == null || event.type() != Packet.Type.EVENT) {
+            return false;
+        }
+        JsonLineChannel channel = channels.get(connectionId);
+        if (channel == null) {
+            return false;
+        }
+        try {
+            channel.write(event.toJsonObject());
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** Đẩy một gói Packet.event(...) tới tất cả các kết nối đang đăng nhập của userId (dùng cho EventRouter). */
+    public int sendEventToUser(long userId, Packet event) {
+        if (event == null || event.type() != Packet.Type.EVENT) {
+            return 0;
+        }
+        int delivered = 0;
+        for (UUID connId : channels.keySet()) {
+            var identity = sessions.find(connId);
+            if (identity.isPresent() && identity.get().userId() == userId) {
+                if (sendEvent(connId, event)) {
+                    delivered++;
+                }
+            }
+        }
+        return delivered;
+    }
 
     public void serve() throws IOException {
         if (!serving.compareAndSet(false, true)) throw new IllegalStateException("Server already started");
@@ -64,15 +118,11 @@ public final class TlsChatServer implements AutoCloseable {
             socket.startHandshake();
             socket.setSoTimeout(30_000);
             JsonLineChannel channel = new JsonLineChannel(socket);
+            channels.put(connectionId, channel);
+            RequestContext context = new RequestContext(connectionId, sessions,
+                    event -> sendEvent(connectionId, event));
             for (String line; (line = channel.read()) != null;) {
-                AuthResponse response;
-                try {
-                    AuthRequest request = gson.fromJson(line, AuthRequest.class);
-                    response = auth.handle(connectionId, request);
-                } catch (JsonParseException | IllegalStateException e) {
-                    response = AuthResponse.of(AuthResponse.Code.INVALID_REQUEST);
-                }
-                channel.write(response);
+                handleLine(connectionId, context, channel, line);
             }
         } catch (IOException | RuntimeException e) {
             // Không log payload, password hoặc sessionId. Lỗi của một client không dừng accept loop.
@@ -80,7 +130,60 @@ public final class TlsChatServer implements AutoCloseable {
         } finally { discard(connectionId, socket); }
     }
 
+    private void handleLine(UUID connectionId, RequestContext context, JsonLineChannel channel, String line)
+            throws IOException {
+        JsonElement parsed;
+        try {
+            parsed = gson.fromJson(line, JsonElement.class);
+        } catch (JsonParseException | IllegalStateException e) {
+            channel.write(AuthResponse.of(AuthResponse.Code.INVALID_REQUEST));
+            return;
+        }
+
+        // Làn 1: Chuẩn Packet V2 (Q2 — có trường "type") cho ServerConnection / UserApp / AdminApp
+        if (parsed != null && parsed.isJsonObject() && Packet.isEnvelope(parsed.getAsJsonObject())) {
+            JsonObject obj = parsed.getAsJsonObject();
+            Packet response;
+            try {
+                Packet request = Packet.fromJson(obj);
+                if (request.type() != Packet.Type.REQUEST) {
+                    String id = extractId(obj);
+                    response = Packet.error(id != null ? id : "unknown", ErrorCodes.INVALID_REQUEST,
+                            "Server chi chap nhan goi tin type=request.");
+                } else {
+                    response = dispatcher.dispatch(context, request);
+                }
+            } catch (IllegalArgumentException e) {
+                String id = extractId(obj);
+                response = Packet.error(id != null ? id : "unknown", ErrorCodes.INVALID_REQUEST,
+                        "Goi tin request khong hop le.");
+            }
+            channel.write(response.toJsonObject());
+            return;
+        }
+
+        // Làn 2: Tương thích ngược tạm thời cho TlsAuthClient / TlsLoginTest Mốc 0 (JSON phẳng không có "type")
+        AuthResponse response;
+        try {
+            AuthRequest request = parsed == null ? null : gson.fromJson(parsed, AuthRequest.class);
+            response = auth.handle(connectionId, request);
+        } catch (JsonParseException | IllegalStateException e) {
+            response = AuthResponse.of(AuthResponse.Code.INVALID_REQUEST);
+        }
+        channel.write(response);
+    }
+
+    private static String extractId(JsonObject obj) {
+        JsonElement idEl = obj.get("id");
+        if (idEl != null && idEl.isJsonPrimitive() && idEl.getAsJsonPrimitive().isString()
+                && !idEl.getAsString().isBlank()) {
+            return idEl.getAsString();
+        }
+        return null;
+    }
+
     private void discard(UUID id, SSLSocket socket) {
+        channels.remove(id);
         sessions.remove(id);
         connections.remove(id);
         try { socket.close(); } catch (IOException ignored) { }
