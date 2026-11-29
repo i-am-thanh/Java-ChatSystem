@@ -60,3 +60,6 @@ Desktop.ini
 # Local TLS private keys and trust material (regenerate with script/create-dev-tls.ps1)
 .tls/
 
+# Local runtime config containing DB/SMTP/LLM/TLS secrets (commit only config.example.properties)
+config.properties
+
