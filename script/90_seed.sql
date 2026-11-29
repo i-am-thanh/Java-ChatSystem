@@ -7,36 +7,36 @@
 -- Mật khẩu mẫu: user = Pass@123, admin = Admin@123 (đúng chính sách mật khẩu; lưu BCrypt qua pgcrypto).
 
 -- 1. SEED USERS
-INSERT INTO users (id, username, password_hash, full_name, address, date_of_birth, gender, email, status, is_online, created_at)
+INSERT INTO users (id, username, password_hash, full_name, address, date_of_birth, gender, email, status, role, is_online, created_at)
 VALUES 
-(1, 'admin', crypt('Admin@123', gen_salt('bf')), 'Quản Trị Viên Hệ Thống', '227 Nguyễn Văn Cừ, Quận 5, TP.HCM', '1995-01-15', 'MALE', 'admin@chat.vn', 'ACTIVE', true, '2025-01-10 08:00:00+07'),
-(2, 'nguyenvana', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn An', 'Hoàn Kiếm, Hà Nội', '2003-05-20', 'MALE', 'nguyenvana@gmail.com', 'ACTIVE', true, '2025-02-14 09:30:00+07'),
-(3, 'tranthib', crypt('Pass@123', gen_salt('bf')), 'Trần Thị Bích', 'Quận 1, TP Hồ Chí Minh', '2004-08-12', 'FEMALE', 'tranthib@gmail.com', 'ACTIVE', true, '2025-03-05 14:15:00+07'),
-(4, 'lequangc', crypt('Pass@123', gen_salt('bf')), 'Lê Quang Cường', 'Hải Châu, Đà Nẵng', '2003-11-02', 'MALE', 'lequangc@gmail.com', 'ACTIVE', false, '2025-03-20 10:00:00+07'),
-(5, 'phamthid', crypt('Pass@123', gen_salt('bf')), 'Phạm Thị Dung', 'Ninh Kiều, Cần Thơ', '2004-02-28', 'FEMALE', 'phamthid@gmail.com', 'ACTIVE', true, '2025-04-10 16:45:00+07'),
-(6, 'hoangvane', crypt('Pass@123', gen_salt('bf')), 'Hoàng Văn Em', 'Ngô Quyền, Hải Phòng', '2002-07-19', 'MALE', 'hoangvane@gmail.com', 'ACTIVE', false, '2025-05-18 11:20:00+07'),
-(7, 'vothif', crypt('Pass@123', gen_salt('bf')), 'Võ Thị Phượng', 'Phú Nhuận, TP Hồ Chí Minh', '2003-09-09', 'FEMALE', 'vothif@gmail.com', 'ACTIVE', true, '2025-06-22 13:00:00+07'),
-(8, 'dangvang', crypt('Pass@123', gen_salt('bf')), 'Đặng Văn Giang', 'Nha Trang, Khánh Hòa', '2001-12-01', 'MALE', 'dangvang@gmail.com', 'ACTIVE', false, '2025-07-12 18:30:00+07'),
-(9, 'buithih', crypt('Pass@123', gen_salt('bf')), 'Bùi Thị Hạnh', 'TP Vũng Tàu', '2004-04-15', 'FEMALE', 'buithih@gmail.com', 'ACTIVE', false, '2025-08-03 08:10:00+07'),
-(10, 'donamk', crypt('Pass@123', gen_salt('bf')), 'Đỗ Nam Khánh', 'Thủ Dầu Một, Bình Dương', '2002-03-25', 'MALE', 'donamk@gmail.com', 'ACTIVE', true, '2025-09-14 15:00:00+07'),
-(11, 'maihoal', crypt('Pass@123', gen_salt('bf')), 'Mai Hoa Lan', 'Biên Hòa, Đồng Nai', '2003-10-30', 'FEMALE', 'maihoal@gmail.com', 'ACTIVE', false, '2025-10-08 20:00:00+07'),
-(12, 'dinhvanm', crypt('Pass@123', gen_salt('bf')), 'Đinh Văn Minh', 'Hạ Long, Quảng Ninh', '2001-06-17', 'MALE', 'dinhvanm@gmail.com', 'ACTIVE', false, '2025-11-25 12:00:00+07'),
-(13, 'nguyenlocked', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Bị Khóa', 'Cầu Giấy, Hà Nội', '2000-01-01', 'OTHER', 'locked@gmail.com', 'LOCKED', false, '2025-12-01 09:00:00+07'),
-(14, 'spammer01', crypt('Pass@123', gen_salt('bf')), 'Trần Quảng Cáo Rác', 'Toàn Quốc', '1999-05-05', 'MALE', 'spammer01@spam.com', 'LOCKED', false, '2026-01-05 10:00:00+07'),
+(1, 'admin', crypt('Admin@123', gen_salt('bf')), 'Quản Trị Viên Hệ Thống', '227 Nguyễn Văn Cừ, Quận 5, TP.HCM', '1995-01-15', 'MALE', 'admin@chat.vn', 'ACTIVE', 'ADMIN', true, '2025-01-10 08:00:00+07'),
+(2, 'nguyenvana', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn An', 'Hoàn Kiếm, Hà Nội', '2003-05-20', 'MALE', 'nguyenvana@gmail.com', 'ACTIVE', 'USER', true, '2025-02-14 09:30:00+07'),
+(3, 'tranthib', crypt('Pass@123', gen_salt('bf')), 'Trần Thị Bích', 'Quận 1, TP Hồ Chí Minh', '2004-08-12', 'FEMALE', 'tranthib@gmail.com', 'ACTIVE', 'USER', true, '2025-03-05 14:15:00+07'),
+(4, 'lequangc', crypt('Pass@123', gen_salt('bf')), 'Lê Quang Cường', 'Hải Châu, Đà Nẵng', '2003-11-02', 'MALE', 'lequangc@gmail.com', 'ACTIVE', 'USER', false, '2025-03-20 10:00:00+07'),
+(5, 'phamthid', crypt('Pass@123', gen_salt('bf')), 'Phạm Thị Dung', 'Ninh Kiều, Cần Thơ', '2004-02-28', 'FEMALE', 'phamthid@gmail.com', 'ACTIVE', 'USER', true, '2025-04-10 16:45:00+07'),
+(6, 'hoangvane', crypt('Pass@123', gen_salt('bf')), 'Hoàng Văn Em', 'Ngô Quyền, Hải Phòng', '2002-07-19', 'MALE', 'hoangvane@gmail.com', 'ACTIVE', 'USER', false, '2025-05-18 11:20:00+07'),
+(7, 'vothif', crypt('Pass@123', gen_salt('bf')), 'Võ Thị Phượng', 'Phú Nhuận, TP Hồ Chí Minh', '2003-09-09', 'FEMALE', 'vothif@gmail.com', 'ACTIVE', 'USER', true, '2025-06-22 13:00:00+07'),
+(8, 'dangvang', crypt('Pass@123', gen_salt('bf')), 'Đặng Văn Giang', 'Nha Trang, Khánh Hòa', '2001-12-01', 'MALE', 'dangvang@gmail.com', 'ACTIVE', 'USER', false, '2025-07-12 18:30:00+07'),
+(9, 'buithih', crypt('Pass@123', gen_salt('bf')), 'Bùi Thị Hạnh', 'TP Vũng Tàu', '2004-04-15', 'FEMALE', 'buithih@gmail.com', 'ACTIVE', 'USER', false, '2025-08-03 08:10:00+07'),
+(10, 'donamk', crypt('Pass@123', gen_salt('bf')), 'Đỗ Nam Khánh', 'Thủ Dầu Một, Bình Dương', '2002-03-25', 'MALE', 'donamk@gmail.com', 'ACTIVE', 'USER', true, '2025-09-14 15:00:00+07'),
+(11, 'maihoal', crypt('Pass@123', gen_salt('bf')), 'Mai Hoa Lan', 'Biên Hòa, Đồng Nai', '2003-10-30', 'FEMALE', 'maihoal@gmail.com', 'ACTIVE', 'USER', false, '2025-10-08 20:00:00+07'),
+(12, 'dinhvanm', crypt('Pass@123', gen_salt('bf')), 'Đinh Văn Minh', 'Hạ Long, Quảng Ninh', '2001-06-17', 'MALE', 'dinhvanm@gmail.com', 'ACTIVE', 'USER', false, '2025-11-25 12:00:00+07'),
+(13, 'nguyenlocked', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Bị Khóa', 'Cầu Giấy, Hà Nội', '2000-01-01', 'OTHER', 'locked@gmail.com', 'LOCKED', 'USER', false, '2025-12-01 09:00:00+07'),
+(14, 'spammer01', crypt('Pass@123', gen_salt('bf')), 'Trần Quảng Cáo Rác', 'Toàn Quốc', '1999-05-05', 'MALE', 'spammer01@spam.com', 'LOCKED', 'USER', false, '2026-01-05 10:00:00+07'),
 -- User demo bổ sung theo đề nghị TV1 (docs/review/tv1/TV1_KIEM_TRA_V1.md, mục 6)
-(15, 'chanan_demo', crypt('Pass@123', gen_salt('bf')), 'Châu Ngọc Ân', 'Quận 3, TP Hồ Chí Minh', '2003-03-03', 'FEMALE', 'chanan_demo@gmail.com', 'ACTIVE', false, '2026-02-10 09:00:00+07'), -- [P1] đã chặn nguyenvana
-(16, 'accepted_demo', crypt('Pass@123', gen_salt('bf')), 'Lý Minh Đạt', 'Thủ Đức, TP Hồ Chí Minh', '2002-09-21', 'MALE', 'accepted_demo@gmail.com', 'ACTIVE', false, '2026-03-15 14:00:00+07'), -- [P1] lời mời ACCEPTED + friendship
-(17, 'rejected_demo', crypt('Pass@123', gen_salt('bf')), 'Tô Thanh Hà', 'Long Biên, Hà Nội', '2004-01-09', 'FEMALE', 'rejected_demo@gmail.com', 'ACTIVE', false, '2026-04-20 10:30:00+07'), -- [P1] lời mời REJECTED
-(18, 'khac_demo', crypt('Pass@123', gen_salt('bf')), 'Lâm Gia Khả', NULL, '2001-08-08', 'OTHER', 'khac_demo@gmail.com', 'ACTIVE', false, '2026-06-01 08:00:00+07'), -- [P2] giới tính OTHER, địa chỉ trống
-(19, 'tendai_demo', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Hoàng Bảo Thiên Phúc Lộc Thọ Khang Minh Trí Tuệ Quang Huy', 'Căn hộ 12.08, Tòa nhà Sunrise Riverside, Số 2468 Đường Nguyễn Hữu Thọ, Xã Phước Kiển, Huyện Nhà Bè, Thành phố Hồ Chí Minh, Việt Nam (địa chỉ dài để kiểm tra bố cục)', '2000-12-31', 'MALE', 'tendai_demo@gmail.com', 'ACTIVE', false, '2026-08-18 16:00:00+07'), -- [P2] họ tên/địa chỉ dài
-(20, 'nguyenvanan2', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn An', 'Đống Đa, Hà Nội', '2004-06-06', 'MALE', 'nguyenvanan2@gmail.com', 'ACTIVE', false, '2026-10-01 09:00:00+07'), -- [P2] trùng họ tên nguyenvana
-(21, 'nguyenvananh', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Anh', 'Bình Thạnh, TP Hồ Chí Minh', '2003-02-14', 'MALE', 'nguyenvananh@gmail.com', 'ACTIVE', false, '2026-10-01 09:00:00+07'), -- [P2] gần giống, cùng created_at với id 20
+(15, 'chanan_demo', crypt('Pass@123', gen_salt('bf')), 'Châu Ngọc Ân', 'Quận 3, TP Hồ Chí Minh', '2003-03-03', 'FEMALE', 'chanan_demo@gmail.com', 'ACTIVE', 'USER', false, '2026-02-10 09:00:00+07'), -- [P1] đã chặn nguyenvana
+(16, 'accepted_demo', crypt('Pass@123', gen_salt('bf')), 'Lý Minh Đạt', 'Thủ Đức, TP Hồ Chí Minh', '2002-09-21', 'MALE', 'accepted_demo@gmail.com', 'ACTIVE', 'USER', false, '2026-03-15 14:00:00+07'), -- [P1] lời mời ACCEPTED + friendship
+(17, 'rejected_demo', crypt('Pass@123', gen_salt('bf')), 'Tô Thanh Hà', 'Long Biên, Hà Nội', '2004-01-09', 'FEMALE', 'rejected_demo@gmail.com', 'ACTIVE', 'USER', false, '2026-04-20 10:30:00+07'), -- [P1] lời mời REJECTED
+(18, 'khac_demo', crypt('Pass@123', gen_salt('bf')), 'Lâm Gia Khả', NULL, '2001-08-08', 'OTHER', 'khac_demo@gmail.com', 'ACTIVE', 'USER', false, '2026-06-01 08:00:00+07'), -- [P2] giới tính OTHER, địa chỉ trống
+(19, 'tendai_demo', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Hoàng Bảo Thiên Phúc Lộc Thọ Khang Minh Trí Tuệ Quang Huy', 'Căn hộ 12.08, Tòa nhà Sunrise Riverside, Số 2468 Đường Nguyễn Hữu Thọ, Xã Phước Kiển, Huyện Nhà Bè, Thành phố Hồ Chí Minh, Việt Nam (địa chỉ dài để kiểm tra bố cục)', '2000-12-31', 'MALE', 'tendai_demo@gmail.com', 'ACTIVE', 'USER', false, '2026-08-18 16:00:00+07'), -- [P2] họ tên/địa chỉ dài
+(20, 'nguyenvanan2', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn An', 'Đống Đa, Hà Nội', '2004-06-06', 'MALE', 'nguyenvanan2@gmail.com', 'ACTIVE', 'USER', false, '2026-10-01 09:00:00+07'), -- [P2] trùng họ tên nguyenvana
+(21, 'nguyenvananh', crypt('Pass@123', gen_salt('bf')), 'Nguyễn Văn Anh', 'Bình Thạnh, TP Hồ Chí Minh', '2003-02-14', 'MALE', 'nguyenvananh@gmail.com', 'ACTIVE', 'USER', false, '2026-10-01 09:00:00+07'), -- [P2] gần giống, cùng created_at với id 20
 -- [TV3] Người dùng đăng ký trong tháng 11/2026 (A05, A06)
-(22, 'vuhainam', crypt('Pass@123', gen_salt('bf')), 'Vũ Hải Nam', 'Thanh Xuân, Hà Nội', '2004-03-12', 'MALE', 'vuhainam@gmail.com', 'ACTIVE', false, '2026-11-03 09:15:00+07'),
-(23, 'luubaongoc', crypt('Pass@123', gen_salt('bf')), 'Lưu Bảo Ngọc', 'Quận 7, TP Hồ Chí Minh', '2005-07-21', 'FEMALE', 'luubaongoc@gmail.com', 'ACTIVE', false, '2026-11-07 14:40:00+07'),
-(24, 'caothanhtung', crypt('Pass@123', gen_salt('bf')), 'Cao Thanh Tùng', 'Hải Châu, Đà Nẵng', '2003-12-02', 'MALE', 'caothanhtung@gmail.com', 'ACTIVE', false, '2026-11-10 08:05:00+07'),
-(25, 'ngothuha', crypt('Pass@123', gen_salt('bf')), 'Ngô Thu Hà', 'Ninh Kiều, Cần Thơ', '2004-09-30', 'FEMALE', 'ngothuha@gmail.com', 'ACTIVE', false, '2026-11-14 19:20:00+07'),
-(26, 'quachgiahuy', crypt('Pass@123', gen_salt('bf')), 'Quách Gia Huy', 'Biên Hòa, Đồng Nai', '2002-05-17', 'MALE', 'quachgiahuy@gmail.com', 'ACTIVE', false, '2026-11-16 10:30:00+07')
+(22, 'vuhainam', crypt('Pass@123', gen_salt('bf')), 'Vũ Hải Nam', 'Thanh Xuân, Hà Nội', '2004-03-12', 'MALE', 'vuhainam@gmail.com', 'ACTIVE', 'USER', false, '2026-11-03 09:15:00+07'),
+(23, 'luubaongoc', crypt('Pass@123', gen_salt('bf')), 'Lưu Bảo Ngọc', 'Quận 7, TP Hồ Chí Minh', '2005-07-21', 'FEMALE', 'luubaongoc@gmail.com', 'ACTIVE', 'USER', false, '2026-11-07 14:40:00+07'),
+(24, 'caothanhtung', crypt('Pass@123', gen_salt('bf')), 'Cao Thanh Tùng', 'Hải Châu, Đà Nẵng', '2003-12-02', 'MALE', 'caothanhtung@gmail.com', 'ACTIVE', 'USER', false, '2026-11-10 08:05:00+07'),
+(25, 'ngothuha', crypt('Pass@123', gen_salt('bf')), 'Ngô Thu Hà', 'Ninh Kiều, Cần Thơ', '2004-09-30', 'FEMALE', 'ngothuha@gmail.com', 'ACTIVE', 'USER', false, '2026-11-14 19:20:00+07'),
+(26, 'quachgiahuy', crypt('Pass@123', gen_salt('bf')), 'Quách Gia Huy', 'Biên Hòa, Đồng Nai', '2002-05-17', 'MALE', 'quachgiahuy@gmail.com', 'ACTIVE', 'USER', false, '2026-11-16 10:30:00+07')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval('users_id_seq', (SELECT MAX(id) FROM users));

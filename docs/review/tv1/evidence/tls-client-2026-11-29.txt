@@ -1,0 +1,12 @@
+Connected using TLSv1.3
+{"code":"OK","session":{"sessionId":"6f4f1690-2945-496d-9624-a87402eafea9","userId":2,"username":"nguyenvana","role":"USER"}}
+WHOAMI: {"code":"OK","session":{"sessionId":"6f4f1690-2945-496d-9624-a87402eafea9","userId":2,"username":"nguyenvana","role":"USER"}}
+LOGOUT: {"code":"OK"}
+Connected using TLSv1.3
+{"code":"OK","session":{"sessionId":"16dfa994-506d-4c05-8682-bfe14fa47df5","userId":1,"username":"admin","role":"ADMIN"}}
+WHOAMI: {"code":"OK","session":{"sessionId":"16dfa994-506d-4c05-8682-bfe14fa47df5","userId":1,"username":"admin","role":"ADMIN"}}
+LOGOUT: {"code":"OK"}
+Connected using TLSv1.3
+{"code":"OK","session":{"sessionId":"44497109-4ec8-40bb-98ef-2ea67f2330ec","userId":1,"username":"admin","role":"ADMIN"}}
+WHOAMI: {"code":"OK","session":{"sessionId":"44497109-4ec8-40bb-98ef-2ea67f2330ec","userId":1,"username":"admin","role":"ADMIN"}}
+LOGOUT: {"code":"OK"}

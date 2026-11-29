@@ -9,7 +9,8 @@
 
 ## 1. Cấu trúc Multi-Module Maven của dự án
 
-Dự án được tổ chức chuẩn theo mô hình Maven Multi-Module gồm 3 module con:
+Dự án có 3 module V1 (`common`, `user`, `admin`) và module `server` cho nền TLS V2.
+Hướng dẫn keystore, server và client mẫu `LOGIN`: [docs/TLS_LOGIN.md](docs/TLS_LOGIN.md).
 
 ```text
 ChatSystem/
@@ -24,6 +25,10 @@ ChatSystem/
 │       ├── enums/                            (AccountStatus, Gender, ConversationType, GroupRole, v.v.)
 │       ├── mock/                             (MockDatabase singleton & MockDataSeeder tiếng Việt phong phú)
 │       └── ui/                               (AppTheme, AppFont tiếng Việt, FilterBar, DataTable tái sử dụng)
+│
+├── server/                                   (Nền V2: SSLServerSocket, LOGIN, SessionManager; hiện dùng mock)
+│   ├── pom.xml
+│   └── src/main/java/vn/chat/server/          (app, net, session, bus, dao)
 │
 ├── user/                                     (Phân hệ dành cho Người Dùng Client)
 │   ├── pom.xml                               (Phụ thuộc vn.chat:common)

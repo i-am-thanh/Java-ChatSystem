@@ -57,3 +57,6 @@ dist/
 Thumbs.db
 Desktop.ini
 
+# Local TLS private keys and trust material (regenerate with script/create-dev-tls.ps1)
+.tls/
+

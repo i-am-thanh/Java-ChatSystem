@@ -1,0 +1,229 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO]
+[INFO] ChatSystem - Multi-Module Java Chat Application                    [pom]
+[INFO] ChatSystem - Common Library                                        [jar]
+[INFO] ChatSystem - TLS Server                                            [jar]
+[INFO] ChatSystem - User Client App                                       [jar]
+[INFO] ChatSystem - Admin Management App                                  [jar]
+[INFO]
+[INFO] -------------------------< vn.chat:ChatSystem >-------------------------
+[INFO] Building ChatSystem - Multi-Module Java Chat Application 1.0.0     [1/5]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]
+[INFO] --- clean:3.2.0:clean (default-clean) @ ChatSystem ---
+[INFO]
+[INFO] --- install:3.1.4:install (default-install) @ ChatSystem ---
+[INFO] Installing D:\project\Java\Web Chat\pom.xml to C:\Users\Technical Support\.m2\repository\vn\chat\ChatSystem\1.0.0\ChatSystem-1.0.0.pom
+[INFO]
+[INFO] ---------------------------< vn.chat:common >---------------------------
+[INFO] Building ChatSystem - Common Library 1.0.0                         [2/5]
+[INFO]   from common\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.2.0:clean (default-clean) @ common ---
+[INFO] Deleting D:\project\Java\Web Chat\common\target
+[INFO]
+[INFO] --- resources:3.4.0:resources (default-resources) @ common ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\common\src\main\resources
+[INFO]
+[INFO] --- compiler:3.13.0:compile (default-compile) @ common ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 32 source files with javac [debug target 17] to target\classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ common ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\common\src\test\resources
+[INFO]
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ common ---
+[INFO] No sources to compile
+[INFO]
+[INFO] --- surefire:3.5.4:test (default-test) @ common ---
+[INFO] No tests to run.
+[INFO]
+[INFO] --- jar:3.5.0:jar (default-jar) @ common ---
+[INFO] Building jar: D:\project\Java\Web Chat\common\target\common-1.0.0.jar
+[INFO]
+[INFO] --- install:3.1.4:install (default-install) @ common ---
+[INFO] Installing D:\project\Java\Web Chat\common\pom.xml to C:\Users\Technical Support\.m2\repository\vn\chat\common\1.0.0\common-1.0.0.pom
+[INFO] Installing D:\project\Java\Web Chat\common\target\common-1.0.0.jar to C:\Users\Technical Support\.m2\repository\vn\chat\common\1.0.0\common-1.0.0.jar
+[INFO]
+[INFO] ---------------------------< vn.chat:server >---------------------------
+[INFO] Building ChatSystem - TLS Server 1.0.0                             [3/5]
+[INFO]   from server\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.2.0:clean (default-clean) @ server ---
+[INFO] Deleting D:\project\Java\Web Chat\server\target
+[INFO]
+[INFO] --- resources:3.4.0:resources (default-resources) @ server ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\server\src\main\resources
+[INFO]
+[INFO] --- compiler:3.13.0:compile (default-compile) @ server ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 5 source files with javac [debug target 17] to target\classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ server ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\server\src\test\resources
+[INFO]
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ server ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 1 source file with javac [debug target 17] to target\test-classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- surefire:3.5.3:test (default-test) @ server ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running vn.chat.server.TlsLoginTest
+Client connection closed: SocketException
+Client connection closed: SSLException
+Client connection closed: IOException
+Client connection closed: SocketException
+Client connection closed: SSLHandshakeException
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.85 s -- in vn.chat.server.TlsLoginTest
+[INFO]
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO]
+[INFO]
+[INFO] --- jar:3.5.0:jar (default-jar) @ server ---
+[INFO] Building jar: D:\project\Java\Web Chat\server\target\server-1.0.0.jar
+[INFO]
+[INFO] --- install:3.1.4:install (default-install) @ server ---
+[INFO] Installing D:\project\Java\Web Chat\server\pom.xml to C:\Users\Technical Support\.m2\repository\vn\chat\server\1.0.0\server-1.0.0.pom
+[INFO] Installing D:\project\Java\Web Chat\server\target\server-1.0.0.jar to C:\Users\Technical Support\.m2\repository\vn\chat\server\1.0.0\server-1.0.0.jar
+[INFO]
+[INFO] ----------------------------< vn.chat:user >----------------------------
+[INFO] Building ChatSystem - User Client App 1.0.0                        [4/5]
+[INFO]   from user\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.2.0:clean (default-clean) @ user ---
+[INFO] Deleting D:\project\Java\Web Chat\user\target
+[INFO]
+[INFO] --- resources:3.4.0:resources (default-resources) @ user ---
+[INFO] Copying 52 resources from src\main\resources to target\classes
+[INFO]
+[INFO] --- compiler:3.13.0:compile (default-compile) @ user ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 51 source files with javac [debug target 17] to target\classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ user ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\user\src\test\resources
+[INFO]
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ user ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 8 source files with javac [debug target 17] to target\test-classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- surefire:3.5.4:test (default-test) @ user ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running vn.chat.user.bus.FriendListTest
+[INFO] Tests run: 15, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.329 s -- in vn.chat.user.bus.FriendListTest
+[INFO] Running vn.chat.user.bus.FriendRequestTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.204 s -- in vn.chat.user.bus.FriendRequestTest
+[INFO] Running vn.chat.user.bus.PasswordResetTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.996 s -- in vn.chat.user.bus.PasswordResetTest
+[INFO] Running vn.chat.user.bus.ProfileTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.702 s -- in vn.chat.user.bus.ProfileTest
+[INFO] Running vn.chat.user.bus.RegistrationTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.420 s -- in vn.chat.user.bus.RegistrationTest
+[INFO] Running USR-05.01 / USR-03.12 - SpamReportBUS, LlmAssistBUS
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.125 s -- in USR-05.01 / USR-03.12 - SpamReportBUS, LlmAssistBUS
+[INFO] Running User App Starter Smoke Tests
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.045 s -- in User App Starter Smoke Tests
+[INFO] Running vn.chat.user.bus.UserSearchTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.190 s -- in vn.chat.user.bus.UserSearchTest
+[INFO]
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 64, Failures: 0, Errors: 0, Skipped: 0
+[INFO]
+[INFO]
+[INFO] --- jar:3.4.1:jar (default-jar) @ user ---
+[INFO] Building jar: D:\project\Java\Web Chat\user\target\user-1.0.0.jar
+[INFO]
+[INFO] --- install:3.1.4:install (default-install) @ user ---
+[INFO] Installing D:\project\Java\Web Chat\user\pom.xml to C:\Users\Technical Support\.m2\repository\vn\chat\user\1.0.0\user-1.0.0.pom
+[INFO] Installing D:\project\Java\Web Chat\user\target\user-1.0.0.jar to C:\Users\Technical Support\.m2\repository\vn\chat\user\1.0.0\user-1.0.0.jar
+[INFO]
+[INFO] ---------------------------< vn.chat:admin >----------------------------
+[INFO] Building ChatSystem - Admin Management App 1.0.0                   [5/5]
+[INFO]   from admin\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.2.0:clean (default-clean) @ admin ---
+[INFO] Deleting D:\project\Java\Web Chat\admin\target
+[INFO]
+[INFO] --- resources:3.4.0:resources (default-resources) @ admin ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\admin\src\main\resources
+[INFO]
+[INFO] --- compiler:3.13.0:compile (default-compile) @ admin ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 29 source files with javac [debug target 17] to target\classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO] /D:/project/Java/Web Chat/admin/src/main/java/vn/chat/admin/bus/SpamBUS.java: Some input files use or override a deprecated API.
+[INFO] /D:/project/Java/Web Chat/admin/src/main/java/vn/chat/admin/bus/SpamBUS.java: Recompile with -Xlint:deprecation for details.
+[INFO]
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ admin ---
+[INFO] skip non existing resourceDirectory D:\project\Java\Web Chat\admin\src\test\resources
+[INFO]
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ admin ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 5 source files with javac [debug target 17] to target\test-classes
+[WARNING] system modules path not set in conjunction with -source 17
+[INFO]
+[INFO] --- surefire:3.5.4:test (default-test) @ admin ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running Admin App Starter Smoke Tests
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.516 s -- in Admin App Starter Smoke Tests
+[INFO] Running A01 - AdminUserBUS Unit Tests
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.535 s -- in A01 - AdminUserBUS Unit Tests
+[INFO] Running A02 - LoginHistoryBUS Unit Tests
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.085 s -- in A02 - LoginHistoryBUS Unit Tests
+[INFO] Running A04 - SpamBUS
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.582 s -- in A04 - SpamBUS
+[INFO] Running A05-A09 - StatisticsBUS
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.488 s -- in A05-A09 - StatisticsBUS
+[INFO]
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 35, Failures: 0, Errors: 0, Skipped: 0
+[INFO]
+[INFO]
+[INFO] --- jar:3.4.1:jar (default-jar) @ admin ---
+[INFO] Building jar: D:\project\Java\Web Chat\admin\target\admin-1.0.0.jar
+[INFO]
+[INFO] --- install:3.1.4:install (default-install) @ admin ---
+[INFO] Installing D:\project\Java\Web Chat\admin\pom.xml to C:\Users\Technical Support\.m2\repository\vn\chat\admin\1.0.0\admin-1.0.0.pom
+[INFO] Installing D:\project\Java\Web Chat\admin\target\admin-1.0.0.jar to C:\Users\Technical Support\.m2\repository\vn\chat\admin\1.0.0\admin-1.0.0.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for ChatSystem - Multi-Module Java Chat Application 1.0.0:
+[INFO]
+[INFO] ChatSystem - Multi-Module Java Chat Application .... SUCCESS [  2.906 s]
+[INFO] ChatSystem - Common Library ........................ SUCCESS [ 31.504 s]
+[INFO] ChatSystem - TLS Server ............................ SUCCESS [ 24.675 s]
+[INFO] ChatSystem - User Client App ....................... SUCCESS [ 37.128 s]
+[INFO] ChatSystem - Admin Management App .................. SUCCESS [ 16.348 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  01:53 min
+[INFO] Finished at: 2026-11-29T14:23:37+07:00
+[INFO] ------------------------------------------------------------------------

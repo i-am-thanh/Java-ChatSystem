@@ -25,6 +25,7 @@ erDiagram
         bigint id PK
         varchar username UK
         varchar password_hash
+        varchar role "USER hoặc ADMIN; quyền hệ thống"
         varchar full_name
         varchar address
         date date_of_birth

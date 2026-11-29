@@ -20,6 +20,7 @@ public class MockDataSeeder {
         User admin = new User(db.nextUserId(), "admin", "Admin@123", "Quản Trị Viên Hệ Thống",
                 "227 Nguyễn Văn Cừ, Quận 5, TP.HCM", LocalDate.of(1995, 1, 15), Gender.MALE,
                 "admin@chat.vn", AccountStatus.ACTIVE);
+        admin.setRole(UserRole.ADMIN);
         admin.setOnline(true);
         admin.setCreatedAt(LocalDateTime.of(2025, 1, 10, 8, 0));
         db.getUsers().add(admin);

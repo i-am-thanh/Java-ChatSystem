@@ -4,6 +4,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import vn.chat.common.mock.MockDataSeeder;
+import vn.chat.common.mock.MockDatabase;
+import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.model.User;
 
 import java.util.List;
@@ -17,6 +19,7 @@ class AdminBusTest {
 
     @BeforeEach
     void setUp() {
+        MockDatabase.getInstance().clear();
         MockDataSeeder.seedIfEmpty();
         adminUserBUS = new AdminUserBUS();
     }
@@ -30,9 +33,12 @@ class AdminBusTest {
     }
 
     @Test
-    @DisplayName("Khóa tài khoản người dùng thành công")
+    @DisplayName("Khóa tài khoản người dùng thường")
     void testLockUser() {
-        boolean ok = adminUserBUS.lockOrUnlockUser(1L, true);
+        User target = adminUserBUS.getAllUsers().stream()
+                .filter(u -> u.getUsername().equals("nguyenvana")).findFirst().orElseThrow();
+        boolean ok = adminUserBUS.lockOrUnlockUser(target.getId(), true);
         assertTrue(ok, "Thao tác khóa user phải thành công");
+        assertEquals(AccountStatus.LOCKED, target.getStatus());
     }
 }

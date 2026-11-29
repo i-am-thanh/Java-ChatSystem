@@ -60,3 +60,22 @@ Các script không dùng lệnh `\connect` của psql nên chạy được trong
 - `friend_requests`, `spam_reports`: có unique index trên cặp người gửi/nhận khi `status = 'PENDING'`, nên gửi trùng sẽ lỗi `23505` (unique_violation); BUS nên kiểm tra trước để báo lỗi thân thiện.
 - `messages`: tin chưa thu hồi có `recalled_at IS NULL`. Tin bị ẩn với một người nếu nằm trong `message_deletions` của họ hoặc `created_at <= conversation_members.cleared_before`.
 - Đã chạy thử toàn bộ 00 → 90 trên PostgreSQL 16 trống (11/11/2026).
+
+## 5. Quyền hệ thống users.role (29/11/2026)
+
+Schema 01 có `users.role NOT NULL DEFAULT 'USER'`, chỉ nhận `USER` hoặc `ADMIN`.
+Seed 90 ghi role tường minh: admin mẫu là ADMIN, 25 user còn lại là USER.
+Quyền này độc lập với quyền ADMIN trong nhóm chat.
+
+Nếu đã có database V1, không chạy lại script 00 (có lệnh xóa DB). Chạy migration giữ dữ liệu:
+
+```powershell
+psql -U postgres -d chat_system_db -v ON_ERROR_STOP=1 -f 04_users_role.sql
+```
+
+Hoặc mở Query Tool trên database hiện có và chạy nội dung `04_users_role.sql`.
+Migration gán ADMIN cho bản ghi admin demo có đủ id=1, username=admin, email=admin@chat.vn;
+tài khoản khác nhận mặc định USER. Chạy lại migration không xóa dữ liệu.
+Với database mới, cột đã có trong script 01 nên không cần script 04.
+Bổ sung role lần này chưa được chạy trên PostgreSQL thật; xem kiểm tra TLS tại
+[TLS_LOGIN.md](../docs/TLS_LOGIN.md).

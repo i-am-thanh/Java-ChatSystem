@@ -2,6 +2,7 @@ package vn.chat.common.model;
 
 import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.enums.Gender;
+import vn.chat.common.enums.UserRole;
 
 import java.io.Serializable;
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ public class User implements Serializable {
     private Gender gender;
     private String email;
     private AccountStatus status;
+    private UserRole role = UserRole.USER;
     private boolean online;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -117,6 +119,12 @@ public class User implements Serializable {
 
     public void setStatus(AccountStatus status) {
         this.status = status;
+    }
+
+    public UserRole getRole() { return role; }
+
+    public void setRole(UserRole role) {
+        this.role = java.util.Objects.requireNonNull(role);
     }
 
     public boolean isOnline() {
