@@ -57,3 +57,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Heartbeat 30 giây và cô lập lỗi client**: 3/3 test PostgreSQL + TLS qua: giữ phiên khi idle, mất heartbeat xóa phiên/offline; server treo báo EDT một lần; frame dở/quá dài/JSON lỗi/plaintext không ảnh hưởng client tốt. Bằng chứng: [10-heartbeat.txt](review/tv1/evidence/phase1/10-heartbeat.txt).
 
 - **Nối giao diện tài khoản Swing với TLS và PostgreSQL**: 3/3 test PostgreSQL + TLS qua với BUS GUI thật: đăng ký/duplicate/login, sửa hồ sơ, đổi username/mật khẩu, actor từ phiên và ProfilePanel dùng cache trên EDT. Bằng chứng: [11-user-account.txt](review/tv1/evidence/phase1/11-user-account.txt).
+
+- **Nối giao diện bạn bè, lời mời và chặn với server thật**: 2/2 test PostgreSQL + TLS qua với FriendBUS thật: dữ liệu/DTO thời gian, vòng đời lời mời, block/unblock, giả actor không tác dụng, event trên EDT và online/offline hai client. Bằng chứng: [12-user-friend.txt](review/tv1/evidence/phase1/12-user-friend.txt).

@@ -3,6 +3,7 @@ package vn.chat.user.bus;
 import vn.chat.common.model.FriendRequest;
 import vn.chat.common.model.User;
 import vn.chat.user.dao.FriendDAO;
+import vn.chat.user.net.ClientRuntime;
 
 import java.util.List;
 import java.util.Comparator;
@@ -33,6 +34,7 @@ public class FriendBUS {
     public record SearchResult(Person person, Relation relation, long requestId) { }
 
     public List<SearchResult> searchUsers(long actorId, String keyword) {
+        if(ClientRuntime.enabled())return List.of(ClientRuntime.JSON.fromJson(ClientRuntime.call("USER_SEARCH",ClientRuntime.data("keyword",keyword)).get("results"),SearchResult[].class));
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             String term = keyword == null ? "" : keyword.trim();
@@ -51,6 +53,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot loadRequests(long userId) {
+        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_LIST",ClientRuntime.data()),RequestSnapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new RequestSnapshot(invites(friendDAO.findPending(userId, true), true),
@@ -66,6 +69,10 @@ public class FriendBUS {
     }
 
     public RequestSnapshot respond(long actorId, long requestId, boolean accept) {
+        if(ClientRuntime.enabled()){
+            var payload=ClientRuntime.data("requestId",Long.toString(requestId));payload.addProperty("accept",accept);
+            return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_RESPOND",payload),RequestSnapshot.class);
+        }
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             if (!friendDAO.updateReceived(actorId, requestId, accept)) throw new IllegalStateException("Lời mời này không còn khả dụng. Danh sách đã cập nhật.");
@@ -74,6 +81,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot cancelRequest(long actorId, long requestId) {
+        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_CANCEL",ClientRuntime.data("requestId",Long.toString(requestId))),RequestSnapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             if (!friendDAO.cancelSent(actorId, requestId)) throw new IllegalStateException("Lời mời này không còn khả dụng. Danh sách đã cập nhật.");
@@ -82,6 +90,7 @@ public class FriendBUS {
     }
 
     public Snapshot load(long userId) {
+        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_LIST",ClientRuntime.data()),Snapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new Snapshot(people(friendDAO.findFriendsByUserId(userId)), people(friendDAO.findBlockedByUserId(userId)),
@@ -106,6 +115,7 @@ public class FriendBUS {
     }
 
     public Snapshot unblock(long userId, long targetId) {
+        if(ClientRuntime.enabled())return remoteRelationship("USER_UNBLOCK",targetId);
         synchronized (ChatBUS.WRITE_LOCK) {
             validateTarget(userId, targetId);
             if (!friendDAO.unblock(userId, targetId)) throw new IllegalStateException("Chưa thể bỏ chặn. Vui lòng thử lại.");
@@ -127,11 +137,16 @@ public class FriendBUS {
      * Lấy quan hệ bạn bè hai chiều, loại người đã chặn hoặc chặn mình (U05).
      */
     public List<User> getFriends(long userId) {
+        if(ClientRuntime.enabled())return load(userId).friends().stream().map(p->{User u=new User();u.setId(p.id());u.setFullName(p.name());u.setUsername(p.username());u.setOnline(p.online());return u;}).toList();
         synchronized (ChatBUS.WRITE_LOCK) { requireActive(userId); return friendDAO.findFriendsByUserId(userId); }
     }
 
     /** Gửi lời mời V1 sau khi DAO kiểm tra quan hệ, chặn và lời mời trùng. */
     public boolean sendFriendRequest(long senderId, long receiverId) {
+        if(ClientRuntime.enabled()){
+            try{ClientRuntime.call("FRIEND_REQUEST_SEND",ClientRuntime.data("targetId",Long.toString(receiverId)));return true;}
+            catch(ClientRuntime.RemoteFailure e){if(List.of("CONFLICT","INVALID_REQUEST","NOT_FOUND","UNAVAILABLE").contains(e.code()))return false;throw e;}
+        }
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(senderId);
             return friendDAO.insertFriendRequest(senderId, receiverId);
@@ -142,6 +157,7 @@ public class FriendBUS {
      * TODO: [TV1] Hủy kết bạn hoặc chặn người dùng (U08)
      */
     public boolean unfriendOrBlock(long userId, long targetId, boolean block) {
+        if(ClientRuntime.enabled()){remoteRelationship(block?"USER_BLOCK":"FRIEND_REMOVE",targetId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             validateTarget(userId, targetId);
             return friendDAO.removeFriendshipOrBlock(userId, targetId, block);
@@ -150,6 +166,12 @@ public class FriendBUS {
 
     /** Thao tác U08 với kiểm tra dữ liệu mới nhất để tránh báo thành công giả khi kết quả đã cũ. */
     public Snapshot changeRelationship(long userId, long targetId, boolean block) {
+        if(ClientRuntime.enabled()){
+            Snapshot before=load(userId);
+            if(block&&before.blocked().stream().anyMatch(p->p.id()==targetId))throw new AlreadyBlockedException(before);
+            if(before.friends().stream().noneMatch(p->p.id()==targetId))throw new IllegalStateException("Quan hệ bạn bè không còn khả dụng.");
+            return remoteRelationship(block?"USER_BLOCK":"FRIEND_REMOVE",targetId);
+        }
         synchronized (ChatBUS.WRITE_LOCK) {
             validateTarget(userId, targetId);
             Snapshot before = load(userId);
@@ -168,4 +190,5 @@ public class FriendBUS {
         public AlreadyBlockedException(Snapshot snapshot) { super("Người dùng đã được chặn."); this.snapshot = snapshot; }
         public Snapshot snapshot() { return snapshot; }
     }
+    private Snapshot remoteRelationship(String command,long target){return ClientRuntime.JSON.fromJson(ClientRuntime.call(command,ClientRuntime.data("targetId",Long.toString(target))),Snapshot.class);}
 }
