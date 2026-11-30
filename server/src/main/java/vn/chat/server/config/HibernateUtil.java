@@ -50,7 +50,11 @@ public final class HibernateUtil {
             settings.put(AvailableSettings.JAKARTA_JDBC_URL, config.dbUrl());
             settings.put(AvailableSettings.JAKARTA_JDBC_USER, config.dbUsername());
             settings.put(AvailableSettings.JAKARTA_JDBC_PASSWORD, config.dbPassword());
-            settings.put(AvailableSettings.POOL_SIZE, String.valueOf(config.dbPoolSize()));
+            settings.put(AvailableSettings.CONNECTION_PROVIDER, "org.hibernate.hikaricp.internal.HikariCPConnectionProvider");
+            settings.put("hibernate.hikari.maximumPoolSize", String.valueOf(config.dbPoolSize()));
+            settings.put("hibernate.hikari.minimumIdle", "1");
+            settings.put("hibernate.hikari.connectionTimeout", "5000");
+            settings.put("hibernate.hikari.poolName", "ChatMePostgres");
             settings.put(AvailableSettings.SHOW_SQL, String.valueOf(config.dbShowSql()));
             settings.put(AvailableSettings.FORMAT_SQL, String.valueOf(config.dbShowSql()));
             // Schema được quản lý tường minh qua script/00..04, không tự sửa cấu trúc bảng.
