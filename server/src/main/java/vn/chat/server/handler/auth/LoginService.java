@@ -1,0 +1,61 @@
+package vn.chat.server.handler.auth;
+
+import com.google.gson.JsonObject;
+import org.mindrot.jbcrypt.BCrypt;
+import vn.chat.common.enums.AccountStatus;
+import vn.chat.server.config.HibernateUtil;
+import vn.chat.server.dao.account.AccountRepository;
+import vn.chat.server.entity.AccountEntity;
+import vn.chat.server.net.RequestContext;
+import vn.chat.server.session.SessionManager;
+import java.nio.charset.StandardCharsets;
+
+public final class LoginService {
+    private final AccountRepository accounts;
+    private final SessionManager sessions;
+
+    public LoginService(AccountRepository accounts, SessionManager sessions) {
+        this.accounts = accounts; this.sessions = sessions;
+        sessions.onRemoval(identity -> {
+            if (sessions.countForUser(identity.userId()) == 0) accounts.setOnline(identity.userId(), false);
+        });
+    }
+
+    public JsonObject login(RequestContext context, JsonObject payload) {
+        if (context.isAuthenticated()) throw new BusinessError("ALREADY_AUTHENTICATED", "Kết nối đã đăng nhập.");
+        String username = AccountJson.text(payload, "username");
+        String password = AccountJson.text(payload, "password");
+        if (username == null || username.isBlank() || username.trim().length() > 50 || password == null || password.isEmpty())
+            throw new BusinessError("INVALID_REQUEST", "Vui lòng nhập tên đăng nhập và mật khẩu.");
+        AccountEntity candidate = accounts.byUsername(username.trim());
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72 || candidate == null || !BCrypt.checkpw(password, candidate.passwordHash))
+            throw new BusinessError("INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng.");
+        return sessions.withUserLock(candidate.id, () -> {
+            AccountEntity authenticated = HibernateUtil.inTransaction(session -> {
+                AccountEntity account = accounts.locked(session, candidate.id);
+                if (account == null || !account.passwordHash.equals(candidate.passwordHash))
+                    throw new BusinessError("INVALID_CREDENTIALS", "Thông tin đăng nhập đã thay đổi. Vui lòng thử lại.");
+                requireActive(account);
+                account.online = true;
+                return account;
+            });
+            var identity = sessions.open(context.connectionId(), authenticated.id, authenticated.username, authenticated.role);
+            return AccountJson.session(identity, authenticated);
+        });
+    }
+
+    public AccountEntity current(RequestContext context) {
+        var identity = context.session().orElseThrow(() -> new BusinessError("UNAUTHENTICATED", "Vui lòng đăng nhập."));
+        AccountEntity account = accounts.byId(identity.userId());
+        if (account == null || account.status != AccountStatus.ACTIVE) {
+            sessions.remove(context.connectionId());
+            throw new BusinessError("LOCKED_ACCOUNT", "Tài khoản hiện không thể thực hiện thao tác này.");
+        }
+        return account;
+    }
+
+    public static void requireActive(AccountEntity account) {
+        if (account == null || account.status != AccountStatus.ACTIVE)
+            throw new BusinessError("LOCKED_ACCOUNT", "Tài khoản đã bị khóa.");
+    }
+}

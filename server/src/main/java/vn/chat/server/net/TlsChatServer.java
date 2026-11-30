@@ -41,6 +41,11 @@ public final class TlsChatServer implements AutoCloseable {
     private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     /** Giữ chữ ký khởi tạo Mốc 0 cho TlsLoginTest; tự tạo Dispatcher mặc định. */
+    public TlsChatServer(SSLContext context, InetAddress address, int port, SessionManager sessions,
+                         Dispatcher dispatcher) throws IOException {
+        this(context, address, port, null, sessions, dispatcher);
+    }
+
     public TlsChatServer(SSLContext context, InetAddress address, int port, AuthBUS auth,
                          SessionManager sessions) throws IOException {
         this(context, address, port, auth, sessions, Dispatcher.createDefault(auth, sessions));
@@ -163,6 +168,10 @@ public final class TlsChatServer implements AutoCloseable {
         }
 
         // Làn 2: Tương thích ngược tạm thời cho TlsAuthClient / TlsLoginTest Mốc 0 (JSON phẳng không có "type")
+        if (auth == null) {
+            channel.write(Packet.error("unknown", ErrorCodes.INVALID_REQUEST, "Server Phase 1 yêu cầu Packet V2.").toJsonObject());
+            return;
+        }
         AuthResponse response;
         try {
             AuthRequest request = parsed == null ? null : gson.fromJson(parsed, AuthRequest.class);

@@ -1,0 +1,47 @@
+package vn.chat.server.app;
+
+import com.google.gson.JsonObject;
+import vn.chat.common.enums.UserRole;
+import vn.chat.common.protocol.*;
+import vn.chat.server.dao.account.AccountRepository;
+import vn.chat.server.handler.auth.*;
+import vn.chat.server.net.*;
+import vn.chat.server.session.SessionManager;
+import java.time.Instant;
+
+/** Điểm ghép TV1 vào Dispatcher của Thành; không đăng ký nghiệp vụ chat/Admin của thành viên khác. */
+public final class Phase1Application {
+    private final SessionManager sessions = new SessionManager();
+    private final AccountRepository accounts = new AccountRepository();
+    private final LoginService login = new LoginService(accounts, sessions);
+    private final Dispatcher dispatcher = new Dispatcher();
+
+    public Phase1Application() {
+        dispatcher.registerPublic(Commands.PING, (ctx, request) -> {
+            JsonObject result = new JsonObject(); result.addProperty("pong", true);
+            result.addProperty("serverTime", Instant.now().toString()); return Packet.ok(request.id(), result);
+        });
+        dispatcher.registerPublic(Commands.LOGIN, safe((ctx, request) -> Packet.ok(request.id(), login.login(ctx, request.payload()))));
+        dispatcher.registerAuthenticated(Commands.WHOAMI, safe((ctx, request) ->
+                Packet.ok(request.id(), AccountJson.session(ctx.requireSession(), login.current(ctx)))));
+        dispatcher.registerPublic(Commands.LOGOUT, (ctx, request) -> {
+            sessions.remove(ctx.connectionId()); JsonObject result = new JsonObject(); result.addProperty("loggedOut", true);
+            return Packet.ok(request.id(), result);
+        });
+        dispatcher.registerAdmin(Commands.ADMIN_PING, safe((ctx, request) -> {
+            var account = login.current(ctx);
+            if (account.role != UserRole.ADMIN) throw new BusinessError("FORBIDDEN", "Yêu cầu quyền quản trị.");
+            JsonObject result = new JsonObject(); result.addProperty("ok", true); result.addProperty("role", account.role.name());
+            return Packet.ok(request.id(), result);
+        }));
+    }
+
+    public static RequestHandler safe(RequestHandler handler) {
+        return (context, request) -> {
+            try { return handler.handle(context, request); }
+            catch (BusinessError error) { return Packet.error(request.id(), error.code(), error.getMessage()); }
+        };
+    }
+    public Dispatcher dispatcher() { return dispatcher; }
+    public SessionManager sessions() { return sessions; }
+}

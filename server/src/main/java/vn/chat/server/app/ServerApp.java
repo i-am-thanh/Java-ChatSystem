@@ -1,12 +1,9 @@
 package vn.chat.server.app;
 
-import vn.chat.common.mock.MockDatabase;
-import vn.chat.common.mock.MockDataSeeder;
 import vn.chat.common.net.TlsContexts;
-import vn.chat.server.bus.AuthBUS;
 import vn.chat.server.config.AppConfig;
-import vn.chat.server.dao.AuthDAO;
-import vn.chat.server.net.Dispatcher;
+import vn.chat.server.config.HibernateUtil;
+import vn.chat.server.entity.AccountEntity;
 import vn.chat.server.net.TlsChatServer;
 import vn.chat.server.session.SessionManager;
 
@@ -33,26 +30,27 @@ public final class ServerApp {
             Arrays.fill(password, '\0');
         }
 
-        // Mốc 0: tạm dùng MockDataSeeder cho AuthDAO; Giai đoạn 1 chuyển sang HibernateUtil.init(config)
-        MockDataSeeder.seedIfEmpty();
-        SessionManager sessions = new SessionManager();
-        AuthBUS auth = new AuthBUS(new AuthDAO(MockDatabase.getInstance()), sessions);
-        Dispatcher dispatcher = Dispatcher.createDefault(auth, sessions);
+        HibernateUtil.registerEntity(AccountEntity.class);
+        HibernateUtil.init(config);
+        HibernateUtil.inTransaction(session -> {
+            session.createMutationQuery("update AccountEntity set online=false").executeUpdate(); return null;
+        });
+        Phase1Application application = new Phase1Application();
 
         try (TlsChatServer server = new TlsChatServer(context, InetAddress.getByName(host), port,
-                auth, sessions, dispatcher)) {
+                application.sessions(), application.dispatcher())) {
             Thread shutdown = new Thread(() -> {
                 try { server.close(); } catch (java.io.IOException ignored) { }
             }, "chatme-shutdown");
             Runtime.getRuntime().addShutdownHook(shutdown);
             try {
-                System.out.println("ChatMe TLS server (V2 Phase 0) listening on " + host + ":" + server.port()
+                System.out.println("ChatMe TLS server (V2 PostgreSQL) listening on " + host + ":" + server.port()
                         + " [" + config + "]");
                 server.serve();
             } finally {
                 try { Runtime.getRuntime().removeShutdownHook(shutdown); }
                 catch (IllegalStateException ignored) { }
             }
-        }
+        } finally { HibernateUtil.shutdown(); }
     }
 }

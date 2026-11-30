@@ -37,3 +37,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - Các sửa đổi ở ServerApp/Dispatcher/common/navigation phục vụ ghép TV1 được ghi rõ trong tài liệu này.
 - Mỗi đầu việc có một dòng AI log riêng và commit `[Vy] <type>(module): ...` sau kiểm tra.
 - Mẫu UI V1 và kiểm thử mock cũ dùng riêng cho preview/test; đường chạy Phase 1 của TV1 dùng server.
+
+- **Đăng nhập BCrypt và phiên PostgreSQL**: 4/4 test TLS + PostgreSQL qua: đúng/sai/khóa, giả role/userId, nhiều phiên và dữ liệu không phụ thuộc mock. Bằng chứng: [02-login.txt](review/tv1/evidence/phase1/02-login.txt).

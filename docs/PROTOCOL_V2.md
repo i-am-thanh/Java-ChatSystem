@@ -117,3 +117,13 @@ Các lệnh Giai đoạn 1–2 đã khai báo hằng số sẵn trong `vn.chat.c
   - Nếu JSON có trường `"type"` → xử lý qua **`Dispatcher`** theo chuẩn V2 này.
   - Nếu JSON không có `"type"` → tạm giữ nhánh cũ (`AuthRequest` → `AuthBUS` → `AuthResponse`) để 12 test `TlsLoginTest` và `run-tls.ps1` của TV1 không bị gián đoạn.
 - Khi TV1 chuyển hoàn toàn sang `ServerConnection` + `Packet` ở Giai đoạn 1, nhánh legacy này sẽ được gỡ bỏ.
+
+## 7. TV1 Phase 1 — đăng nhập PostgreSQL
+
+ServerApp Phase 1 dùng Hibernate/PostgreSQL, không khởi tạo mock. LOGIN nhận username/password
+và trả `payload.session` như Mốc 0, bổ sung `payload.user` là hồ sơ an toàn, không có password/hash.
+WHOAMI trả cùng cấu trúc từ dữ liệu tài khoản hiện tại. Role do server đọc từ database.
+LOGOUT xóa đúng phiên của kết nối; chỉ chuyển offline khi không còn phiên nào của tài khoản.
+Username được trim/so sánh không phân biệt hoa thường. BCrypt kiểm tra nguyên mật khẩu;
+mật khẩu quá 72 byte UTF-8 bị từ chối để tránh cắt ngầm. Tài khoản LOCKED bị chặn.
+Làn JSON phẳng chỉ còn phục vụ bộ kiểm tra mock Mốc 0; đường chạy server thật chỉ nhận Packet V2.
