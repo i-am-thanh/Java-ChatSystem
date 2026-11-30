@@ -157,3 +157,6 @@ Mỗi LOGIN thành công ghi đúng một login_history và một app_open_event
 với cập nhật online. IP lấy từ socket, không lấy từ payload; deviceInfo được giới hạn 255 ký tự.
 LOGIN sai/LOCKED/lặp trên phiên đã xác thực không tạo dòng mới. Nếu ghi một bảng lỗi thì rollback
 cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOUT không tạo sự kiện mở app.
+
+### TV1 Phase 1 — đọc social
+`FRIEND_LIST`, `BLOCK_LIST` trả `{friends:Person[],blocked:Person[],incoming:number}` của phiên hiện tại. `USER_SEARCH {keyword}` trả `{results:[{person,relation,requestId}]}` (tối đa 50); Person gồm id/name/username/online, relation NONE/FRIEND/SENT/RECEIVED. Tìm username chứa chuỗi literal hoặc email chính xác, không phân biệt hoa thường; ẩn tài khoản khóa và block cả hai chiều. Không nhận actorId từ client.

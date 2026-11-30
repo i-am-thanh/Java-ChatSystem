@@ -47,3 +47,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Đổi mật khẩu BCrypt trên PostgreSQL**: 2/2 test TLS + PostgreSQL qua: hash mới lưu thật, mật khẩu cũ không đăng nhập được, không đổi tài khoản khác; sai mật khẩu/yếu/không khớp/quá byte không ghi dữ liệu. Bằng chứng: [05-password.txt](review/tv1/evidence/phase1/05-password.txt).
 
 - **Ghi lịch sử đăng nhập và sự kiện mở ứng dụng**: 2/2 test PostgreSQL + TLS qua: mỗi đăng nhập thành công đúng một cặp bản ghi; sai/khóa không ghi; trigger giả lỗi app_open xác nhận rollback lịch sử, online và không tạo phiên. Bằng chứng: [06-login-audit.txt](review/tv1/evidence/phase1/06-login-audit.txt).
+
+- **Danh sách bạn bè và tìm người trên PostgreSQL**: 2/2 test PostgreSQL + TLS qua: dữ liệu thật, chống giả userId, quan hệ, block, email và wildcard/SQL injection. Bằng chứng: [07-friends.txt](review/tv1/evidence/phase1/07-friends.txt).
