@@ -30,7 +30,7 @@ public final class ClientRuntime {
         State(Settings settings){this.settings=settings;}
         synchronized ServerConnection connection()throws Exception{
             if(closed)throw new CancellationException();
-            if(connection!=null&&connection.isOpen())return connection;
+            if(connection!=null)return connection; // Kết nối cũ phải qua logout/login; không tự gửi lại mutation.
             ServerConnection connected=ServerConnection.connect(settings.tls.call(),settings.host,settings.port).get(16,TimeUnit.SECONDS);
             if(closed){connected.close();throw new CancellationException();}
             connection=connected;
@@ -74,7 +74,7 @@ public final class ClientRuntime {
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();
-                if(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED")){state.user=null;emit("ACCOUNT_LOCKED");}
+                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED"))){state.user=null;emit("ACCOUNT_LOCKED");}
                 throw new RemoteFailure(code,response.error().message());
             }
             if(!command.equals("REGISTER")&&response.payload().has("user"))state.user=response.payload().getAsJsonObject("user").deepCopy();

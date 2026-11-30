@@ -59,3 +59,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Nối giao diện tài khoản Swing với TLS và PostgreSQL**: 3/3 test PostgreSQL + TLS qua với BUS GUI thật: đăng ký/duplicate/login, sửa hồ sơ, đổi username/mật khẩu, actor từ phiên và ProfilePanel dùng cache trên EDT. Bằng chứng: [11-user-account.txt](review/tv1/evidence/phase1/11-user-account.txt).
 
 - **Nối giao diện bạn bè, lời mời và chặn với server thật**: 2/2 test PostgreSQL + TLS qua với FriendBUS thật: dữ liệu/DTO thời gian, vòng đời lời mời, block/unblock, giả actor không tác dụng, event trên EDT và online/offline hai client. Bằng chứng: [12-user-friend.txt](review/tv1/evidence/phase1/12-user-friend.txt).
+
+- **Xác minh luồng Swing thật và ổn định phiên client**: 1/1 test Swing đầu cuối qua trên Windows: UI còn phản hồi, hồ sơ lưu DB, gửi/nhận lời mời hai client, danh sách bạn cập nhật và đăng xuất offline; đã xem hai ảnh render. Bằng chứng: [13-swing.txt](review/tv1/evidence/phase1/13-swing.txt).
