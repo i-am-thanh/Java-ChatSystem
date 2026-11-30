@@ -43,3 +43,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Đăng ký tài khoản PostgreSQL**: 3/3 test TLS + PostgreSQL qua: đăng ký/đăng nhập lại, password hash không lộ, validation/đồng ý điều khoản, duplicate và đăng ký đồng thời chỉ tạo một tài khoản. Bằng chứng: [03-registration.txt](review/tv1/evidence/phase1/03-registration.txt).
 
 - **Hồ sơ cá nhân và đổi username trên server**: 3/3 test TLS + PostgreSQL qua: sửa hồ sơ không nâng role/đổi tài khoản khác, validation/duplicate không ghi dở, đổi username và đăng nhập lại bằng tên mới. Bằng chứng: [04-profile.txt](review/tv1/evidence/phase1/04-profile.txt).
+
+- **Đổi mật khẩu BCrypt trên PostgreSQL**: 2/2 test TLS + PostgreSQL qua: hash mới lưu thật, mật khẩu cũ không đăng nhập được, không đổi tài khoản khác; sai mật khẩu/yếu/không khớp/quá byte không ghi dữ liệu. Bằng chứng: [05-password.txt](review/tv1/evidence/phase1/05-password.txt).

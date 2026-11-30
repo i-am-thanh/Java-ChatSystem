@@ -20,6 +20,18 @@ public final class ProfileService {
         JsonObject result=new JsonObject();result.add("user",AccountJson.user(account));return result;
     }
     public JsonObject get(RequestContext context){return result(login.current(context));}
+    public JsonObject password(RequestContext context,JsonObject payload){
+        long id=login.current(context).id;
+        String current=AccountJson.text(payload,"currentPassword");
+        String next=AccountRules.password(payload,"newPassword");
+        if(!next.equals(AccountJson.text(payload,"confirmation")))throw new BusinessError("INVALID_REQUEST","Mật khẩu xác nhận chưa khớp.");
+        String hash=org.mindrot.jbcrypt.BCrypt.hashpw(next,org.mindrot.jbcrypt.BCrypt.gensalt(12));
+        return HibernateUtil.inTransaction(session->{
+            AccountEntity account=accounts.locked(session,id);LoginService.requireActive(account);
+            if(!AccountRules.matches(current,account.passwordHash))throw new BusinessError("WRONG_PASSWORD","Mật khẩu hiện tại không đúng.");
+            account.passwordHash=hash;account.updatedAt=Instant.now();session.flush();return result(account);
+        });
+    }
     public JsonObject update(RequestContext context,JsonObject payload){
         long id=login.current(context).id;
         String name=AccountRules.required(payload,"fullName",100),email=AccountRules.email(payload);

@@ -22,6 +22,7 @@ public final class Phase1Application {
         dispatcher.registerAuthenticated(Commands.PROFILE_GET, safe((ctx, req) -> Packet.ok(req.id(), profile.get(ctx))));
         dispatcher.registerAuthenticated(Commands.PROFILE_UPDATE, safe((ctx, req) -> Packet.ok(req.id(), profile.update(ctx, req.payload()))));
         dispatcher.registerAuthenticated(Commands.USERNAME_CHANGE, safe((ctx, req) -> Packet.ok(req.id(), profile.username(ctx, req.payload()))));
+        dispatcher.registerAuthenticated(Commands.PASSWORD_CHANGE, safe((ctx, req) -> Packet.ok(req.id(), profile.password(ctx, req.payload()))));
         dispatcher.registerPublic(Commands.REGISTER, safe((ctx, request) ->
                 Packet.ok(request.id(), registration.register(request.payload()))));
         dispatcher.registerPublic(Commands.PING, (ctx, request) -> {

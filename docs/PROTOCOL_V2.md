@@ -143,3 +143,10 @@ USERNAME_CHANGE nhận username/currentPassword, và `commit` boolean (mặc đ�
 `commit=false` chỉ kiểm tra trước hộp xác nhận. Mọi thao tác lấy userId từ phiên, bỏ qua userId/role/status
 do client gửi. Trả `payload.user`; cập nhật username sẽ cập nhật snapshot của các phiên hiện có.
 Lỗi bổ sung: DUPLICATE_EMAIL, DUPLICATE_USERNAME, WRONG_PASSWORD, UNCHANGED.
+
+### PASSWORD_CHANGE (Authenticated)
+
+Payload: currentPassword, newPassword, confirmation. Kiểm tra mật khẩu hiện tại bằng BCrypt,
+kiểm tra độ mạnh và giới hạn 72 byte UTF-8 của mật khẩu mới; ghi hash cost 12 trong transaction.
+Trả `payload.user` không chứa mật khẩu/hash. Các phiên hiện có được giữ; những lần LOGIN tiếp theo
+phải dùng mật khẩu mới. Không nhận userId hoặc password_hash từ client.
