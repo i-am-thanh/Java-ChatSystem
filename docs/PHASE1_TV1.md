@@ -45,3 +45,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Hồ sơ cá nhân và đổi username trên server**: 3/3 test TLS + PostgreSQL qua: sửa hồ sơ không nâng role/đổi tài khoản khác, validation/duplicate không ghi dở, đổi username và đăng nhập lại bằng tên mới. Bằng chứng: [04-profile.txt](review/tv1/evidence/phase1/04-profile.txt).
 
 - **Đổi mật khẩu BCrypt trên PostgreSQL**: 2/2 test TLS + PostgreSQL qua: hash mới lưu thật, mật khẩu cũ không đăng nhập được, không đổi tài khoản khác; sai mật khẩu/yếu/không khớp/quá byte không ghi dữ liệu. Bằng chứng: [05-password.txt](review/tv1/evidence/phase1/05-password.txt).
+
+- **Ghi lịch sử đăng nhập và sự kiện mở ứng dụng**: 2/2 test PostgreSQL + TLS qua: mỗi đăng nhập thành công đúng một cặp bản ghi; sai/khóa không ghi; trigger giả lỗi app_open xác nhận rollback lịch sử, online và không tạo phiên. Bằng chứng: [06-login-audit.txt](review/tv1/evidence/phase1/06-login-audit.txt).

@@ -19,16 +19,24 @@ public final class RequestContext {
     private final UUID connectionId;
     private final SessionManager sessions;
     private final Consumer<Packet> eventSender;
+    private final String remoteAddress;
 
     public RequestContext(UUID connectionId, SessionManager sessions, Consumer<Packet> eventSender) {
+        this(connectionId, sessions, eventSender, "127.0.0.1");
+    }
+
+    public RequestContext(UUID connectionId, SessionManager sessions, Consumer<Packet> eventSender, String remoteAddress) {
         this.connectionId = Objects.requireNonNull(connectionId, "connectionId");
         this.sessions = Objects.requireNonNull(sessions, "sessions");
         this.eventSender = eventSender == null ? ignored -> { } : eventSender;
+        this.remoteAddress = Objects.requireNonNull(remoteAddress);
     }
 
     public UUID connectionId() {
         return connectionId;
     }
+
+    public String remoteAddress() { return remoteAddress; }
 
     public SessionManager sessions() {
         return sessions;

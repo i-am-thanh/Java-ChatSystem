@@ -5,6 +5,7 @@ import org.mindrot.jbcrypt.BCrypt;
 import vn.chat.common.enums.AccountStatus;
 import vn.chat.server.config.HibernateUtil;
 import vn.chat.server.dao.account.AccountRepository;
+import vn.chat.server.dao.account.LoginAudit;
 import vn.chat.server.entity.AccountEntity;
 import vn.chat.server.net.RequestContext;
 import vn.chat.server.session.SessionManager;
@@ -25,6 +26,9 @@ public final class LoginService {
         if (context.isAuthenticated()) throw new BusinessError("ALREADY_AUTHENTICATED", "Kết nối đã đăng nhập.");
         String username = AccountJson.text(payload, "username");
         String password = AccountJson.text(payload, "password");
+        String requestedDevice = AccountJson.text(payload, "deviceInfo");
+        String device = requestedDevice == null || requestedDevice.isBlank() ? "ChatMe TLS client" : requestedDevice.trim();
+        if (device.length() > 255) throw new BusinessError("INVALID_REQUEST", "Thông tin thiết bị quá dài.");
         if (username == null || username.isBlank() || username.trim().length() > 50 || password == null || password.isEmpty())
             throw new BusinessError("INVALID_REQUEST", "Vui lòng nhập tên đăng nhập và mật khẩu.");
         AccountEntity candidate = accounts.byUsername(username.trim());
@@ -37,6 +41,7 @@ public final class LoginService {
                     throw new BusinessError("INVALID_CREDENTIALS", "Thông tin đăng nhập đã thay đổi. Vui lòng thử lại.");
                 requireActive(account);
                 account.online = true;
+                LoginAudit.record(session, account, context.remoteAddress(), device);
                 return account;
             });
             var identity = sessions.open(context.connectionId(), authenticated.id, authenticated.username, authenticated.role);

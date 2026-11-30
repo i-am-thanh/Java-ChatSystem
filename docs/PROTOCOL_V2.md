@@ -150,3 +150,10 @@ Payload: currentPassword, newPassword, confirmation. Kiểm tra mật khẩu hi�
 kiểm tra độ mạnh và giới hạn 72 byte UTF-8 của mật khẩu mới; ghi hash cost 12 trong transaction.
 Trả `payload.user` không chứa mật khẩu/hash. Các phiên hiện có được giữ; những lần LOGIN tiếp theo
 phải dùng mật khẩu mới. Không nhận userId hoặc password_hash từ client.
+
+### Lịch sử đăng nhập và sự kiện mở app
+
+Mỗi LOGIN thành công ghi đúng một login_history và một app_open_events trong cùng transaction
+với cập nhật online. IP lấy từ socket, không lấy từ payload; deviceInfo được giới hạn 255 ký tự.
+LOGIN sai/LOCKED/lặp trên phiên đã xác thực không tạo dòng mới. Nếu ghi một bảng lỗi thì rollback
+cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOUT không tạo sự kiện mở app.

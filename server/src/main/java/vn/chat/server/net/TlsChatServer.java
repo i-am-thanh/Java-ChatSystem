@@ -125,7 +125,7 @@ public final class TlsChatServer implements AutoCloseable {
             JsonLineChannel channel = new JsonLineChannel(socket);
             channels.put(connectionId, channel);
             RequestContext context = new RequestContext(connectionId, sessions,
-                    event -> sendEvent(connectionId, event));
+                    event -> sendEvent(connectionId, event), socket.getInetAddress().getHostAddress());
             for (String line; (line = channel.read()) != null;) {
                 handleLine(connectionId, context, channel, line);
             }
