@@ -166,3 +166,6 @@ cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOU
 
 ### TV1 Phase 1 — hủy bạn/chặn
 `FRIEND_REMOVE`, `USER_BLOCK`, `USER_UNBLOCK` nhận `{targetId}` và trả Snapshot như FRIEND_LIST. USER_BLOCK lặp lại an toàn, xóa friendship và pending hai chiều trong cùng transaction. USER_UNBLOCK chỉ xóa block do actor tạo và không khôi phục bạn. FRIEND_REMOVE quan hệ không còn tồn tại trả CONFLICT. Khóa cặp account dùng chung với xử lý lời mời để ngăn accept đồng thời với block để lại friendship.
+
+### TV1 Phase 1 — heartbeat
+ClientHeartbeat gửi PING mỗi 10 giây, hết 30 giây không có pong thì đóng kết nối và báo lỗi một lần trên Swing EDT. Server đóng kết nối sau 30 giây không nhận frame hoàn chỉnh (watchdog độc lập chống gửi nhỏ giọt); handshake có 10 giây. Phiên được xóa, trạng thái offline sau kết nối cuối. Timeout rút ngắn chỉ dùng trong test.

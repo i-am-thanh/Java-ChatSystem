@@ -13,7 +13,7 @@ import java.util.UUID;
 import java.util.concurrent.*;
 
 public abstract class PostgresServerSupport extends PostgresTestSupport {
-    private static SSLContext serverContext, trustedContext;
+    protected static SSLContext serverContext, trustedContext;
     protected Phase1Application application;
     protected TlsChatServer server;
     private ExecutorService acceptor;
@@ -45,7 +45,7 @@ public abstract class PostgresServerSupport extends PostgresTestSupport {
     @BeforeEach void startServer() throws Exception {
         application = new Phase1Application();
         server = new TlsChatServer(serverContext,InetAddress.getByName("127.0.0.1"),0,
-                application.sessions(),application.dispatcher());
+                null,application.sessions(),application.dispatcher(),idleTimeout());
         application.eventSink(server::sendEventToUser);
         acceptor=Executors.newSingleThreadExecutor();
         serving=acceptor.submit(()->{server.serve();return null;});
@@ -59,6 +59,7 @@ public abstract class PostgresServerSupport extends PostgresTestSupport {
     protected ServerConnection client() throws Exception {
         return ServerConnection.connect(trustedContext,"localhost",server.port()).get(5,TimeUnit.SECONDS);
     }
+    protected java.time.Duration idleTimeout(){return java.time.Duration.ofSeconds(30);}
     protected static JsonObject data(String... values) {
         JsonObject json=new JsonObject();
         for(int i=0;i<values.length;i+=2)json.addProperty(values[i],values[i+1]);

@@ -53,3 +53,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Vòng đời lời mời kết bạn trên PostgreSQL**: 2/2 test PostgreSQL + TLS qua: quyền sở hữu, request cũ, accept/reject/cancel, validation và gửi ngược chiều đồng thời chỉ có một pending. Bằng chứng: [08-requests.txt](review/tv1/evidence/phase1/08-requests.txt).
 
 - **Hủy kết bạn, chặn và bỏ chặn nguyên tử**: 3/3 test PostgreSQL + TLS qua: chặn hai chiều, lặp lại, bỏ chặn không khôi phục; trigger lỗi rollback friendship; accept/block đồng thời không để lại bạn. Bằng chứng: [09-block.txt](review/tv1/evidence/phase1/09-block.txt).
+
+- **Heartbeat 30 giây và cô lập lỗi client**: 3/3 test PostgreSQL + TLS qua: giữ phiên khi idle, mất heartbeat xóa phiên/offline; server treo báo EDT một lần; frame dở/quá dài/JSON lỗi/plaintext không ảnh hưởng client tốt. Bằng chứng: [10-heartbeat.txt](review/tv1/evidence/phase1/10-heartbeat.txt).

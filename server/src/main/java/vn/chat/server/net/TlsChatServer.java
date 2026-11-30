@@ -38,6 +38,11 @@ public final class TlsChatServer implements AutoCloseable {
     private final ExecutorService workers = new ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS,
             new SynchronousQueue<>(), new ThreadPoolExecutor.AbortPolicy());
     private final AtomicBoolean serving = new AtomicBoolean();
+    private final ConcurrentHashMap<UUID,Long> deadlines=new ConcurrentHashMap<>();
+    private final long idleNanos;
+    private final ScheduledExecutorService watchdog=Executors.newSingleThreadScheduledExecutor(task->{
+        Thread thread=new Thread(task,"tls-idle-watchdog");thread.setDaemon(true);return thread;
+    });
     private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 
     /** Giữ chữ ký khởi tạo Mốc 0 cho TlsLoginTest; tự tạo Dispatcher mặc định. */
@@ -53,6 +58,13 @@ public final class TlsChatServer implements AutoCloseable {
 
     public TlsChatServer(SSLContext context, InetAddress address, int port, AuthBUS auth,
                          SessionManager sessions, Dispatcher dispatcher) throws IOException {
+        this(context,address,port,auth,sessions,dispatcher,java.time.Duration.ofSeconds(30));
+    }
+    /** Timeout tùy biến dành cho kiểm thử; production mặc định 30 giây. */
+    public TlsChatServer(SSLContext context, InetAddress address, int port, AuthBUS auth,
+                         SessionManager sessions, Dispatcher dispatcher,java.time.Duration idleTimeout) throws IOException {
+        idleNanos=idleTimeout.toNanos();
+        if(idleNanos<=0)throw new IllegalArgumentException("Positive idle timeout required");
         this.auth = auth;
         this.sessions = sessions;
         this.dispatcher = dispatcher;
@@ -60,7 +72,13 @@ public final class TlsChatServer implements AutoCloseable {
         try {
             listener.setEnabledProtocols(new String[]{"TLSv1.3", "TLSv1.2"});
             listener.bind(new InetSocketAddress(address, port));
+            long interval=Math.max(10,Math.min(1000,idleTimeout.toMillis()/4));
+            watchdog.scheduleAtFixedRate(()->{
+                long now=System.nanoTime();
+                deadlines.forEach((id,deadline)->{if(now-deadline>=0){SSLSocket socket=connections.get(id);if(socket!=null)try{socket.close();}catch(IOException ignored){}}});
+            },interval,interval,TimeUnit.MILLISECONDS);
         } catch (IOException | RuntimeException e) {
+            watchdog.shutdownNow();
             listener.close();
             throw e;
         }
@@ -111,6 +129,7 @@ public final class TlsChatServer implements AutoCloseable {
             catch (IOException e) { if (listener.isClosed()) return; else throw e; }
             UUID connectionId = UUID.randomUUID();
             connections.put(connectionId, socket);
+            deadlines.put(connectionId,System.nanoTime()+TimeUnit.SECONDS.toNanos(10));
             if (listener.isClosed()) { discard(connectionId, socket); return; }
             try { workers.execute(() -> handle(connectionId, socket)); }
             catch (RejectedExecutionException e) { discard(connectionId, socket); }
@@ -121,12 +140,14 @@ public final class TlsChatServer implements AutoCloseable {
         try (socket) {
             socket.setSoTimeout(10_000);
             socket.startHandshake();
-            socket.setSoTimeout(30_000);
+            socket.setSoTimeout(0); // Watchdog giới hạn cả frame gửi nhỏ giọt, không chỉ từng read().
+            deadlines.put(connectionId,System.nanoTime()+idleNanos);
             JsonLineChannel channel = new JsonLineChannel(socket);
             channels.put(connectionId, channel);
             RequestContext context = new RequestContext(connectionId, sessions,
                     event -> sendEvent(connectionId, event), socket.getInetAddress().getHostAddress());
             for (String line; (line = channel.read()) != null;) {
+                deadlines.put(connectionId,System.nanoTime()+idleNanos);
                 handleLine(connectionId, context, channel, line);
             }
         } catch (IOException | RuntimeException e) {
@@ -141,7 +162,8 @@ public final class TlsChatServer implements AutoCloseable {
         try {
             parsed = gson.fromJson(line, JsonElement.class);
         } catch (JsonParseException | IllegalStateException e) {
-            channel.write(AuthResponse.of(AuthResponse.Code.INVALID_REQUEST));
+            if(auth==null)channel.write(Packet.error("unknown",ErrorCodes.INVALID_REQUEST,"JSON không hợp lệ.").toJsonObject());
+            else channel.write(AuthResponse.of(AuthResponse.Code.INVALID_REQUEST));
             return;
         }
 
@@ -192,15 +214,17 @@ public final class TlsChatServer implements AutoCloseable {
     }
 
     private void discard(UUID id, SSLSocket socket) {
+        deadlines.remove(id);
         channels.remove(id);
+        try { socket.close(); } catch (IOException ignored) { }
         sessions.remove(id);
         connections.remove(id);
-        try { socket.close(); } catch (IOException ignored) { }
     }
 
     @Override public void close() throws IOException {
         try { listener.close(); }
         finally {
+            watchdog.shutdownNow();
             connections.forEach(this::discard);
             workers.shutdownNow();
             try { workers.awaitTermination(5, TimeUnit.SECONDS); }
