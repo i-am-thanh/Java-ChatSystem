@@ -67,6 +67,22 @@ public final class FriendService {
         });changed(actor,target,"FRIEND_UPDATED");return result;
     }
     private static BusinessError stale(){return new BusinessError("CONFLICT","Lời mời không còn khả dụng. Vui lòng tải lại.");}
+    public JsonObject relationship(RequestContext ctx,JsonObject payload,String command){
+        long actor=login.current(ctx).id,target=id(payload,"targetId");
+        JsonObject result=pair(actor,target,s->{
+            if("USER_UNBLOCK".equals(command)){
+                s.createNativeMutationQuery("DELETE FROM blocks WHERE blocker_id=:a AND blocked_id=:b").setParameter("a",actor).setParameter("b",target).executeUpdate();
+            }else{
+                int removed=s.createNativeMutationQuery("DELETE FROM friendships WHERE user1_id=least(:a,:b) AND user2_id=greatest(:a,:b)").setParameter("a",actor).setParameter("b",target).executeUpdate();
+                if("FRIEND_REMOVE".equals(command)&&removed==0)throw new BusinessError("CONFLICT","Quan hệ bạn bè không còn khả dụng.");
+                if("USER_BLOCK".equals(command)){
+                    s.createNativeMutationQuery("INSERT INTO blocks(blocker_id,blocked_id) VALUES(:a,:b) ON CONFLICT DO NOTHING").setParameter("a",actor).setParameter("b",target).executeUpdate();
+                    s.createNativeMutationQuery("DELETE FROM friend_requests WHERE status='PENDING' AND ((sender_id=:a AND receiver_id=:b) OR (sender_id=:b AND receiver_id=:a))").setParameter("a",actor).setParameter("b",target).executeUpdate();
+                }
+            }
+            return dao.snapshot(s,actor);
+        });changed(actor,target,"FRIEND_UPDATED");return result;
+    }
     public JsonObject list(RequestContext ctx){
         long actor=login.current(ctx).id;
         return HibernateUtil.inTransaction(s->dao.snapshot(s,actor));

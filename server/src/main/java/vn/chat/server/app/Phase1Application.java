@@ -30,6 +30,8 @@ public final class Phase1Application {
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_SEND, safe((ctx, req) -> Packet.ok(req.id(), friends.send(ctx,req.payload()))));
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_RESPOND, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),false))));
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_CANCEL, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),true))));
+        for(String command:new String[]{Commands.FRIEND_REMOVE,Commands.USER_BLOCK,Commands.USER_UNBLOCK})
+            dispatcher.registerAuthenticated(command,safe((ctx,req)->Packet.ok(req.id(),friends.relationship(ctx,req.payload(),command))));
         dispatcher.registerAuthenticated(Commands.FRIEND_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
         dispatcher.registerAuthenticated(Commands.BLOCK_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
         dispatcher.registerAuthenticated(Commands.USER_SEARCH, safe((ctx, req) -> Packet.ok(req.id(), friends.search(ctx, req.payload()))));

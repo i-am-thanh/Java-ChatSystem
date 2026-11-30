@@ -163,3 +163,6 @@ cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOU
 
 ### TV1 Phase 1 — lời mời
 `FRIEND_REQUEST_LIST {}` trả `{received:Invite[],sent:Invite[]}`; Invite gồm id/person/createdAt ISO giờ Việt Nam. `FRIEND_REQUEST_SEND {targetId}`; `FRIEND_REQUEST_RESPOND {requestId,accept:boolean}` chỉ người nhận; `FRIEND_REQUEST_CANCEL {requestId}` chỉ người gửi. Mutation trả danh sách lời mời mới của actor. Sai quyền FORBIDDEN; lời mời cũ/quan hệ không phù hợp CONFLICT. Khóa hai account theo ID tăng dần; index pending vô hướng ngăn trùng. Sau commit gửi FRIEND_UPDATED/FRIEND_REQUEST_RECEIVED cho hai bên (payload rỗng để tải lại), lỗi gửi không rollback DB.
+
+### TV1 Phase 1 — hủy bạn/chặn
+`FRIEND_REMOVE`, `USER_BLOCK`, `USER_UNBLOCK` nhận `{targetId}` và trả Snapshot như FRIEND_LIST. USER_BLOCK lặp lại an toàn, xóa friendship và pending hai chiều trong cùng transaction. USER_UNBLOCK chỉ xóa block do actor tạo và không khôi phục bạn. FRIEND_REMOVE quan hệ không còn tồn tại trả CONFLICT. Khóa cặp account dùng chung với xử lý lời mời để ngăn accept đồng thời với block để lại friendship.
