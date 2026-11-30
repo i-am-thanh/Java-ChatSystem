@@ -17,6 +17,9 @@ public final class Phase1Application {
     private final Dispatcher dispatcher = new Dispatcher();
 
     public Phase1Application() {
+        RegistrationService registration = new RegistrationService();
+        dispatcher.registerPublic(Commands.REGISTER, safe((ctx, request) ->
+                Packet.ok(request.id(), registration.register(request.payload()))));
         dispatcher.registerPublic(Commands.PING, (ctx, request) -> {
             JsonObject result = new JsonObject(); result.addProperty("pong", true);
             result.addProperty("serverTime", Instant.now().toString()); return Packet.ok(request.id(), result);

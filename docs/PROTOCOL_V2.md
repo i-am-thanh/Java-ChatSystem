@@ -127,3 +127,11 @@ LOGOUT xóa đúng phiên của kết nối; chỉ chuyển offline khi không c
 Username được trim/so sánh không phân biệt hoa thường. BCrypt kiểm tra nguyên mật khẩu;
 mật khẩu quá 72 byte UTF-8 bị từ chối để tránh cắt ngầm. Tài khoản LOCKED bị chặn.
 Làn JSON phẳng chỉ còn phục vụ bộ kiểm tra mock Mốc 0; đường chạy server thật chỉ nhận Packet V2.
+
+### REGISTER (Public)
+
+Payload: username, password, confirmation, fullName, email, address (tùy chọn), birthDate
+(`yyyy-MM-dd`, tùy chọn), gender (`MALE`/`FEMALE`/`OTHER`), acceptedTerms (boolean true).
+Thành công trả `payload.user` an toàn, chưa tạo phiên đăng nhập. Role/status client gửi lên bị bỏ qua;
+tài khoản mới luôn USER/ACTIVE/offline. Mật khẩu được băm BCrypt cost 12.
+Lỗi: INVALID_REQUEST, DUPLICATE_USERNAME, DUPLICATE_EMAIL, CONFLICT (ghi đồng thời không hợp lệ).
