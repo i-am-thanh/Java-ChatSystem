@@ -5,12 +5,68 @@ import vn.chat.server.config.HibernateUtil;
 import vn.chat.server.dao.friend.FriendRepository;
 import vn.chat.server.handler.auth.*;
 import vn.chat.server.net.RequestContext;
+import org.hibernate.Session;
+import vn.chat.server.dao.account.AccountRepository;
+import vn.chat.common.enums.AccountStatus;
+import java.util.function.*;
 
 /** U05/U07: đọc dữ liệu thật, chỉ lấy actor từ phiên đã xác thực. */
 public final class FriendService {
     private final LoginService login;
     private final FriendRepository dao=new FriendRepository();
+    private final AccountRepository accounts=new AccountRepository();
+    private BiConsumer<Long,String> events=(id,event)->{};
     public FriendService(LoginService login){this.login=login;}
+    public void events(BiConsumer<Long,String> sink){events=sink;}
+    private void changed(long actor,long target,String event){events.accept(actor,"FRIEND_UPDATED");events.accept(target,event);}
+    private <T>T pair(long actor,long target,Function<Session,T> action){
+        if(actor==target)throw new BusinessError("INVALID_REQUEST","Không thể chọn chính mình.");
+        return HibernateUtil.inTransaction(s->{
+            var first=accounts.locked(s,Math.min(actor,target));var second=accounts.locked(s,Math.max(actor,target));
+            if(first==null||second==null)throw new BusinessError("NOT_FOUND","Người dùng không tồn tại.");
+            LoginService.requireActive(actor==first.id?first:second);
+            return action.apply(s);
+        });
+    }
+    public static long id(JsonObject payload,String key){
+        try{var value=payload.get(key);if(value==null||!value.isJsonPrimitive()||!value.getAsString().matches("[1-9][0-9]{0,18}"))throw new IllegalArgumentException();
+            return Long.parseLong(value.getAsString());
+        }catch(RuntimeException e){throw new BusinessError("INVALID_REQUEST","ID không hợp lệ.");}
+    }
+    public JsonObject requests(RequestContext ctx){long actor=login.current(ctx).id;return HibernateUtil.inTransaction(s->dao.requests(s,actor));}
+    public JsonObject send(RequestContext ctx,JsonObject payload){
+        long actor=login.current(ctx).id,target=id(payload,"targetId");
+        JsonObject result=pair(actor,target,s->{
+            if(s.find(vn.chat.server.entity.AccountEntity.class,target).status!=AccountStatus.ACTIVE)
+                throw new BusinessError("UNAVAILABLE","Người dùng hiện không thể nhận lời mời.");
+            if(dao.blocked(s,actor,target)||dao.friends(s,actor,target)||dao.scalar(s,"SELECT count(*) FROM friend_requests WHERE status='PENDING' AND ((sender_id=:a AND receiver_id=:b) OR (sender_id=:b AND receiver_id=:a))",actor,target)>0)
+                throw new BusinessError("CONFLICT","Quan hệ hiện tại không cho phép gửi lời mời.");
+            s.createNativeMutationQuery("INSERT INTO friend_requests(sender_id,receiver_id) VALUES(:a,:b)").setParameter("a",actor).setParameter("b",target).executeUpdate();
+            return dao.requests(s,actor);
+        });changed(actor,target,"FRIEND_REQUEST_RECEIVED");return result;
+    }
+    public JsonObject respond(RequestContext ctx,JsonObject payload,boolean cancel){
+        long actor=login.current(ctx).id,requestId=id(payload,"requestId");
+        boolean accept=false;
+        if(!cancel){var value=payload.get("accept");if(value==null||!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isBoolean())throw new BusinessError("INVALID_REQUEST","Thiếu lựa chọn chấp nhận/từ chối.");accept=value.getAsBoolean();}
+        Object[] initial=HibernateUtil.inTransaction(s->dao.request(s,requestId));
+        if(initial==null)throw stale();
+        long sender=((Number)initial[1]).longValue(),receiver=((Number)initial[2]).longValue();
+        if(actor!=(cancel?sender:receiver))throw new BusinessError("FORBIDDEN","Bạn không có quyền xử lý lời mời này.");
+        long target=actor==sender?receiver:sender;final boolean accepted=accept;
+        JsonObject result=pair(actor,target,s->{
+            Object[] current=dao.request(s,requestId);
+            if(current==null||!"PENDING".equals(current[3]))throw stale();
+            if(dao.blocked(s,actor,target)||s.find(vn.chat.server.entity.AccountEntity.class,target).status!=AccountStatus.ACTIVE)throw stale();
+            if(cancel)s.createNativeMutationQuery("DELETE FROM friend_requests WHERE id=:id").setParameter("id",requestId).executeUpdate();
+            else {
+                if(accepted)s.createNativeMutationQuery("INSERT INTO friendships(user1_id,user2_id) VALUES(least(:a,:b),greatest(:a,:b)) ON CONFLICT DO NOTHING").setParameter("a",actor).setParameter("b",target).executeUpdate();
+                s.createNativeMutationQuery("UPDATE friend_requests SET status=:status WHERE id=:id").setParameter("status",accepted?"ACCEPTED":"REJECTED").setParameter("id",requestId).executeUpdate();
+            }
+            return dao.requests(s,actor);
+        });changed(actor,target,"FRIEND_UPDATED");return result;
+    }
+    private static BusinessError stale(){return new BusinessError("CONFLICT","Lời mời không còn khả dụng. Vui lòng tải lại.");}
     public JsonObject list(RequestContext ctx){
         long actor=login.current(ctx).id;
         return HibernateUtil.inTransaction(s->dao.snapshot(s,actor));

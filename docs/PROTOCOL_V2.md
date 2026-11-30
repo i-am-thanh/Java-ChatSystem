@@ -160,3 +160,6 @@ cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOU
 
 ### TV1 Phase 1 — đọc social
 `FRIEND_LIST`, `BLOCK_LIST` trả `{friends:Person[],blocked:Person[],incoming:number}` của phiên hiện tại. `USER_SEARCH {keyword}` trả `{results:[{person,relation,requestId}]}` (tối đa 50); Person gồm id/name/username/online, relation NONE/FRIEND/SENT/RECEIVED. Tìm username chứa chuỗi literal hoặc email chính xác, không phân biệt hoa thường; ẩn tài khoản khóa và block cả hai chiều. Không nhận actorId từ client.
+
+### TV1 Phase 1 — lời mời
+`FRIEND_REQUEST_LIST {}` trả `{received:Invite[],sent:Invite[]}`; Invite gồm id/person/createdAt ISO giờ Việt Nam. `FRIEND_REQUEST_SEND {targetId}`; `FRIEND_REQUEST_RESPOND {requestId,accept:boolean}` chỉ người nhận; `FRIEND_REQUEST_CANCEL {requestId}` chỉ người gửi. Mutation trả danh sách lời mời mới của actor. Sai quyền FORBIDDEN; lời mời cũ/quan hệ không phù hợp CONFLICT. Khóa hai account theo ID tăng dần; index pending vô hướng ngăn trùng. Sau commit gửi FRIEND_UPDATED/FRIEND_REQUEST_RECEIVED cho hai bên (payload rỗng để tải lại), lỗi gửi không rollback DB.

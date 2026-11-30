@@ -47,6 +47,8 @@ CREATE INDEX idx_friend_req_sender ON friend_requests (sender_id, status);
 -- BR-02.02: không có hai lời mời PENDING trùng cặp người gửi/nhận
 CREATE UNIQUE INDEX uq_friend_req_pending ON friend_requests (sender_id, receiver_id)
     WHERE status = 'PENDING';
+CREATE UNIQUE INDEX uq_friend_pending_pair ON friend_requests (LEAST(sender_id, receiver_id), GREATEST(sender_id, receiver_id))
+    WHERE status = 'PENDING';
 
 -- 3. Table: friendships
 -- Mỗi cặp bạn lưu một dòng, luôn user1_id < user2_id (DAO phải sắp xếp trước khi INSERT/SELECT).

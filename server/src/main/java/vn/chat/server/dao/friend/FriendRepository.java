@@ -34,4 +34,21 @@ public final class FriendRepository {
         long incoming=((Number)s.createNativeQuery("SELECT count(*) FROM friend_requests r JOIN users u ON u.id=r.sender_id WHERE r.receiver_id=:actor AND r.status='PENDING' AND "+VISIBLE,Object.class).setParameter("actor",actor).getSingleResult()).longValue();
         result.addProperty("incoming",incoming);return result;
     }
+    public Object[] request(Session s,long id) {
+        return s.createNativeQuery("SELECT id,sender_id,receiver_id,status FROM friend_requests WHERE id=:id",Object[].class)
+                .setParameter("id",id).uniqueResult();
+    }
+    public JsonObject requests(Session s,long actor) {
+        JsonObject result=new JsonObject();
+        for(boolean received:new boolean[]{true,false}){
+            JsonArray list=new JsonArray();
+            var rows=s.createNativeQuery("SELECT r.id,u.id,to_char(r.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD\"T\"HH24:MI:SS.US') FROM friend_requests r JOIN users u ON u.id=r."+
+                    (received?"sender_id":"receiver_id")+" WHERE r."+(received?"receiver_id":"sender_id")+"=:actor AND r.status='PENDING' AND "+VISIBLE+" ORDER BY r.created_at DESC,r.id",Object[].class)
+                    .setParameter("actor",actor).getResultList();
+            for(Object[] row:rows){JsonObject invite=new JsonObject();invite.addProperty("id",(Number)row[0]);
+                invite.add("person",person(s.find(AccountEntity.class,((Number)row[1]).longValue())));invite.addProperty("createdAt",row[2].toString());list.add(invite);}
+            result.add(received?"received":"sent",list);
+        }
+        return result;
+    }
 }

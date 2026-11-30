@@ -15,11 +15,21 @@ public final class Phase1Application {
     private final AccountRepository accounts = new AccountRepository();
     private final LoginService login = new LoginService(accounts, sessions);
     private final Dispatcher dispatcher = new Dispatcher();
+    private java.util.function.BiConsumer<Long,Packet> eventSink=(id,event)->{};
+    public void eventSink(java.util.function.BiConsumer<Long,Packet> sink){eventSink=java.util.Objects.requireNonNull(sink);}
 
     public Phase1Application() {
         RegistrationService registration = new RegistrationService();
         ProfileService profile = new ProfileService(accounts, login, sessions);
         var friends = new vn.chat.server.handler.friend.FriendService(login);
+        friends.events((id,name)->{
+            try{eventSink.accept(id,Packet.event(name,new JsonObject()));}
+            catch(RuntimeException e){System.err.println("Social event delivery failed: "+e.getClass().getSimpleName());}
+        });
+        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.requests(ctx))));
+        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_SEND, safe((ctx, req) -> Packet.ok(req.id(), friends.send(ctx,req.payload()))));
+        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_RESPOND, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),false))));
+        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_CANCEL, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),true))));
         dispatcher.registerAuthenticated(Commands.FRIEND_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
         dispatcher.registerAuthenticated(Commands.BLOCK_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
         dispatcher.registerAuthenticated(Commands.USER_SEARCH, safe((ctx, req) -> Packet.ok(req.id(), friends.search(ctx, req.payload()))));

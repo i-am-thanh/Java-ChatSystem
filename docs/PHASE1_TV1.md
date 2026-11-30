@@ -49,3 +49,5 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 - **Ghi lịch sử đăng nhập và sự kiện mở ứng dụng**: 2/2 test PostgreSQL + TLS qua: mỗi đăng nhập thành công đúng một cặp bản ghi; sai/khóa không ghi; trigger giả lỗi app_open xác nhận rollback lịch sử, online và không tạo phiên. Bằng chứng: [06-login-audit.txt](review/tv1/evidence/phase1/06-login-audit.txt).
 
 - **Danh sách bạn bè và tìm người trên PostgreSQL**: 2/2 test PostgreSQL + TLS qua: dữ liệu thật, chống giả userId, quan hệ, block, email và wildcard/SQL injection. Bằng chứng: [07-friends.txt](review/tv1/evidence/phase1/07-friends.txt).
+
+- **Vòng đời lời mời kết bạn trên PostgreSQL**: 2/2 test PostgreSQL + TLS qua: quyền sở hữu, request cũ, accept/reject/cancel, validation và gửi ngược chiều đồng thời chỉ có một pending. Bằng chứng: [08-requests.txt](review/tv1/evidence/phase1/08-requests.txt).

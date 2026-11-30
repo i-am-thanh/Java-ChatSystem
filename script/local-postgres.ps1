@@ -50,6 +50,8 @@ try {
         }
         & (Join-Path $bin 'psql.exe') -h 127.0.0.1 -p $port -U postgres -d $database -v ON_ERROR_STOP=1 -f (Join-Path $PSScriptRoot '05_account_identity.sql')
         if ($LASTEXITCODE -ne 0) { throw 'Applying account identity migration failed.' }
+        & (Join-Path $bin 'psql.exe') -h 127.0.0.1 -p $port -U postgres -d $database -v ON_ERROR_STOP=1 -f (Join-Path $PSScriptRoot '06_friend_pending_pair.sql')
+        if ($LASTEXITCODE -ne 0) { throw 'Applying pending friend pair migration failed.' }
     }
     $config = @"
 server.host=127.0.0.1
