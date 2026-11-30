@@ -11,11 +11,11 @@ class PostgresFriendListTest extends PostgresServerSupport {
             assertEquals("UNAUTHENTICATED",request(c,"FRIEND_LIST",data()).error().code());
             login(c,"nguyenvana","Pass@123");
             var snapshot=request(c,"FRIEND_LIST",data("userId","3")).payload();
-            assertEquals(5,snapshot.getAsJsonArray("friends").size());
+            assertEquals(5,snapshot.get("totalFriends").getAsInt());assertEquals(3,snapshot.getAsJsonArray("friends").size());assertEquals(3,snapshot.get("nextOffset").getAsInt());
             assertEquals(14,snapshot.getAsJsonArray("blocked").get(0).getAsJsonObject().get("id").getAsLong());
             assertEquals(2,snapshot.get("incoming").getAsInt());
             try(var db=jdbc();var st=db.createStatement()){st.executeUpdate("DELETE FROM friendships WHERE user1_id=2 AND user2_id=3");}
-            assertEquals(4,request(c,"FRIEND_LIST",data()).payload().getAsJsonArray("friends").size());
+            assertEquals(4,request(c,"FRIEND_LIST",data()).payload().get("totalFriends").getAsInt());
         }
     }
     @Test void searchHidesSelfLockedBothBlockDirectionsAndEscapesWildcards()throws Exception{
@@ -24,8 +24,9 @@ class PostgresFriendListTest extends PostgresServerSupport {
             for(String term:new String[]{"spammer01","chanan_demo","nguyenlocked","nguyenvana@gmail.com","%","' OR 1=1 --"})
                 assertEquals(0,request(c,"USER_SEARCH",data("keyword",term)).payload().getAsJsonArray("results").size(),term);
             var underscores=request(c,"USER_SEARCH",data("keyword","_")).payload().getAsJsonArray("results");
-            assertEquals(4,underscores.size());
+            assertEquals(3,underscores.size());
             underscores.forEach(e->assertTrue(e.getAsJsonObject().getAsJsonObject("person").get("username").getAsString().contains("_")));
+            assertEquals(1,request(c,"USER_SEARCH",data("keyword","_","offset","3")).payload().getAsJsonArray("results").size());
             var results=request(c,"USER_SEARCH",data("keyword","TRANTHIB@GMAIL.COM")).payload().getAsJsonArray("results");
             assertEquals(1,results.size());assertEquals("FRIEND",results.get(0).getAsJsonObject().get("relation").getAsString());
             assertFalse(results.toString().contains("password"));assertFalse(results.toString().contains("email"));

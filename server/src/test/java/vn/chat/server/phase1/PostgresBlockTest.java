@@ -14,7 +14,7 @@ class PostgresBlockTest extends PostgresServerSupport {
             assertEquals("CONFLICT",request(b,"FRIEND_REQUEST_SEND",data("targetId","2")).error().code());
             request(b,"USER_UNBLOCK",data("targetId","2")); // Cannot remove somebody else's block.
             assertEquals("CONFLICT",request(b,"FRIEND_REQUEST_SEND",data("targetId","2")).error().code());
-            var snapshot=request(a,"USER_UNBLOCK",data("targetId","3")).payload();assertEquals(4,snapshot.getAsJsonArray("friends").size());
+            var snapshot=request(a,"USER_UNBLOCK",data("targetId","3")).payload();assertEquals(4,snapshot.get("totalFriends").getAsInt());
             assertTrue(request(b,"FRIEND_REQUEST_SEND",data("targetId","2")).successful());
             request(a,"USER_BLOCK",data("targetId","3"));
             assertEquals(0,request(b,"FRIEND_REQUEST_LIST",data()).payload().getAsJsonArray("sent").size());
@@ -32,7 +32,7 @@ class PostgresBlockTest extends PostgresServerSupport {
             login(a,"nguyenvana","Pass@123");
             var result=request(a,"USER_BLOCK",data("targetId","3"));assertEquals("INTERNAL_ERROR",result.error().code());
             assertFalse(result.error().message().contains("test failure"));
-            assertEquals(5,request(a,"FRIEND_LIST",data()).payload().getAsJsonArray("friends").size());
+            assertEquals(5,request(a,"FRIEND_LIST",data()).payload().get("totalFriends").getAsInt());
         }finally{try(var db=jdbc();var st=db.createStatement()){st.execute("DROP TRIGGER phase1_fail_block ON blocks");st.execute("DROP FUNCTION phase1_fail_block()");}}
     }
     @Test void concurrentBlockAndAcceptNeverLeaveFriendshipBehind()throws Exception{

@@ -34,7 +34,7 @@ public class FriendBUS {
     public record SearchResult(Person person, Relation relation, long requestId) { }
 
     public List<SearchResult> searchUsers(long actorId, String keyword) {
-        if(ClientRuntime.enabled())return List.of(ClientRuntime.JSON.fromJson(ClientRuntime.call("USER_SEARCH",ClientRuntime.data("keyword",keyword)).get("results"),SearchResult[].class));
+        if(ClientRuntime.enabled())return List.of(ClientRuntime.JSON.fromJson(ClientRuntime.pages("USER_SEARCH",ClientRuntime.data("keyword",keyword),"results").get("results"),SearchResult[].class));
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             String term = keyword == null ? "" : keyword.trim();
@@ -53,7 +53,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot loadRequests(long userId) {
-        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_LIST",ClientRuntime.data()),RequestSnapshot.class);
+        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.pages("FRIEND_REQUEST_LIST",ClientRuntime.data(),"received","sent"),RequestSnapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new RequestSnapshot(invites(friendDAO.findPending(userId, true), true),
@@ -71,7 +71,7 @@ public class FriendBUS {
     public RequestSnapshot respond(long actorId, long requestId, boolean accept) {
         if(ClientRuntime.enabled()){
             var payload=ClientRuntime.data("requestId",Long.toString(requestId));payload.addProperty("accept",accept);
-            return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_RESPOND",payload),RequestSnapshot.class);
+            ClientRuntime.call("FRIEND_REQUEST_RESPOND",payload);return loadRequests(actorId);
         }
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
@@ -81,7 +81,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot cancelRequest(long actorId, long requestId) {
-        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_REQUEST_CANCEL",ClientRuntime.data("requestId",Long.toString(requestId))),RequestSnapshot.class);
+        if(ClientRuntime.enabled()){ClientRuntime.call("FRIEND_REQUEST_CANCEL",ClientRuntime.data("requestId",Long.toString(requestId)));return loadRequests(actorId);}
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             if (!friendDAO.cancelSent(actorId, requestId)) throw new IllegalStateException("Lời mời này không còn khả dụng. Danh sách đã cập nhật.");
@@ -90,7 +90,7 @@ public class FriendBUS {
     }
 
     public Snapshot load(long userId) {
-        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.call("FRIEND_LIST",ClientRuntime.data()),Snapshot.class);
+        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.pages("FRIEND_LIST",ClientRuntime.data(),"friends","blocked"),Snapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new Snapshot(people(friendDAO.findFriendsByUserId(userId)), people(friendDAO.findBlockedByUserId(userId)),
@@ -190,5 +190,5 @@ public class FriendBUS {
         public AlreadyBlockedException(Snapshot snapshot) { super("Người dùng đã được chặn."); this.snapshot = snapshot; }
         public Snapshot snapshot() { return snapshot; }
     }
-    private Snapshot remoteRelationship(String command,long target){return ClientRuntime.JSON.fromJson(ClientRuntime.call(command,ClientRuntime.data("targetId",Long.toString(target))),Snapshot.class);}
+    private Snapshot remoteRelationship(String command,long target){ClientRuntime.call(command,ClientRuntime.data("targetId",Long.toString(target)));return load(0);}
 }

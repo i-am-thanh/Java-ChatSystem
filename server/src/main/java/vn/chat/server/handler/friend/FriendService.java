@@ -33,7 +33,7 @@ public final class FriendService {
             return Long.parseLong(value.getAsString());
         }catch(RuntimeException e){throw new BusinessError("INVALID_REQUEST","ID không hợp lệ.");}
     }
-    public JsonObject requests(RequestContext ctx){long actor=login.current(ctx).id;return HibernateUtil.inTransaction(s->dao.requests(s,actor));}
+    public JsonObject requests(RequestContext ctx,JsonObject payload){long actor=login.current(ctx).id;int offset=offset(payload);return HibernateUtil.inTransaction(s->dao.requests(s,actor,offset));}
     public JsonObject send(RequestContext ctx,JsonObject payload){
         long actor=login.current(ctx).id,target=id(payload,"targetId");
         JsonObject result=pair(actor,target,s->{
@@ -83,12 +83,18 @@ public final class FriendService {
             return dao.snapshot(s,actor);
         });changed(actor,target,"FRIEND_UPDATED");return result;
     }
-    public JsonObject list(RequestContext ctx){
+    public JsonObject list(RequestContext ctx,JsonObject payload){
         long actor=login.current(ctx).id;
-        return HibernateUtil.inTransaction(s->dao.snapshot(s,actor));
+        int offset=offset(payload);return HibernateUtil.inTransaction(s->dao.snapshot(s,actor,offset));
+    }
+    private static int offset(JsonObject payload){
+        if(!payload.has("offset"))return 0;
+        try{if(!payload.get("offset").isJsonPrimitive())throw new IllegalArgumentException();String value=payload.get("offset").getAsString();if(!value.matches("0|[1-9][0-9]{0,6}"))throw new IllegalArgumentException();return Integer.parseInt(value);}
+        catch(RuntimeException e){throw new BusinessError("INVALID_REQUEST","Offset không hợp lệ.");}
     }
     public JsonObject search(RequestContext ctx,JsonObject payload){
         long actor=login.current(ctx).id;
+        int offset=offset(payload);
         String term=AccountRules.required(payload,"keyword",100);
         boolean email=term.contains("@");
         if(email&&!term.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$"))
@@ -97,7 +103,9 @@ public final class FriendService {
         return HibernateUtil.inTransaction(s->{
             var users=s.createNativeQuery("SELECT u.* FROM users u WHERE u.id<>:actor AND u.status='ACTIVE' AND "+FriendRepository.VISIBLE+
                     (email?" AND lower(u.email)=lower(:term)":" AND lower(u.username) LIKE lower(:term) ESCAPE '!'")+" ORDER BY lower(u.username),u.id",vn.chat.server.entity.AccountEntity.class)
-                    .setParameter("actor",actor).setParameter("term",email?term:"%"+pattern+"%").setMaxResults(50).getResultList();
+                    .setParameter("actor",actor).setParameter("term",email?term:"%"+pattern+"%").setFirstResult(Math.min(offset,50)).setMaxResults(offset>=50?0:Math.min(4,50-offset)).getResultList();
+            boolean more=users.size()>FriendRepository.PAGE_SIZE;
+            users=users.stream().limit(FriendRepository.PAGE_SIZE).toList();
             JsonArray results=new JsonArray();
             for(var user:users){
                 var pending=s.createNativeQuery("SELECT id,sender_id FROM friend_requests WHERE status='PENDING' AND ((sender_id=:a AND receiver_id=:b) OR (sender_id=:b AND receiver_id=:a))",Object[].class)
@@ -106,7 +114,7 @@ public final class FriendService {
                 JsonObject entry=new JsonObject();entry.add("person",dao.person(user));entry.addProperty("relation",relation);
                 entry.addProperty("requestId",pending.isEmpty()?-1:((Number)pending.get(0)[0]).longValue());results.add(entry);
             }
-            JsonObject result=new JsonObject();result.add("results",results);return result;
+            JsonObject result=new JsonObject();result.add("results",results);result.addProperty("nextOffset",more?offset+FriendRepository.PAGE_SIZE:-1);return result;
         });
     }
 }

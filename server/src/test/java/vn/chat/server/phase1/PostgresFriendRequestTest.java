@@ -16,7 +16,7 @@ class PostgresFriendRequestTest extends PostgresServerSupport {
             assertEquals("FORBIDDEN",request(b,"FRIEND_REQUEST_CANCEL",data("requestId",""+id)).error().code());
             assertTrue(request(b,"FRIEND_REQUEST_RESPOND",accept).successful());
             assertEquals("CONFLICT",request(b,"FRIEND_REQUEST_RESPOND",accept).error().code());
-            assertEquals(6,request(a,"FRIEND_LIST",data()).payload().getAsJsonArray("friends").size());
+            assertEquals(6,request(a,"FRIEND_LIST",data()).payload().get("totalFriends").getAsInt());
             long cancelled=sentId(request(a,"FRIEND_REQUEST_SEND",data("targetId","19")));
             assertTrue(request(a,"FRIEND_REQUEST_CANCEL",data("requestId",""+cancelled)).successful());
             assertEquals("CONFLICT",request(a,"FRIEND_REQUEST_CANCEL",data("requestId",""+cancelled)).error().code());

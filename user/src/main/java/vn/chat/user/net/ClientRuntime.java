@@ -84,6 +84,26 @@ public final class ClientRuntime {
         catch(Exception e){throw new IllegalStateException("Không kết nối được server. Vui lòng thử lại.",e);}
     }
     public static User currentUser(){State state=active;return state==null||state.user==null?null:JSON.fromJson(state.user,User.class);}
+    /** Ghép các trang đọc, không retry bất kỳ request ghi nào. */
+    public static JsonObject pages(String command,JsonObject payload,String... arrays){
+        State state=active;
+        payload=payload.deepCopy();
+        JsonObject result=new JsonObject();for(String name:arrays)result.add(name,new JsonArray());
+        java.util.Map<String,java.util.Set<String>> seen=new java.util.HashMap<>();for(String name:arrays)seen.put(name,new java.util.HashSet<>());
+        int offset=0;
+        do{
+            if(active!=state)throw new CancellationException();
+            payload.addProperty("offset",offset);JsonObject page=call(command,payload);
+            if(active!=state)throw new CancellationException();
+            for(String name:arrays)for(JsonElement item:page.getAsJsonArray(name)){
+                JsonObject object=item.getAsJsonObject();String key=(object.has("id")?object.get("id"):object.getAsJsonObject("person").get("id")).getAsString();
+                if(seen.get(name).add(key))result.getAsJsonArray(name).add(item);
+            }
+            for(var entry:page.entrySet())if(!seen.containsKey(entry.getKey()))result.add(entry.getKey(),entry.getValue());
+            int next=page.get("nextOffset").getAsInt();if(next!=-1&&next<=offset)throw new IllegalStateException("Phân trang không hợp lệ.");offset=next;
+        }while(offset>=0);
+        return result;
+    }
     public static JsonObject data(String... values){JsonObject data=new JsonObject();for(int i=0;i<values.length;i+=2)if(values[i+1]!=null)data.addProperty(values[i],values[i+1]);return data;}
     public static AutoCloseable listen(Consumer<String> listener){listeners.add(listener);return ()->listeners.remove(listener);}
     private static void emit(String name){SwingUtilities.invokeLater(()->{for(var listener:listeners)try{listener.accept(name);}catch(RuntimeException ignored){}});}

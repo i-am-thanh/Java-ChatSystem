@@ -26,14 +26,14 @@ public final class Phase1Application {
             try{eventSink.accept(id,Packet.event(name,new JsonObject()));}
             catch(RuntimeException e){System.err.println("Social event delivery failed: "+e.getClass().getSimpleName());}
         });
-        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.requests(ctx))));
+        dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.requests(ctx,req.payload()))));
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_SEND, safe((ctx, req) -> Packet.ok(req.id(), friends.send(ctx,req.payload()))));
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_RESPOND, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),false))));
         dispatcher.registerAuthenticated(Commands.FRIEND_REQUEST_CANCEL, safe((ctx, req) -> Packet.ok(req.id(), friends.respond(ctx,req.payload(),true))));
         for(String command:new String[]{Commands.FRIEND_REMOVE,Commands.USER_BLOCK,Commands.USER_UNBLOCK})
             dispatcher.registerAuthenticated(command,safe((ctx,req)->Packet.ok(req.id(),friends.relationship(ctx,req.payload(),command))));
-        dispatcher.registerAuthenticated(Commands.FRIEND_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
-        dispatcher.registerAuthenticated(Commands.BLOCK_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx))));
+        dispatcher.registerAuthenticated(Commands.FRIEND_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx,req.payload()))));
+        dispatcher.registerAuthenticated(Commands.BLOCK_LIST, safe((ctx, req) -> Packet.ok(req.id(), friends.list(ctx,req.payload()))));
         dispatcher.registerAuthenticated(Commands.USER_SEARCH, safe((ctx, req) -> Packet.ok(req.id(), friends.search(ctx, req.payload()))));
         dispatcher.registerAuthenticated(Commands.PROFILE_GET, safe((ctx, req) -> Packet.ok(req.id(), profile.get(ctx))));
         dispatcher.registerAuthenticated(Commands.PROFILE_UPDATE, safe((ctx, req) -> Packet.ok(req.id(), profile.update(ctx, req.payload()))));

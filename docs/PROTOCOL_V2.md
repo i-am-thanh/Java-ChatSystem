@@ -169,3 +169,6 @@ cả hai bảng và trạng thái online, không tạo phiên. WHOAMI/PING/LOGOU
 
 ### TV1 Phase 1 — heartbeat
 ClientHeartbeat gửi PING mỗi 10 giây, hết 30 giây không có pong thì đóng kết nối và báo lỗi một lần trên Swing EDT. Server đóng kết nối sau 30 giây không nhận frame hoàn chỉnh (watchdog độc lập chống gửi nhỏ giọt); handshake có 10 giây. Phiên được xóa, trạng thái offline sau kết nối cuối. Timeout rút ngắn chỉ dùng trong test.
+
+### TV1 Phase 1 — phân trang social
+Các lệnh đọc FRIEND_LIST/BLOCK_LIST/FRIEND_REQUEST_LIST/USER_SEARCH nhận thêm offset nguyên không âm (mặc định 0), mỗi mảng trả tối đa 3 phần tử để đảm bảo frame 8192 ký tự kể cả tên bị JSON escape. Response thêm nextOffset (-1 khi hết). Snapshot thêm totalFriends/totalBlocked. Hai mảng trong cùng response dùng chung offset. USER_SEARCH vẫn giới hạn tổng 50 kết quả. Mutation trả trang đầu của snapshot/lời mời; GUI gọi lại lệnh đọc và ghép các trang. Actor luôn lấy từ phiên. Client không tự gửi lại mutation.
