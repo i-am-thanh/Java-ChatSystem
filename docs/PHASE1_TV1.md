@@ -1,0 +1,39 @@
+# Phase 1 — phần việc của Vy
+
+Phạm vi: tài khoản U01–U04; login_history/app_open_events; bạn bè, lời mời, tìm người,
+hủy bạn/block; heartbeat 30 giây và cô lập lỗi client. Chỉ server kết nối PostgreSQL.
+Giao thức Packet/Dispatcher và cấu hình của Thành được tái sử dụng; client dùng ServerConnection của Trang.
+
+## PostgreSQL cục bộ riêng
+
+Runtime/data/password nằm trong `.local/`, được Git bỏ qua. Đây là cluster riêng, chỉ lắng nghe
+`127.0.0.1:55432`; không cài Windows service và không sửa PostgreSQL khác trên máy.
+Database ứng dụng: `chat_system_db`. Database kiểm thử tách biệt: `chatme_phase1_test`.
+Script kiểm thử chỉ được phép xóa/reset dữ liệu của database có đúng tên kiểm thử này.
+
+Runtime PostgreSQL portable tải từ
+[EDB](https://www.enterprisedb.com/download-postgresql-binaries),
+file `postgresql-16.16-2-windows-x64-binaries.zip`, SHA256
+`add1de261b150e6923266abee293f05050795e73f5356158aee4221a2170c073`.
+Giải nén vào `.local/` để có `.local/pgsql/bin/pg_ctl.exe`.
+
+```powershell
+.\script\local-postgres.ps1 -Action Start
+# Khi không dùng:
+.\script\local-postgres.ps1 -Action Stop
+# Chạy kiểm tra PostgreSQL + TLS:
+.\script\test-phase1.ps1
+```
+
+Khi DB chưa tồn tại, script tạo và chạy 01, 02, 03, 90 rồi migration 05.
+Không gọi script 00 vì script đó xóa database có sẵn. Nếu DB đã có, giữ dữ liệu và chỉ áp dụng
+migration unique username/email (không phân biệt hoa thường). `config.properties` được tạo nếu
+chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được sinh ngẫu nhiên, không in ra log.
+
+## Quy ước tích hợp
+
+- TV1 không chuyển DAO của chat/nhóm, Admin, spam hay thống kê của các thành viên khác.
+- Mỗi lệnh TV1 được bổ sung vào `docs/PROTOCOL_V2.md` trước khi thêm handler.
+- Các sửa đổi ở ServerApp/Dispatcher/common/navigation phục vụ ghép TV1 được ghi rõ trong tài liệu này.
+- Mỗi đầu việc có một dòng AI log riêng và commit `[Vy] <type>(module): ...` sau kiểm tra.
+- Mẫu UI V1 và kiểm thử mock cũ dùng riêng cho preview/test; đường chạy Phase 1 của TV1 dùng server.

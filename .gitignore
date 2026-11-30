@@ -63,3 +63,5 @@ Desktop.ini
 # Local runtime config containing DB/SMTP/LLM/TLS secrets (commit only config.example.properties)
 config.properties
 
+# Local PostgreSQL runtime, data and credentials
+.local/

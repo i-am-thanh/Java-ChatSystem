@@ -29,6 +29,8 @@ CREATE INDEX idx_users_username ON users (LOWER(username));
 CREATE INDEX idx_users_full_name ON users (LOWER(full_name));
 CREATE INDEX idx_users_status ON users (status);
 CREATE INDEX idx_users_created_at ON users (created_at);
+CREATE UNIQUE INDEX uq_users_username_ci ON users (LOWER(username));
+CREATE UNIQUE INDEX uq_users_email_ci ON users (LOWER(email));
 
 -- 2. Table: friend_requests
 CREATE TABLE IF NOT EXISTS friend_requests (

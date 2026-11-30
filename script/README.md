@@ -79,3 +79,10 @@ tài khoản khác nhận mặc định USER. Chạy lại migration không xóa
 Với database mới, cột đã có trong script 01 nên không cần script 04.
 Bổ sung role lần này chưa được chạy trên PostgreSQL thật; xem kiểm tra TLS tại
 [TLS_LOGIN.md](../docs/TLS_LOGIN.md).
+
+## 6. Database cục bộ Phase 1 của TV1
+
+Xem [PHASE1_TV1.md](../docs/PHASE1_TV1.md). Script `local-postgres.ps1` dùng cluster riêng
+ở `.local/`, cổng 55432, không xóa database hiện hữu. Migration `05_account_identity.sql`
+thêm unique index không phân biệt hoa/thường cho username và email; script 01 cũng có các
+index này cho database mới. Kiểm thử chỉ reset `chatme_phase1_test`, tách khỏi dữ liệu ứng dụng.
