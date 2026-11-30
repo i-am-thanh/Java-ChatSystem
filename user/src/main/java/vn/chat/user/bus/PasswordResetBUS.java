@@ -31,6 +31,7 @@ public class PasswordResetBUS {
     public CheckResult checkEmail(String input) {
         String email = input == null ? "" : input.trim();
         if (!AccountBUS.isValidEmail(email)) return new CheckResult(CheckStatus.INVALID_EMAIL, email);
+        if(vn.chat.user.net.ClientRuntime.enabled())throw new IllegalStateException("Gửi email đặt lại mật khẩu sẽ được tích hợp ở Phase 2.");
         return accounts.findByEmail(email)
                 .map(user -> new CheckResult(CheckStatus.READY, user.getEmail()))
                 .orElseGet(() -> new CheckResult(CheckStatus.EMAIL_NOT_FOUND, email));

@@ -34,6 +34,7 @@ public class MainFrame extends JFrame {
     private Screen currentScreen;
     private final ChatPanel chatPanel;
     private final ProfilePanel profilePanel;
+    private AutoCloseable runtimeSubscription;
 
     public MainFrame(User user) {
         this(user, null, null, null, null);
@@ -78,6 +79,16 @@ public class MainFrame extends JFrame {
         shell.add(workspace, BorderLayout.CENTER);
         selectPage(searchPreview != null ? "SEARCH" : requestPreview != null ? "REQUESTS" : friendPreview != null || u08Preview != null ? "FRIENDS" : "CHAT");
         ChatMeWindowChrome.fitToWorkArea(this);
+        if(vn.chat.user.net.ClientRuntime.enabled())runtimeSubscription=vn.chat.user.net.ClientRuntime.listen(event->{
+            if(isDisplayable()&&(event.equals("CONNECTION_LOST")||event.equals("ACCOUNT_LOCKED"))){
+                JOptionPane.showMessageDialog(this,"Kết nối hoặc phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.","Kết nối",JOptionPane.INFORMATION_MESSAGE);
+                Navigator.navigateToLogin(this);
+            }
+        });
+        addWindowListener(new java.awt.event.WindowAdapter(){
+            @Override public void windowClosing(java.awt.event.WindowEvent event){vn.chat.user.net.ClientRuntime.logout();}
+            @Override public void windowClosed(java.awt.event.WindowEvent event){if(runtimeSubscription!=null)try{runtimeSubscription.close();}catch(Exception ignored){}}
+        });
     }
 
     private JPanel buildSidebar() {

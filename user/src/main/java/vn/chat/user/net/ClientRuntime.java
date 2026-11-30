@@ -1,0 +1,95 @@
+package vn.chat.user.net;
+
+import com.google.gson.*;
+import vn.chat.common.model.User;
+import vn.chat.common.net.*;
+import javax.net.ssl.SSLContext;
+import javax.swing.SwingUtilities;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+
+/** Runtime TV1: một kết nối TLS cho phiên GUI; chỉ giữ snapshot không có mật khẩu. */
+public final class ClientRuntime {
+    public static final Gson JSON=new GsonBuilder()
+            .registerTypeAdapter(LocalDate.class,(JsonDeserializer<LocalDate>)(v,t,c)->LocalDate.parse(v.getAsString()))
+            .registerTypeAdapter(LocalDateTime.class,(JsonDeserializer<LocalDateTime>)(v,t,c)->LocalDateTime.parse(v.getAsString())).create();
+    private static volatile State active;
+    private static final CopyOnWriteArrayList<Consumer<String>> listeners=new CopyOnWriteArrayList<>();
+    private ClientRuntime(){}
+    private record Settings(String host,int port,Callable<SSLContext> tls){}
+    private static final class State {
+        final Settings settings;
+        volatile ServerConnection connection;
+        volatile ClientHeartbeat heartbeat;
+        volatile JsonObject user;
+        volatile boolean closed;
+        State(Settings settings){this.settings=settings;}
+        synchronized ServerConnection connection()throws Exception{
+            if(closed)throw new CancellationException();
+            if(connection!=null&&connection.isOpen())return connection;
+            ServerConnection connected=ServerConnection.connect(settings.tls.call(),settings.host,settings.port).get(16,TimeUnit.SECONDS);
+            if(closed){connected.close();throw new CancellationException();}
+            connection=connected;
+            connection.addEventListener(event->{if(active==this&&!closed)emit(event.name());});
+            heartbeat=new ClientHeartbeat(connection,()->{
+                if(active==this&&!closed){user=null;emit("CONNECTION_LOST");}
+            });
+            return connection;
+        }
+    }
+    public static boolean enabled(){return active!=null;}
+    /** Test/nhúng ứng dụng có thể cung cấp SSLContext đã tin cậy. Không tắt kiểm tra hostname. */
+    public static void enable(SSLContext tls,String host,int port){replace(new Settings(host,port,()->tls));}
+    public static void enable(Path path)throws Exception{
+        Properties p=new Properties();try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)){p.load(reader);}
+        String host=setting(p,"server.host","CHAT_SERVER_HOST","localhost");
+        int port=Integer.parseInt(setting(p,"server.port","CHAT_SERVER_PORT","8443"));
+        Path trust=Path.of(setting(p,"tls.truststore","CHAT_TLS_TRUSTSTORE",".tls/client-truststore.p12"));
+        String password=setting(p,"tls.storePassword","CHAT_TLS_STORE_PASSWORD","");
+        if(password.isEmpty())throw new IllegalArgumentException("Thiếu mật khẩu TLS trong cấu hình client.");
+        replace(new Settings(host,port,()->{char[] secret=password.toCharArray();try{return TlsContexts.client(trust,secret);}finally{Arrays.fill(secret,'\0');}}));
+    }
+    private static String setting(Properties p,String key,String env,String fallback){String value=System.getenv(env);return value==null||value.isBlank()?p.getProperty(key,fallback).trim():value;}
+    private static void replace(Settings settings){State old=active;active=new State(settings);retire(old,false);}
+    public static void disable(){State old=active;active=null;retire(old,false);}
+    public static void logout(){State old=active;if(old!=null){active=new State(old.settings);retire(old,true);}}
+    private static void retire(State old,boolean logout){
+        if(old==null)return;old.closed=true;old.user=null;
+        if(old.heartbeat!=null)old.heartbeat.close();
+        CompletableFuture.runAsync(()->{synchronized(old){
+            if(old.connection==null)return;
+            try{if(logout&&old.connection.isOpen())old.connection.request("LOGOUT",new JsonObject(),Duration.ofSeconds(2)).get(3,TimeUnit.SECONDS);}
+            catch(Exception ignored){}finally{old.connection.close();}
+        }});
+    }
+    public static JsonObject call(String command,JsonObject payload){
+        if(SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Tác vụ mạng phải chạy trong SwingWorker.");
+        State state=active;if(state==null)throw new IllegalStateException("Client runtime chưa bật.");
+        try{
+            var response=state.connection().request(command,payload).get(12,TimeUnit.SECONDS);
+            if(active!=state||state.closed)throw new CancellationException();
+            if(!response.successful()){
+                String code=response.error().code();
+                if(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED")){state.user=null;emit("ACCOUNT_LOCKED");}
+                throw new RemoteFailure(code,response.error().message());
+            }
+            if(!command.equals("REGISTER")&&response.payload().has("user"))state.user=response.payload().getAsJsonObject("user").deepCopy();
+            return response.payload();
+        }catch(RemoteFailure e){throw e;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("Đã hủy thao tác.",e);}
+        catch(Exception e){throw new IllegalStateException("Không kết nối được server. Vui lòng thử lại.",e);}
+    }
+    public static User currentUser(){State state=active;return state==null||state.user==null?null:JSON.fromJson(state.user,User.class);}
+    public static JsonObject data(String... values){JsonObject data=new JsonObject();for(int i=0;i<values.length;i+=2)if(values[i+1]!=null)data.addProperty(values[i],values[i+1]);return data;}
+    public static AutoCloseable listen(Consumer<String> listener){listeners.add(listener);return ()->listeners.remove(listener);}
+    private static void emit(String name){SwingUtilities.invokeLater(()->{for(var listener:listeners)try{listener.accept(name);}catch(RuntimeException ignored){}});}
+    public static final class RemoteFailure extends IllegalStateException{
+        private final String code;
+        RemoteFailure(String code,String message){super(message);this.code=code;}
+        public String code(){return code;}
+    }
+}

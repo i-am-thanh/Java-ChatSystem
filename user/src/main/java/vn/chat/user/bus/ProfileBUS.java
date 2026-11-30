@@ -4,6 +4,7 @@ import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.enums.Gender;
 import vn.chat.common.model.User;
 import vn.chat.user.dao.AccountDAO;
+import vn.chat.user.net.ClientRuntime;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -31,6 +32,12 @@ public class ProfileBUS {
 
     /** Snapshot hiển thị không chứa mật khẩu. */
     public ProfileInfo getProfile() {
+        if(ClientRuntime.enabled()){
+            // Constructor/cancel UI chỉ dùng snapshot login; refresh và ghi chạy trên worker.
+            if(!javax.swing.SwingUtilities.isEventDispatchThread())ClientRuntime.call("PROFILE_GET",ClientRuntime.data());
+            User user=ClientRuntime.currentUser();if(user==null)throw new IllegalStateException("Phiên đăng nhập không còn khả dụng.");
+            return info(user);
+        }
         return accounts.findById(userId).map(ProfileBUS::info)
                 .orElseThrow(() -> new IllegalStateException("Không tìm thấy tài khoản đang đăng nhập."));
     }
@@ -49,6 +56,11 @@ public class ProfileBUS {
     public Result saveProfile(ProfileInput input) {
         Result validation = validateProfile(input);
         if (validation.status() != Status.SUCCESS) return validation;
+        if(ClientRuntime.enabled()){
+            var date=AccountBUS.parseBirthDate(input.birthDate());
+            return remote("PROFILE_UPDATE",ClientRuntime.data("fullName",clean(input.fullName()),"email",clean(input.email()),"address",clean(input.address()),
+                    "birthDate",date==null?null:date.toString(),"gender",input.gender()==null?"OTHER":input.gender().name()));
+        }
         return result(accounts.updateProfile(userId, clean(input.fullName()), clean(input.email()),
                 clean(input.address()).isEmpty() ? null : clean(input.address()), AccountBUS.parseBirthDate(input.birthDate()), input.gender()));
     }
@@ -61,6 +73,10 @@ public class ProfileBUS {
         required(errors, Field.USERNAME, username, 50);
         if (currentPassword == null || currentPassword.isEmpty()) errors.put(Field.CURRENT_PASSWORD, "Vui lòng nhập mật khẩu hiện tại.");
         if (!errors.isEmpty()) return new Result(Status.INVALID_INPUT, errors, null);
+        if(ClientRuntime.enabled()){
+            var payload=ClientRuntime.data("username",clean(username),"currentPassword",currentPassword);payload.addProperty("commit",commit);
+            return remote("USERNAME_CHANGE",payload);
+        }
         return result(accounts.changeUsername(userId, clean(username), currentPassword, commit));
     }
 
@@ -70,7 +86,19 @@ public class ProfileBUS {
         if (!AccountBUS.isStrongPassword(newPassword)) errors.put(Field.NEW_PASSWORD, "Mật khẩu mới chưa đủ mạnh.");
         if (confirmation == null || confirmation.isEmpty() || !confirmation.equals(newPassword)) errors.put(Field.CONFIRM_PASSWORD, "Mật khẩu xác nhận chưa khớp.");
         if (!errors.isEmpty()) return new Result(Status.INVALID_INPUT, errors, null);
+        if(ClientRuntime.enabled())return remote("PASSWORD_CHANGE",ClientRuntime.data("currentPassword",currentPassword,"newPassword",newPassword,"confirmation",confirmation));
         return result(accounts.changePassword(userId, currentPassword, newPassword));
+    }
+    private Result remote(String command,com.google.gson.JsonObject payload){
+        try{ClientRuntime.call(command,payload);return new Result(Status.SUCCESS,Map.of(),info(java.util.Objects.requireNonNull(ClientRuntime.currentUser())));}
+        catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
+            case "DUPLICATE_EMAIL"->new Result(Status.DUPLICATE_EMAIL,Map.of(Field.EMAIL,error.getMessage()),null);
+            case "DUPLICATE_USERNAME"->new Result(Status.DUPLICATE_USERNAME,Map.of(Field.USERNAME,error.getMessage()),null);
+            case "WRONG_PASSWORD"->new Result(Status.WRONG_PASSWORD,Map.of(Field.CURRENT_PASSWORD,error.getMessage()),null);
+            case "UNCHANGED"->new Result(Status.UNCHANGED,Map.of(Field.USERNAME,error.getMessage()),null);
+            case "LOCKED_ACCOUNT","UNAUTHENTICATED"->new Result(Status.ACCOUNT_UNAVAILABLE,Map.of(),null);
+            default->throw error;
+        };}
     }
 
     private Result result(AccountDAO.UpdateResult result) {

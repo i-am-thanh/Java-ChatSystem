@@ -4,6 +4,7 @@ import vn.chat.common.model.User;
 import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.enums.Gender;
 import vn.chat.user.dao.AccountDAO;
+import vn.chat.user.net.ClientRuntime;
 
 import java.util.Optional;
 import java.util.Map;
@@ -29,6 +30,15 @@ public class AccountBUS {
     public LoginResult authenticate(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isEmpty()) {
             return new LoginResult(LoginStatus.INVALID_CREDENTIALS, null);
+        }
+        if(ClientRuntime.enabled()){
+            try{var result=ClientRuntime.call("LOGIN",ClientRuntime.data("username",username.trim(),"password",password,"deviceInfo","ChatMe Swing desktop"));
+                return new LoginResult(LoginStatus.SUCCESS,ClientRuntime.JSON.fromJson(result.get("user"),User.class));
+            }catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
+                case "INVALID_CREDENTIALS","INVALID_REQUEST"->new LoginResult(LoginStatus.INVALID_CREDENTIALS,null);
+                case "LOCKED_ACCOUNT"->new LoginResult(LoginStatus.LOCKED_ACCOUNT,null);
+                default->throw error;
+            };}
         }
         Optional<User> user = accountDAO.findByUsernameAndPassword(username.trim(), password);
         if (user.isEmpty()) {
@@ -93,6 +103,19 @@ public class AccountBUS {
     public RegistrationResult register(RegistrationInput input) {
         RegistrationResult validation = validateRegistration(input);
         if (validation.status() != RegistrationStatus.SUCCESS) return validation;
+        if(ClientRuntime.enabled()){
+            var date=parseBirthDate(input.birthDate());
+            var payload=ClientRuntime.data("username",clean(input.username()),"fullName",clean(input.fullName()),"email",clean(input.email()),
+                    "address",clean(input.address()),"birthDate",date==null?null:date.toString(),"gender",input.gender()==null?"OTHER":input.gender().name(),
+                    "password",input.password(),"confirmation",input.confirmation());payload.addProperty("acceptedTerms",input.acceptedTerms());
+            try{return new RegistrationResult(RegistrationStatus.SUCCESS,Map.of(),ClientRuntime.JSON.fromJson(ClientRuntime.call("REGISTER",payload).get("user"),User.class));}
+            catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
+                case "DUPLICATE_USERNAME"->new RegistrationResult(RegistrationStatus.DUPLICATE_USERNAME,Map.of(RegistrationField.USERNAME,error.getMessage()),null);
+                case "DUPLICATE_EMAIL"->new RegistrationResult(RegistrationStatus.DUPLICATE_EMAIL,Map.of(RegistrationField.EMAIL,error.getMessage()),null);
+                case "INVALID_REQUEST"->new RegistrationResult(RegistrationStatus.INVALID_INPUT,Map.of(RegistrationField.PASSWORD,error.getMessage()),null);
+                default->throw error;
+            };}
+        }
         User user = new User(0L, clean(input.username()), input.password(), clean(input.fullName()),
                 clean(input.address()).isEmpty() ? null : clean(input.address()),
                 parseBirthDate(input.birthDate()),
@@ -115,7 +138,7 @@ public class AccountBUS {
     }
 
     public static boolean isStrongPassword(String password) {
-        return password != null && password.length() >= 8
+        return password != null && password.length() >= 8 && password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72
                 && password.codePoints().anyMatch(Character::isUpperCase)
                 && password.codePoints().anyMatch(Character::isLowerCase)
                 && password.codePoints().anyMatch(Character::isDigit)

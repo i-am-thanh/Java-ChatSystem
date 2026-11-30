@@ -8,6 +8,7 @@ import javax.swing.*;
 public class Navigator {
 
     public static void navigateToLogin(JFrame current) {
+        vn.chat.user.net.ClientRuntime.logout();
         if (current != null) {
             current.dispose();
         }

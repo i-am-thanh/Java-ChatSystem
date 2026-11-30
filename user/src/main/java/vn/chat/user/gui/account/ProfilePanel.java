@@ -35,6 +35,7 @@ public class ProfilePanel extends JPanel {
     private final Timer delay = new Timer(650, e -> startWorker());
     private final Timer spinner = new Timer(40, e -> { if (this.activePrimary != null) this.activePrimary.repaint(); });
     private SwingWorker<Result, Void> worker;
+    private SwingWorker<ProfileInfo,Void> refreshWorker;
     private Callable<Result> pendingTask;
     private Operation operation;
     private ProfileInfo info;
@@ -67,7 +68,7 @@ public class ProfilePanel extends JPanel {
         render();
         addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
-            if (isShowing()) syncDefaultButton();
+            if (isShowing()) {syncDefaultButton();if(!preview)refreshProfile();}
             else {
                 JRootPane root = SwingUtilities.getRootPane(this);
                 if (root != null && root.getDefaultButton() != null
@@ -78,6 +79,15 @@ public class ProfilePanel extends JPanel {
 
     public ProfileState getProfileState() { return state; }
     public boolean isBusy() { return busy; }
+    private void refreshProfile(){
+        if(!vn.chat.user.net.ClientRuntime.enabled()||closed||busy||!isView()||refreshWorker!=null)return;
+        refreshWorker=new SwingWorker<>(){
+            @Override protected ProfileInfo doInBackground(){return bus.getProfile();}
+            @Override protected void done(){try{ProfileInfo fresh=get();if(!closed&&!busy&&isView()){info=fresh;render();}}
+                catch(Exception ignored){/* Mất kết nối được runtime báo; giữ snapshot đang hiển thị. */}
+                finally{refreshWorker=null;}}
+        };refreshWorker.execute();
+    }
 
     private void initInputs() {
         input("fullName", "Nhập họ và tên", null, false);
@@ -472,6 +482,7 @@ public class ProfilePanel extends JPanel {
     public void close() {
         closed = true; delay.stop(); spinner.stop(); pendingTask = null;
         if (worker != null) worker.cancel(true); clearSecrets();
+        if(refreshWorker!=null)refreshWorker.cancel(true);
     }
     @Override public void removeNotify() { close(); super.removeNotify(); }
     private void clearSecrets() {

@@ -25,8 +25,15 @@ public class UserApp {
         // 1. Initialize Modern FlatLaf Look and Feel
         AppTheme.setup();
 
-        // 2. Seed Mock Data for V1
-        MockDataSeeder.seedIfEmpty();
+        // Chỉ seed mock khi gọi rõ chế độ preview bằng --*-state=.
+        boolean preview=java.util.Arrays.stream(args).anyMatch(arg->arg.startsWith("--")&&arg.contains("-state="));
+        if(preview){vn.chat.user.net.ClientRuntime.disable();MockDataSeeder.seedIfEmpty();}
+        else {
+            java.nio.file.Path config=java.nio.file.Path.of("config.properties");
+            for(String arg:args)if(arg.startsWith("--config="))config=java.nio.file.Path.of(arg.substring(9));
+            try{vn.chat.user.net.ClientRuntime.enable(config);}
+            catch(Exception error){SwingUtilities.invokeLater(()->JOptionPane.showMessageDialog(null,"Không đọc được cấu hình TLS client. Kiểm tra config.properties.","Cấu hình",JOptionPane.ERROR_MESSAGE));return;}
+        }
 
         LoginState initialState = LoginState.fromArgs(args);
         RegisterState registerState = RegisterState.fromArgs(args);
