@@ -135,3 +135,11 @@ Payload: username, password, confirmation, fullName, email, address (tùy chọn
 Thành công trả `payload.user` an toàn, chưa tạo phiên đăng nhập. Role/status client gửi lên bị bỏ qua;
 tài khoản mới luôn USER/ACTIVE/offline. Mật khẩu được băm BCrypt cost 12.
 Lỗi: INVALID_REQUEST, DUPLICATE_USERNAME, DUPLICATE_EMAIL, CONFLICT (ghi đồng thời không hợp lệ).
+
+### PROFILE_GET / PROFILE_UPDATE / USERNAME_CHANGE (Authenticated)
+
+PROFILE_GET nhận `{}`; PROFILE_UPDATE nhận fullName/email/address/birthDate ISO/gender.
+USERNAME_CHANGE nhận username/currentPassword, và `commit` boolean (mặc định true).
+`commit=false` chỉ kiểm tra trước hộp xác nhận. Mọi thao tác lấy userId từ phiên, bỏ qua userId/role/status
+do client gửi. Trả `payload.user`; cập nhật username sẽ cập nhật snapshot của các phiên hiện có.
+Lỗi bổ sung: DUPLICATE_EMAIL, DUPLICATE_USERNAME, WRONG_PASSWORD, UNCHANGED.

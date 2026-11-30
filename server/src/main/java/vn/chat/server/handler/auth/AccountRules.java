@@ -50,4 +50,8 @@ public final class AccountRules {
             throw new BusinessError("INVALID_REQUEST","Mật khẩu cần ít nhất 8 ký tự, hoa/thường/số/ký tự đặc biệt, tối đa 72 byte UTF-8.");
         return value;
     }
+    public static boolean matches(String input,String hash) {
+        return input != null && !input.isEmpty() && input.getBytes(StandardCharsets.UTF_8).length <= 72
+                && org.mindrot.jbcrypt.BCrypt.checkpw(input,hash);
+    }
 }

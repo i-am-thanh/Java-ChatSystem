@@ -18,6 +18,10 @@ public final class Phase1Application {
 
     public Phase1Application() {
         RegistrationService registration = new RegistrationService();
+        ProfileService profile = new ProfileService(accounts, login, sessions);
+        dispatcher.registerAuthenticated(Commands.PROFILE_GET, safe((ctx, req) -> Packet.ok(req.id(), profile.get(ctx))));
+        dispatcher.registerAuthenticated(Commands.PROFILE_UPDATE, safe((ctx, req) -> Packet.ok(req.id(), profile.update(ctx, req.payload()))));
+        dispatcher.registerAuthenticated(Commands.USERNAME_CHANGE, safe((ctx, req) -> Packet.ok(req.id(), profile.username(ctx, req.payload()))));
         dispatcher.registerPublic(Commands.REGISTER, safe((ctx, request) ->
                 Packet.ok(request.id(), registration.register(request.payload()))));
         dispatcher.registerPublic(Commands.PING, (ctx, request) -> {

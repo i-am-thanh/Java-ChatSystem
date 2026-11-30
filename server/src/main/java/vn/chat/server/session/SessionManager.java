@@ -40,5 +40,12 @@ public final class SessionManager {
         });
     }
     public long countForUser(long userId) { return sessions.values().stream().filter(s -> s.userId() == userId).count(); }
+    public void updateUsername(long userId, String username) {
+        withUserLock(userId, () -> {
+            sessions.replaceAll((id, identity) -> identity.userId() == userId
+                    ? new Identity(identity.sessionId(), identity.userId(), username, identity.role()) : identity);
+            return null;
+        });
+    }
     public int size() { return sessions.size(); }
 }
