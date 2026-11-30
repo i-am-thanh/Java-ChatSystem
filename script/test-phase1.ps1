@@ -1,4 +1,4 @@
-param([string]$Test = '', [switch]$Offline)
+param([string]$Test = '', [switch]$Offline, [switch]$All)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $previousJavaHome = $env:JAVA_HOME
@@ -12,7 +12,9 @@ try {
     $env:CHAT_TEST_DB_URL = 'jdbc:postgresql://127.0.0.1:55432/chatme_phase1_test'
     $env:CHAT_TEST_DB_USER = 'postgres'
     $env:CHAT_TEST_DB_PASSWORD = [IO.File]::ReadAllText((Join-Path $root '.local\postgres-password.txt')).Trim()
-    $mavenArgs = @('-B','-pl','server','-am','test')
+    $mavenArgs = @('-B')
+    if(-not $All){$mavenArgs += @('-pl','server','-am')}
+    $mavenArgs += @('test')
     if ($Test) { $mavenArgs += "-Dtest=$Test"; $mavenArgs += '-Dsurefire.failIfNoSpecifiedTests=false' }
     if ($Offline) { $mavenArgs += '-o' }
     & .\mvnw.cmd @mavenArgs

@@ -1,0 +1,15 @@
+Date: 30/11/2026 (UTC+7)
+Command: mvnw.cmd -B -o package -DskipTests
+PASS: common/user/server/admin package with standalone JARs.
+
+PASS: standalone server starts with Hibernate/PostgreSQL and external config.
+PASS: run-tls Client uses standalone user JAR: LOGIN, WHOAMI, LOGOUT.
+PASS: no user test classes in server JAR; no PostgreSQL driver in user JAR.
+PASS: java -jar user standalone opens ChatMe login and closes cleanly.
+
+LOGIN: OK; username=nguyenvana; role=USER
+WHOAMI: userId=2
+LOGOUT: true
+
+PASS: fresh database, SQL 01/02/03/04/05/06/90; 26 users, 1 ADMIN, 26 BCrypt hashes.
+PASS: local PostgreSQL stop/start completed and existing databases retained.
