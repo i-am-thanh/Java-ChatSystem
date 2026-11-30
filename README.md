@@ -1,4 +1,21 @@
-# 🚀 CHAT SYSTEM - VERSION 1 (PACKAGE-BY-LAYER ARCHITECTURE)
+# 🚀 CHAT SYSTEM - V1 và V2 (PACKAGE-BY-LAYER ARCHITECTURE)
+
+**TV1 Phase 1 (30/11/2026):** tài khoản, hồ sơ, bạn bè/lời mời/block chạy qua TLS tới
+Hibernate/PostgreSQL; có heartbeat 30 giây. UserApp mặc định dùng server.
+Hướng dẫn khởi chạy và bằng chứng kiểm thử: [PHASE1_TV1.md](docs/PHASE1_TV1.md).
+SMTP thuộc Phase 2; chat/nhóm và Admin tiếp tục theo phần việc của Trang/Thành.
+
+```powershell
+.\script\local-postgres.ps1 -Action Start
+.\script\run-tls.ps1 -Mode Server
+# Terminal khác:
+.\script\run-tls.ps1 -Mode User
+# Toàn bộ kiểm thử, gồm PostgreSQL riêng:
+.\script\test-phase1.ps1 -All
+```
+
+Các mục V1 bên dưới mô tả nền giao diện/mock. Dùng `--login-state=U01-01` để mở preview V1;
+đường chạy mặc định của TV1 không khởi tạo dữ liệu mock.
 
 **Đồ án môn học:** Lập trình ứng dụng Java  
 **Khoa Công nghệ Thông tin - Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM**  
@@ -26,7 +43,7 @@ ChatSystem/
 │       ├── mock/                             (MockDatabase singleton & MockDataSeeder tiếng Việt phong phú)
 │       └── ui/                               (AppTheme, AppFont tiếng Việt, FilterBar, DataTable tái sử dụng)
 │
-├── server/                                   (Nền V2: SSLServerSocket, LOGIN, SessionManager; hiện dùng mock)
+├── server/                                   (V2: TLS, SessionManager, tài khoản/social PostgreSQL)
 │   ├── pom.xml
 │   └── src/main/java/vn/chat/server/          (app, net, session, bus, dao)
 │

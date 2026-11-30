@@ -77,7 +77,7 @@ Hoặc mở Query Tool trên database hiện có và chạy nội dung `04_users
 Migration gán ADMIN cho bản ghi admin demo có đủ id=1, username=admin, email=admin@chat.vn;
 tài khoản khác nhận mặc định USER. Chạy lại migration không xóa dữ liệu.
 Với database mới, cột đã có trong script 01 nên không cần script 04.
-Bổ sung role lần này chưa được chạy trên PostgreSQL thật; xem kiểm tra TLS tại
+Role đã được kiểm tra trên PostgreSQL thật trong Phase 1; hướng dẫn TLS hiện tại:
 [TLS_LOGIN.md](../docs/TLS_LOGIN.md).
 
 ## 6. Database cục bộ Phase 1 của TV1
@@ -86,3 +86,8 @@ Xem [PHASE1_TV1.md](../docs/PHASE1_TV1.md). Script `local-postgres.ps1` dùng cl
 ở `.local/`, cổng 55432, không xóa database hiện hữu. Migration `05_account_identity.sql`
 thêm unique index không phân biệt hoa/thường cho username và email; script 01 cũng có các
 index này cho database mới. Kiểm thử chỉ reset `chatme_phase1_test`, tách khỏi dữ liệu ứng dụng.
+
+Migration `06_friend_pending_pair.sql` bổ sung unique cặp pending hai chiều. Database V1
+chạy lần lượt 04, 05, 06; database mới có đầy đủ các index trong 01. Migration dừng nếu dữ liệu
+cũ vi phạm unique, không tự xóa/gộp dữ liệu. Đã chạy 01/02/03/04/05/06/90 trên database PostgreSQL
+16.16 trống: 26 users, 1 ADMIN, 26 BCrypt hashes. Script 00 chỉ dùng khi chủ động tạo lại DB.

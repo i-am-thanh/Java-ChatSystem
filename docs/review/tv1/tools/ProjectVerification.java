@@ -67,7 +67,7 @@ public class ProjectVerification {
         timer.start(); trigger.doClick();
     }
     static void userUI() throws Exception {
-        UserApp.main(new String[0]);
+        UserApp.main(new String[]{"--login-state=U01-01"}); // Bộ kiểm tra UI V1 chạy mock rõ ràng.
         SwingUtilities.invokeAndWait(() -> {
             try {
                 JFrame login = window(vn.chat.user.gui.account.LoginFrame.class);

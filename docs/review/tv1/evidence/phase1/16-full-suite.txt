@@ -1,0 +1,26 @@
+Date: 30/11/2026 (UTC+7)
+Runtime: Windows, OpenJDK 21; application target Java 17; PostgreSQL 16.16.
+Command: script/test-phase1.ps1 -All -Offline
+PASS: all 166 tests, Failures: 0, Errors: 0, Skipped: 0.
+
+PASS: admin tests=40, failures=0, errors=0, skipped=0.
+PASS: server tests=62, failures=0, errors=0, skipped=0.
+PASS: user tests=64, failures=0, errors=0, skipped=0.
+
+PASS: vn.chat.server.phase1.PostgresBlockTest tests=3, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresConcurrentLoginTest tests=1, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresFoundationTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresFriendListTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresFriendRequestTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresHeartbeatTest tests=3, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresLoginAuditTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresLoginTest tests=4, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresPasswordTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresProfileTest tests=3, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresRegistrationTest tests=3, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresSocialPaginationTest tests=2, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresSwingFlowTest tests=1, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresUserAccountTest tests=3, failures=0, errors=0, skipped=0.
+PASS: vn.chat.server.phase1.PostgresUserFriendTest tests=2, failures=0, errors=0, skipped=0.
+
+PASS: Git excludes config.properties, .local PostgreSQL runtime/data/password and .tls keystores.
