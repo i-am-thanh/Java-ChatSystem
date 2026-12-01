@@ -14,7 +14,7 @@ import java.util.function.Consumer;
  * Shared asynchronous TLS client for UserApp/AdminApp. Only event listeners run on
  * Swing EDT; use invokeLater for UI updates from connect/request continuations.
  * Never call get/join on EDT. No automatic retry, legacy auth adapter or heartbeat.
- * Futures complete on the common pool so user continuations cannot stall I/O/timers.
+ * Request futures complete on the common pool so user continuations cannot stall I/O/timers.
  */
 public final class ServerConnection implements AutoCloseable {
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(10);
@@ -83,7 +83,11 @@ public final class ServerConnection implements AutoCloseable {
         return request(command, payload, DEFAULT_REQUEST_TIMEOUT);
     }
 
-    /** Payload is copied; timeout includes queueing and writing, not just waiting for response. */
+    /**
+     * Payload is copied; timeout includes queueing and writing, not just waiting for response.
+     * An oversized local frame fails only this request; I/O failure closes the connection.
+     * Timeout/cancel cannot undo a request already written. Do not retry mutations automatically.
+     */
     public CompletableFuture<Response> request(String command, JsonObject payload, Duration timeout) {
         if (command == null || command.isBlank()) throw new IllegalArgumentException("Command required");
         Objects.requireNonNull(timeout, "timeout");
@@ -99,6 +103,14 @@ public final class ServerConnection implements AutoCloseable {
                 if (remove(id, item)) fail(item, new TimeoutException("Request timed out"));
             }, nanos, TimeUnit.NANOSECONDS);
             writer.execute(() -> {
+                synchronized (lifecycle) {
+                    if (closed || pending.get(id) != item) return;
+                }
+                try { codec.validateRequest(packet); }
+                catch (IOException e) {
+                    if (remove(id, item)) fail(item, e);
+                    return;
+                }
                 synchronized (lifecycle) {
                     if (closed || pending.get(id) != item) return;
                 }

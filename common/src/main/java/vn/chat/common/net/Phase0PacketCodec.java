@@ -1,5 +1,6 @@
 package vn.chat.common.net;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import vn.chat.common.protocol.Packet;
 
@@ -7,6 +8,14 @@ import java.io.IOException;
 
 /** Wire adapter nối ServerConnection với lớp Packet chuẩn trong common/protocol. */
 final class Phase0PacketCodec {
+    private final Gson framingJson = new Gson();
+
+    /** Match JsonLineChannel's serializer, including HTML escaping, before touching the socket. */
+    void validateRequest(JsonObject packet) throws IOException {
+        if (framingJson.toJson(packet).length() > JsonLineChannel.MAX_LINE_CHARS) {
+            throw new IOException("Protocol frame too large");
+        }
+    }
 
     JsonObject request(String id, String command, JsonObject payload) {
         return Packet.request(id, command, payload).toJsonObject();

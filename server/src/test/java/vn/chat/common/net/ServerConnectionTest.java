@@ -3,6 +3,14 @@ package vn.chat.common.net;
 import com.google.gson.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
+import vn.chat.common.mock.MockDatabase;
+import vn.chat.common.mock.MockDataSeeder;
+import vn.chat.common.protocol.*;
+import vn.chat.server.bus.AuthBUS;
+import vn.chat.server.dao.AuthDAO;
+import vn.chat.server.net.Dispatcher;
+import vn.chat.server.net.TlsChatServer;
+import vn.chat.server.session.SessionManager;
 import javax.net.ssl.*;
 import javax.swing.SwingUtilities;
 import java.io.*;
@@ -217,6 +225,134 @@ class ServerConnectionTest {
         assertInstanceOf(SSLException.class, failure(ServerConnection.connect(SSLContext.getDefault(), "localhost", relay.port())));
         assertInstanceOf(SSLHandshakeException.class, failure(ServerConnection.connect(trustedContext, "127.0.0.1", relay.port())));
         try (var a = client()) { assertTrue(Set.of("TLSv1.2", "TLSv1.3").contains(a.tlsProtocol())); }
+    }
+
+    @Test void oversizedRequestDoesNotDisconnectOrFailAnotherPendingRequest() throws Exception {
+        try (var a = client()) {
+            var waiting = a.request("HOLD", data("value", "keep pending"));
+            relay.held.get(5, TimeUnit.SECONDS);
+            for (String oversized : List.of("x".repeat(JsonLineChannel.MAX_LINE_CHARS), "<".repeat(1400))) {
+                assertInstanceOf(IOException.class, failure(a.request("ECHO", data("value", oversized))));
+                assertTrue(a.isOpen());
+                assertFalse(waiting.isDone());
+                assertEquals(1, a.pendingCount());
+            }
+            response(a.request("RELEASE", new JsonObject()));
+            assertEquals("keep pending", response(waiting).payload().get("value").getAsString());
+            // Exactly the framing limit is allowed. UUID lengths are stable at 36 characters.
+            JsonObject payload = data("value", "");
+            int overhead = new Gson().toJson(Packet.request("0".repeat(36), "ECHO", payload).toJsonObject()).length();
+            String boundary = "x".repeat(JsonLineChannel.MAX_LINE_CHARS - overhead);
+            assertEquals(boundary, response(a.request("ECHO", data("value", boundary))).payload().get("value").getAsString());
+            assertEquals(0, a.pendingCount());
+        }
+    }
+
+    @Test void twoAuthenticatedClientsRelayThroughSharedServerAndDispatcher() throws Exception {
+        try (var shared = new SharedServer(); var a = shared.client(); var b = shared.client()) {
+            assertEquals(ErrorCodes.UNAUTHENTICATED, response(a.request("TEST_RELAY", new JsonObject())).error().code());
+            JsonObject credentials = data("username", "nguyenvana"); credentials.addProperty("password", "wrong");
+            assertEquals(ErrorCodes.INVALID_CREDENTIALS, response(a.request(Commands.LOGIN, credentials)).error().code());
+            credentials.addProperty("password", "Pass@123");
+            assertTrue(response(a.request(Commands.LOGIN, credentials)).successful());
+            credentials = data("username", "admin"); credentials.addProperty("password", "Admin@123");
+            assertTrue(response(b.request(Commands.LOGIN, credentials)).successful());
+            CompletableFuture<ServerConnection.Event> received = new CompletableFuture<>();
+            CompletableFuture<Boolean> onEdt = new CompletableFuture<>();
+            b.addEventListener(event -> { throw new IllegalStateException("Broken listener"); });
+            b.addEventListener(event -> {
+                onEdt.complete(SwingUtilities.isEventDispatchThread()); received.complete(event);
+            });
+            JsonObject message = data("text", "A gửi B qua dispatcher chuẩn");
+            message.addProperty("toUserId", 1L);
+            // A cannot choose the actor: the test handler derives it from the authenticated session.
+            message.addProperty("fromUserId", 999L);
+            var reply = response(a.request("TEST_RELAY", message));
+            assertTrue(reply.successful());
+            assertEquals(shared.relayId.get(5, TimeUnit.SECONDS), reply.id());
+            assertEquals(1, reply.payload().get("delivered").getAsInt());
+            var event = received.get(5, TimeUnit.SECONDS);
+            assertTrue(onEdt.get(5, TimeUnit.SECONDS));
+            assertEquals("TEST_RELAY_RECEIVED", event.name());
+            assertEquals(2L, event.payload().get("fromUserId").getAsLong());
+            assertEquals(message.get("text"), event.payload().get("text"));
+            assertTrue(response(a.request(Commands.PING, new JsonObject())).payload().get("pong").getAsBoolean());
+            assertTrue(response(b.request(Commands.WHOAMI, new JsonObject())).successful());
+        }
+    }
+
+    @Test void sharedServerTimeoutHeartbeatAndShutdownReleasePending() throws Exception {
+        try (var shared = new SharedServer(); var a = shared.client()) {
+            shared.server.dispatcher().registerPublic("TEST_SLOW", (context, request) -> {
+                Thread.sleep(300); return Packet.ok(request.id(), new JsonObject());
+            });
+            var slow = a.request("TEST_SLOW", new JsonObject(), Duration.ofMillis(80));
+            assertInstanceOf(TimeoutException.class, failure(slow));
+            // A late reply from the shared dispatcher cannot complete this later PING.
+            assertTrue(response(a.request(Commands.PING, new JsonObject())).payload().get("pong").getAsBoolean());
+            CompletableFuture<Void> heartbeatPing = new CompletableFuture<>();
+            shared.server.dispatcher().registerPublic(Commands.PING, (context, request) -> {
+                heartbeatPing.complete(null);
+                JsonObject pong = new JsonObject(); pong.addProperty("pong", true);
+                return Packet.ok(request.id(), pong);
+            });
+            CompletableFuture<Void> lost = new CompletableFuture<>();
+            try (var heartbeat = new ClientHeartbeat(a, Duration.ofMillis(100), Duration.ofSeconds(2), () -> lost.complete(null))) {
+                heartbeatPing.get(5, TimeUnit.SECONDS);
+                assertFalse(lost.isDone());
+                CountDownLatch started = new CountDownLatch(1);
+                shared.server.dispatcher().registerPublic("TEST_WAIT", (context, request) -> {
+                    started.countDown(); new CountDownLatch(1).await();
+                    return Packet.ok(request.id(), new JsonObject());
+                });
+                var first = a.request("TEST_WAIT", new JsonObject());
+                assertTrue(started.await(5, TimeUnit.SECONDS));
+                var second = a.request(Commands.WHOAMI, new JsonObject());
+                shared.server.close();
+                assertInstanceOf(IOException.class, failure(first));
+                assertInstanceOf(IOException.class, failure(second));
+                assertEquals(0, a.pendingCount());
+                await(a::resourcesStopped);
+                lost.get(5, TimeUnit.SECONDS);
+            }
+        }
+    }
+
+    /** Uses production TLS/dispatcher/auth, with relay routes registered only by the test. No DB. */
+    private static final class SharedServer implements AutoCloseable {
+        final SessionManager sessions = new SessionManager();
+        final TlsChatServer server;
+        final ExecutorService acceptor = Executors.newSingleThreadExecutor();
+        final Future<?> serving;
+        final CompletableFuture<String> relayId = new CompletableFuture<>();
+
+        SharedServer() throws IOException {
+            MockDatabase.getInstance().clear(); MockDataSeeder.seedIfEmpty();
+            AuthBUS auth = new AuthBUS(new AuthDAO(MockDatabase.getInstance()), sessions);
+            Dispatcher dispatcher = Dispatcher.createDefault(auth, sessions);
+            server = new TlsChatServer(serverContext, InetAddress.getByName("127.0.0.1"), 0, auth, sessions, dispatcher);
+            dispatcher.registerAuthenticated("TEST_RELAY", (context, request) -> {
+                JsonObject payload = request.payload();
+                JsonObject event = data("text", payload.get("text").getAsString());
+                event.addProperty("fromUserId", context.userId());
+                int delivered = server.sendEventToUser(payload.get("toUserId").getAsLong(),
+                        Packet.event("TEST_RELAY_RECEIVED", event));
+                JsonObject result = new JsonObject(); result.addProperty("delivered", delivered);
+                relayId.complete(request.id());
+                return Packet.ok(request.id(), result);
+            });
+            serving = acceptor.submit(() -> { server.serve(); return null; });
+        }
+
+        ServerConnection client() throws Exception {
+            return ServerConnection.connect(trustedContext, "localhost", server.port()).get(5, TimeUnit.SECONDS);
+        }
+
+        @Override public void close() throws Exception {
+            try { server.close(); serving.get(5, TimeUnit.SECONDS); }
+            finally { acceptor.shutdownNow(); }
+            assertEquals(0, sessions.size());
+        }
     }
 
     private static final class Relay implements AutoCloseable {
