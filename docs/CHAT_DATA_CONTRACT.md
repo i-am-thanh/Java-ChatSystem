@@ -6,8 +6,9 @@ Các quyết định dưới đây chốt contract cho khung chat V1 và đượ
 [PROTOCOL_V2.md, mục 8](PROTOCOL_V2.md#8-tv2-phase-1--contract-chatnhóm-postgresql).
 Các mục V1 bên dưới giữ làm căn cứ nghiệp vụ. Khi khác biệt, ưu tiên contract V2:
 offline tự sync pendingDelivery sau LOGIN, không đợi mở chat; delivered_at chỉ ghi sau
-MESSAGE_MARK_DELIVERED. Riêng V2, MARK_READ yêu cầu delivered đã được ACK trước,
-không tự ghi delivered như hành vi V1 tại mục 3. Lịch sử/pending là hai chế độ MESSAGE_LIST
+MESSAGE_MARK_DELIVERED hoặc ACK MESSAGE_MARK_READ rõ ràng sau khi hiển thị/đọc.
+Theo cập nhật mốc 3 của Trang, READ điền delivered nếu thiếu trong cùng transaction;
+socket push/LOGIN/đọc lịch sử không tự ghi receipt. Lịch sử/pending là hai chế độ MESSAGE_LIST
 loại trừ nhau; cursor và ngân sách 8192 ký tự theo V2. PostgreSQL hiện có left_at,
 group_events và receipt theo người nhận trong script 02, nhưng chưa có unique cặp DIRECT
 hay constraint đếm tối đa ba admin: cơ chế khóa transaction và phương án migration dự kiến

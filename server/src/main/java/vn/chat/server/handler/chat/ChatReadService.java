@@ -11,7 +11,7 @@ import java.sql.*;
 import java.time.*;
 import java.util.*;
 
-/** TV2 milestone 1: open/list/history only. No receipt mutation, replay or events. */
+/** TV2 reads: conversation snapshots, history and pending keysets. Never writes receipts. */
 public final class ChatReadService {
     private final ChatReadRepository repository=new ChatReadRepository();
     private final Gson gson=new GsonBuilder().serializeNulls().create();
@@ -37,7 +37,7 @@ public final class ChatReadService {
                 if(request.command().equals(Commands.CONVERSATION_OPEN_DIRECT)) return open(connection,context,request);
                 active(repository.account(connection,actor,false));
                 return request.command().equals(Commands.CONVERSATION_LIST)
-                        ? conversations(connection,context,request,payload) : history(connection,context,request,payload);
+                        ? conversations(connection,context,request,payload) : messageList(connection,context,request,payload);
             }));
         } catch(BusinessError error) {
             return boundedError(request.id(),error.code(),error.getMessage());
@@ -70,10 +70,45 @@ public final class ChatReadService {
         JsonObject result=new JsonObject();result.add("conversation",summary(c,id,actor));result.addProperty("created",created);
         return checked(request.id(),result); // Check before Hibernate commits a newly created DIRECT.
     }
+    private Packet messageList(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
+        boolean pending=false;
+        if(payload.has("pendingDelivery")){
+            var mode=payload.get("pendingDelivery");
+            if(!mode.isJsonPrimitive()||!mode.getAsJsonPrimitive().isBoolean())throw error("INVALID_REQUEST","pendingDelivery phải là boolean.");
+            pending=mode.getAsBoolean();
+        }
+        if(pending){
+            for(String field:List.of("conversationId","beforeCursor","receiptsMessageId","receiptsCursor"))
+                if(payload.has(field))throw error("INVALID_REQUEST","Không trộn pending với lịch sử.");
+            return pending(c,context,request,payload);
+        }
+        return history(c,context,request,payload);
+    }
+    private Packet pending(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
+        try(var s=c.prepareStatement("SELECT id FROM conversation_members WHERE user_id=? AND left_at IS NULL ORDER BY conversation_id FOR SHARE")){
+            s.setLong(1,context.userId());try(var rows=s.executeQuery()){while(rows.next()){ /* Hold visibility cutoffs through projection. */ }}
+        }
+        int limit=limit(payload);Cursor after=cursor(payload,"cursor",context,-1);
+        var rows=repository.pending(c,context.userId(),after==null?null:after.before,after==null?0:after.beforeId,limit+1);
+        JsonObject result=new JsonObject();result.addProperty("pendingDelivery",true);JsonArray messages=new JsonArray();result.add("messages",messages);
+        result.add("nextCursor",JsonNull.INSTANCE);String next=UUID.randomUUID().toString();int taken=0;
+        for(var row:rows){
+            if(taken==limit)break;
+            // Hold membership against leave/clear until this page's transaction ends.
+            requireMember(c,row.conversationId(),context.userId());
+            messages.add(message(row));result.addProperty("nextCursor",next);
+            if(!fits(request.id(),result)){
+                messages.remove(messages.size()-1);
+                if(messages.isEmpty())throw error("CONFLICT","MESSAGE_TOO_LARGE messageId="+row.id());break;
+            }
+            taken++;
+        }
+        if(taken<rows.size()){
+            var last=rows.get(taken-1);put(next,new Cursor(context.userId(),context.connectionId(),-1,null,0,last.createdAt(),last.id(),expiry()));
+        }else result.add("nextCursor",JsonNull.INSTANCE);
+        return checked(request.id(),result);
+    }
     private Packet history(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
-        if(payload.has("pendingDelivery") && (!payload.get("pendingDelivery").isJsonPrimitive()
-                || !payload.getAsJsonPrimitive("pendingDelivery").isBoolean() || payload.get("pendingDelivery").getAsBoolean()))
-            throw error("INVALID_REQUEST","Mốc 1 chỉ hỗ trợ lịch sử theo conversationId; chưa hỗ trợ pendingDelivery.");
         for(String unsupported:List.of("cursor","receiptsMessageId","receiptsCursor"))
             if(payload.has(unsupported))throw error("INVALID_REQUEST","Chế độ MESSAGE_LIST chưa hỗ trợ tại mốc 1.");
         long conversation=positive(payload,"conversationId"),actor=context.userId();

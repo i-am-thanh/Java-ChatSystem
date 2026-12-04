@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import vn.chat.common.net.*;
 import vn.chat.common.protocol.Packet;
 import vn.chat.server.app.ServerApp;
+import vn.chat.user.net.ClientRuntime;
 import javax.net.ssl.*;
 import java.net.*;
 import java.nio.file.*;
@@ -62,6 +63,7 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
         }
         void login(String username) throws Exception {var p=new JsonObject();p.addProperty("username",username);p.addProperty("password","Pass@123");call(UUID.randomUUID().toString(),"LOGIN",p);}
         JsonObject event() throws Exception {var p=JsonParser.parseString(channel.read()).getAsJsonObject();assertEquals("NEW_MESSAGE",p.get("event").getAsString());return p.getAsJsonObject("payload");}
+        JsonObject receipt() throws Exception {var p=JsonParser.parseString(channel.read()).getAsJsonObject();assertEquals("RECEIPT_UPDATED",p.get("event").getAsString());return p.getAsJsonObject("payload").getAsJsonArray("receipts").get(0).getAsJsonObject();}
         public void close() throws Exception {socket.close();}
     }
     @Test void actualServerAppTwoTlsClientsMultipleSessionsAndOfflinePersistence() throws Exception {
@@ -87,12 +89,30 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
                 assertEquals(sent,b.event());assertEquals(sent,b2.event());
                 assertEquals(1,PostgresMessageSendTest.scalar("SELECT count(*) FROM message_receipts WHERE delivered_at IS NULL AND read_at IS NULL"));
                 b.call("logout-b1","LOGOUT",new JsonObject());b2.call("logout-b2","LOGOUT",new JsonObject());
-                a.call("send-offline-002","MESSAGE_SEND",PostgresMessageSendTest.payload(conversation,"B offline vẫn lưu"));
+                var offline=a.call("send-offline-002","MESSAGE_SEND",PostgresMessageSendTest.payload(conversation,"B offline vẫn lưu"));
                 assertEquals(2,PostgresMessageSendTest.scalar("SELECT count(*) FROM messages"));
                 assertEquals(2,PostgresMessageSendTest.scalar("SELECT count(*) FROM message_receipts WHERE recipient_id=3 AND delivered_at IS NULL AND read_at IS NULL"));
                 assertEquals(0,PostgresMessageSendTest.scalar("SELECT count(*) FROM users WHERE id=3 AND is_online"));
+                // Real runtime logs in without constructing a chat window, and starts its own background sync.
+                ClientRuntime.enable(trusted,"localhost",port);
+                ClientRuntime.call("LOGIN",ClientRuntime.data("username","tranthib","password","Pass@123"));
+                PostgresDeliveryTest.await(()->ClientRuntime.chatMessages().size()==2);
+                JsonObject delivered1=a.receipt(),delivered2=a.receipt();
+                assertTrue(delivered1.get("readAt").isJsonNull());assertTrue(delivered2.get("readAt").isJsonNull());
+                long first=sent.getAsJsonObject("message").get("id").getAsLong(),second=offline.getAsJsonObject("message").get("id").getAsLong();
+                assertEquals(Set.of(first,second),Set.of(delivered1.get("messageId").getAsLong(),delivered2.get("messageId").getAsLong()));
+                // Simulate the controller action after displaying the inbox; no GUI is implemented in this milestone.
+                var future=new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<JsonObject>>();
+                javax.swing.SwingUtilities.invokeAndWait(()->future.set(ClientRuntime.markMessagesRead(conversation,List.of(first,second))));
+                future.get().get(5,TimeUnit.SECONDS);
+                assertFalse(a.receipt().get("readAt").isJsonNull());assertFalse(a.receipt().get("readAt").isJsonNull());
+                ClientRuntime.call("MESSAGE_MARK_READ",PostgresDeliveryTest.ack(conversation,first,second));
+                ClientRuntime.logout();ClientRuntime.call("LOGIN",ClientRuntime.data("username","tranthib","password","Pass@123"));
+                assertEquals(0,ClientRuntime.call("MESSAGE_LIST",PostgresDeliveryTest.pending()).getAsJsonArray("messages").size());
+                assertEquals(2,PostgresMessageSendTest.scalar("SELECT count(*) FROM messages"));
+                assertEquals(2,PostgresMessageSendTest.scalar("SELECT count(*) FROM message_receipts WHERE delivered_at IS NOT NULL AND read_at IS NOT NULL"));
             }
-            System.out.println("Verified separate ServerApp JVM: exact response ID, two B TLS sessions, offline persistence, no delivered/read ACK.");
-        }finally{process.destroy();if(!process.waitFor(5,TimeUnit.SECONDS)){process.destroyForcibly();assertTrue(process.waitFor(5,TimeUnit.SECONDS));}}
+            System.out.println("Verified separate ServerApp JVM: offline -> automatic LOGIN sync without chat UI -> delivered -> explicit read -> sender receipt events; relogin/repeated ACK do not duplicate rows.");
+        }finally{ClientRuntime.disable();process.destroy();if(!process.waitFor(5,TimeUnit.SECONDS)){process.destroyForcibly();assertTrue(process.waitFor(5,TimeUnit.SECONDS));}}
     }
 }

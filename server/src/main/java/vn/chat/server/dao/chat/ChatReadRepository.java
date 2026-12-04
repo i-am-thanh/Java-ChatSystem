@@ -88,6 +88,23 @@ public final class ChatReadRepository {
     public long unread(Connection c,long actor,long conversation) throws SQLException {
         return count(c,"SELECT count(*) "+VISIBLE+" AND EXISTS (SELECT 1 FROM message_receipts r WHERE r.message_id=m.id AND r.recipient_id=cm.user_id AND r.read_at IS NULL)",actor,conversation);
     }
+    public List<Message> pending(Connection c,long actor,OffsetDateTime after,long afterId,int limit) throws SQLException {
+        String sql="""
+                SELECT m.id,m.conversation_id,m.sender_id,coalesce(nullif(u.full_name,''),u.username),
+                CASE WHEN m.recalled_at IS NULL THEN m.content ELSE 'Tin nhắn đã được thu hồi' END,
+                m.recalled_at IS NOT NULL,m.created_at
+                FROM messages m JOIN users u ON u.id=m.sender_id
+                JOIN message_receipts r ON r.message_id=m.id
+                JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=r.recipient_id
+                WHERE r.recipient_id=? AND r.delivered_at IS NULL AND cm.left_at IS NULL
+                AND (cm.cleared_before IS NULL OR m.created_at>cm.cleared_before)
+                AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id=m.id AND d.user_id=r.recipient_id)
+                """;
+        List<Object> args=new ArrayList<>(List.of(actor));
+        if(after!=null){sql+=" AND (m.created_at,m.id)>(?,?)";args.add(after);args.add(afterId);}
+        sql+=" ORDER BY m.created_at,m.id LIMIT ?";args.add(limit);
+        return query(c,sql,r->new Message(r.getLong(1),r.getLong(2),r.getLong(3),r.getString(4),r.getString(5),r.getBoolean(6),r.getObject(7,OffsetDateTime.class)),args.toArray());
+    }
     public record Activity(String preview,OffsetDateTime time) { }
     public Activity activity(Connection c,long actor,long conversation,OffsetDateTime fallback) throws SQLException {
         // Truncate previews only, never the content returned by MESSAGE_LIST.

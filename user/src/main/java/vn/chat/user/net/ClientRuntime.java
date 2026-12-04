@@ -19,6 +19,7 @@ public final class ClientRuntime {
             .registerTypeAdapter(LocalDateTime.class,(JsonDeserializer<LocalDateTime>)(v,t,c)->LocalDateTime.parse(v.getAsString())).create();
     private static volatile State active;
     private static final CopyOnWriteArrayList<Consumer<String>> listeners=new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<Consumer<ServerConnection.Event>> packetListeners=new CopyOnWriteArrayList<>();
     private ClientRuntime(){}
     private record Settings(String host,int port,Callable<SSLContext> tls){}
     private static final class State {
@@ -27,16 +28,20 @@ public final class ClientRuntime {
         volatile ClientHeartbeat heartbeat;
         volatile JsonObject user;
         volatile boolean closed;
-        State(Settings settings){this.settings=settings;}
+        final ChatDeliveryController delivery;
+        State(Settings settings){this.settings=settings;delivery=new ChatDeliveryController((command,payload)->call(this,command,payload),event->emitPacket(this,event));}
         synchronized ServerConnection connection()throws Exception{
             if(closed)throw new CancellationException();
             if(connection!=null)return connection; // Kết nối cũ phải qua logout/login; không tự gửi lại mutation.
             ServerConnection connected=ServerConnection.connect(settings.tls.call(),settings.host,settings.port).get(16,TimeUnit.SECONDS);
             if(closed){connected.close();throw new CancellationException();}
             connection=connected;
-            connection.addEventListener(event->{if(active==this&&!closed)emit(event.name());});
+            connection.addEventListener(event->{if(active==this&&!closed){
+                if(event.name().equals("NEW_MESSAGE")||event.name().equals("RECEIPT_UPDATED"))delivery.event(event);
+                else emitPacket(this,event); // Social/account events must not wait behind a backlog sweep.
+            }});
             heartbeat=new ClientHeartbeat(connection,()->{
-                if(active==this&&!closed){user=null;emit("CONNECTION_LOST");}
+                if(active==this&&!closed){user=null;delivery.close();emit("CONNECTION_LOST");}
             });
             return connection;
         }
@@ -59,6 +64,7 @@ public final class ClientRuntime {
     public static void logout(){State old=active;if(old!=null){active=new State(old.settings);retire(old,true);}}
     private static void retire(State old,boolean logout){
         if(old==null)return;old.closed=true;old.user=null;
+        old.delivery.close();
         if(old.heartbeat!=null)old.heartbeat.close();
         CompletableFuture.runAsync(()->{synchronized(old){
             if(old.connection==null)return;
@@ -69,15 +75,21 @@ public final class ClientRuntime {
     public static JsonObject call(String command,JsonObject payload){
         if(SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Tác vụ mạng phải chạy trong SwingWorker.");
         State state=active;if(state==null)throw new IllegalStateException("Client runtime chưa bật.");
+        return call(state,command,payload);
+    }
+    private static JsonObject call(State state,String command,JsonObject payload){
+        if(active!=state||state.closed)throw new CancellationException();
         try{
             var response=state.connection().request(command,payload).get(12,TimeUnit.SECONDS);
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();
-                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED"))){state.user=null;emit("ACCOUNT_LOCKED");}
+                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED"))){state.user=null;state.delivery.close();emit("ACCOUNT_LOCKED");}
                 throw new RemoteFailure(code,response.error().message());
             }
             if(!command.equals("REGISTER")&&response.payload().has("user"))state.user=response.payload().getAsJsonObject("user").deepCopy();
+            if(command.equals("LOGIN"))state.delivery.start(response.payload().getAsJsonObject("session").get("userId").getAsLong());
+            if(command.equals("LOGOUT")){state.user=null;state.delivery.close();}
             return response.payload();
         }catch(RemoteFailure e){throw e;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("Đã hủy thao tác.",e);}
@@ -106,6 +118,18 @@ public final class ClientRuntime {
     }
     public static JsonObject data(String... values){JsonObject data=new JsonObject();for(int i=0;i<values.length;i+=2)if(values[i+1]!=null)data.addProperty(values[i],values[i+1]);return data;}
     public static AutoCloseable listen(Consumer<String> listener){listeners.add(listener);return ()->listeners.remove(listener);}
+    public static AutoCloseable listenPackets(Consumer<ServerConnection.Event> listener){packetListeners.add(listener);return ()->packetListeners.remove(listener);}
+    public static List<JsonObject> chatMessages(){State state=active;return state==null?List.of():state.delivery.messages();}
+    public static List<JsonObject> chatReceipts(){State state=active;return state==null?List.of():state.delivery.receipts();}
+    public static CompletableFuture<JsonObject> markMessagesRead(long conversation,Collection<Long> ids){
+        State state=active;return state==null?CompletableFuture.failedFuture(new IllegalStateException("Chưa đăng nhập.")):state.delivery.markRead(conversation,ids);
+    }
+    private static void emitPacket(State state,ServerConnection.Event event){
+        SwingUtilities.invokeLater(()->{if(active!=state||state.closed)return;
+            for(var listener:packetListeners)try{listener.accept(new ServerConnection.Event(event.name(),event.payload().deepCopy()));}catch(RuntimeException ignored){}
+            for(var listener:listeners)try{listener.accept(event.name());}catch(RuntimeException ignored){}
+        });
+    }
     private static void emit(String name){SwingUtilities.invokeLater(()->{for(var listener:listeners)try{listener.accept(name);}catch(RuntimeException ignored){}});}
     public static final class RemoteFailure extends IllegalStateException{
         private final String code;

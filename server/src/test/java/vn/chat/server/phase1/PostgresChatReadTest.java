@@ -169,6 +169,8 @@ class PostgresChatReadTest extends PostgresServerSupport {
             assertEquals("INVALID_REQUEST",request(a,"CONVERSATION_OPEN_DIRECT",fractional).error().code());
             assertEquals("INVALID_REQUEST",request(a,"CONVERSATION_LIST",numbers("limit",51)).error().code());
             JsonObject pending=new JsonObject();pending.addProperty("pendingDelivery",true);
+            assertTrue(request(a,"MESSAGE_LIST",pending).successful());
+            pending.addProperty("conversationId",1);
             assertEquals("INVALID_REQUEST",request(a,"MESSAGE_LIST",pending).error().code());
             var expired=data("cursor",UUID.randomUUID().toString());
             assertEquals("CONFLICT",request(a,"CONVERSATION_LIST",expired).error().code());

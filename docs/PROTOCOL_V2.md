@@ -251,16 +251,17 @@ receipt của chính mình trong response ACK và event đồng bộ các phiên
 | CONVERSATION_OPEN_DIRECT | {targetId} | {conversation:C,created:boolean} | Không bắt buộc | Actor khác target; hội thoại cũ mở theo membership, không đòi còn bạn/không block/peer ACTIVE. Tạo mới cần hai account ACTIVE, là bạn, không block hai chiều. NOT_FOUND/FORBIDDEN; dữ liệu cặp DIRECT trùng/hỏng: CONFLICT. Không phân trang |
 | MESSAGE_SEND | {conversationId,content} | {message:M} | NEW_MESSAGE {message:M} | Actor ACTIVE, membership hiện tại. DIRECT kiểm tra lại hai account ACTIVE, là bạn, không block hai chiều; GROUP không cấm gửi chỉ vì block giữa thành viên. Content không trắng, vừa frame. NOT_FOUND/FORBIDDEN/INVALID_REQUEST. Không phân trang |
 | MESSAGE_MARK_DELIVERED | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Chỉ receipt actor, đúng hội thoại, tin đủ quyền tiếp nhận; tối đa 20 ID khác nhau, vẫn kiểm tra ngân sách frame. NOT_FOUND/FORBIDDEN. Không phân trang; batch atomic |
-| MESSAGE_MARK_READ | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Như delivered, chỉ tin thực sự hiển thị/được đọc. Phải đã ACK delivered trước; chưa giao trả CONFLICT, không tự ghi delivered. Tối đa 20 ID, batch atomic; không phân trang |
+| MESSAGE_MARK_READ | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Chỉ tin thực sự hiển thị/được đọc; ACK read cũng xác nhận tiếp nhận, điền delivered_at nếu thiếu trong cùng transaction. Tối đa 20 ID, batch atomic; không phân trang |
 
 MESSAGE_SEND ghi message, receipts SENT cho từng thành viên hiện tại khác tác giả và cập nhật
 hội thoại trong một transaction. Người nhận offline không cản gửi. NEW_MESSAGE gửi tới mọi phiên
 người nhận và các phiên khác của người gửi; phiên gửi dùng response để cập nhật. Deduplicate theo messageId.
 
-**Chốt riêng V2: delivered_at chỉ do MESSAGE_MARK_DELIVERED ghi sau ACK của client.**
+**Cập nhật mốc 3 theo Trang (04/12/2026): delivered_at chỉ ghi sau ACK rõ ràng của client (DELIVERED hoặc READ).**
 Socket write, NEW_MESSAGE, LOGIN, đọc MESSAGE_LIST, heartbeat hoặc sự kiện online không ghi delivered_at.
-MARK_READ không thay thế ACK delivered: client gửi delivered và chờ thành công trước khi gửi read.
-Quy tắc này thay thế hành vi V1 "markAsRead tự bảo đảm đã giao"; vẫn giữ SQL read_requires_delivery.
+MARK_READ chỉ do controller/UI gọi khi tin thực sự được hiển thị/đọc; nếu delivered_at còn null,
+server điền delivered_at trước/cùng read_at trong cùng transaction, giữ SQL read_requires_delivery.
+Đây là thay đổi được Trang yêu cầu tại mốc 3, thay quy tắc trước đó bắt buộc hai request ACK nối tiếp.
 ACK lặp an toàn, giữ timestamp đầu, không đổi READ về DELIVERED; không tạo receipt nếu trước đó không có.
 Validate toàn batch rồi mới ghi, dùng thời gian server. Khi không có thay đổi không bắt buộc phát event lặp.
 
@@ -399,7 +400,7 @@ với FriendService của Vy. Dữ liệu quyền được kiểm tra lại sau 
 
 | Schema/contract hiện có | Áp dụng V2 / việc cần làm khi triển khai |
 |---|---|
-| messages + message_receipts PK(message_id,recipient_id), read_requires_delivery | Giữ schema và trạng thái theo người nhận; V2 bắt buộc ACK delivered trước read, không tự ghi từ socket |
+| messages + message_receipts PK(message_id,recipient_id), read_requires_delivery | Giữ schema; chỉ ACK client ghi timestamp, READ điền delivered nếu thiếu; socket push không ghi receipt |
 | Index receipt undelivered/unread | Dùng cho pending/đếm unread; quyền xem vẫn lọc membership/deletion/cleared_before |
 | left_at, cleared_before, UNIQUE membership | Giữ dòng sau rời, kích hoạt lại; không lọc lịch sử theo joined_at; không tạo receipt hồi tố |
 | group_events tách messages, event_type đã có | Dùng các loại hiện hữu, ghi cùng transaction nhóm, không tạo SYSTEM message |

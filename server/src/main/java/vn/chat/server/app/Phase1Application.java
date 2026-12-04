@@ -24,6 +24,9 @@ public final class Phase1Application {
         vn.chat.server.handler.chat.ChatReadService.register(dispatcher);
         var messages=new vn.chat.server.handler.chat.MessageSendService(chatEvents);
         dispatcher.registerAuthenticated(Commands.MESSAGE_SEND,messages::handle);
+        var receipts=new vn.chat.server.handler.chat.ReceiptService(chatEvents);
+        dispatcher.registerAuthenticated(Commands.MESSAGE_MARK_DELIVERED,receipts::handle);
+        dispatcher.registerAuthenticated(Commands.MESSAGE_MARK_READ,receipts::handle);
         RegistrationService registration = new RegistrationService();
         ProfileService profile = new ProfileService(accounts, login, sessions);
         var friends = new vn.chat.server.handler.friend.FriendService(login);
