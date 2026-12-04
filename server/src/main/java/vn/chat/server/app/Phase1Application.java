@@ -19,6 +19,7 @@ public final class Phase1Application {
     public void eventSink(java.util.function.BiConsumer<Long,Packet> sink){eventSink=java.util.Objects.requireNonNull(sink);}
 
     public Phase1Application() {
+        vn.chat.server.handler.chat.ChatReadService.register(dispatcher);
         RegistrationService registration = new RegistrationService();
         ProfileService profile = new ProfileService(accounts, login, sessions);
         var friends = new vn.chat.server.handler.friend.FriendService(login);

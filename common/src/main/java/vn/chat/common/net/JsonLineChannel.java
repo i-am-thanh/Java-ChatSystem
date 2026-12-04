@@ -1,6 +1,7 @@
 package vn.chat.common.net;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.net.Socket;
@@ -10,7 +11,7 @@ public final class JsonLineChannel {
     public static final int MAX_LINE_CHARS = 8192;
     private final Reader reader;
     private final Writer writer;
-    private final Gson gson = new Gson();
+    private final Gson gson = new GsonBuilder().serializeNulls().create();
 
     public JsonLineChannel(Socket socket) throws IOException {
         reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
