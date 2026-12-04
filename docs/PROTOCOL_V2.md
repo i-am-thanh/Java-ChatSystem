@@ -359,6 +359,12 @@ Mọi mutation nhóm không phân trang, input/response vẫn phải vừa frame
 thêm lại kích hoạt dòng cũ và giữ cleared_before, không tạo receipt ngược thời gian. Nhóm một người
 vẫn tồn tại với ADMIN, không tự xóa nhóm. Đếm admin/member theo left_at IS NULL, kể cả account LOCKED.
 
+GROUP_GET: lần đầu bỏ hai trường cursor để bắt đầu cả hai mảng. Trang tiếp theo gửi từng
+cursor đã trả; trường cursor được gửi rõ `null` nghĩa là không đọc tiếp mảng đó (đã hết).
+Nhờ vậy một mảng đã hết không khởi động lại trong lúc mảng còn lại tiếp tục. Cursor ràng buộc
+phiên, nhóm, loại mảng; hết hạn sau 5 phút thì tải lại từ đầu. Hai mảng dùng chung ngân sách
+frame và được phục vụ luân phiên, không nhúng toàn bộ thành viên vào response mutation.
+
 Sau commit phát GROUP_UPDATED `{conversationId,eventId,eventType,targetId}` (targetId có thể null)
 tới hợp của các thành viên trước/sau thay đổi, gồm người bị xóa/rời để đóng màn hình và hủy truy cập.
 Nếu một thao tác tạo nhiều GroupEvent, phát thông báo tương ứng từng event. Đây là tín hiệu tải lại,
@@ -391,6 +397,12 @@ transaction và không tăng count. Ghi GroupEvent cùng transaction. Không dù
 UNIQUE membership không bảo đảm giới hạn đếm, và PostgreSQL CHECK thường không kiểm tra tổng các dòng;
 không tuyên bố SQL hiện đã cưỡng chế giới hạn này. Trigger khóa parent là lớp bảo vệ bổ sung nếu sau này
 có writer ngoài service; không cần thêm vai trò chủ nhóm hay tự tạo trigger trong lượt này.
+
+Trong cùng ServerApp, EventRouter còn tuần tự hóa mutation nhóm và MESSAGE_SEND theo hội thoại
+tới hết fan-out sau commit: xóa/rời không vượt lên trước việc phát một tin đã commit trước đó.
+Khóa này chỉ giữ thứ tự gửi event trong server, không thay khóa PostgreSQL bảo vệ số Admin/quyền;
+không giữ transaction DB trong lúc ghi socket. GROUP_UPDATED gửi cho người vừa mất quyền chỉ là
+tín hiệu ID/loại thay đổi, không mang tên nhóm, danh sách thành viên hay nội dung lịch sử.
 
 **Thứ tự khóa chung:** nếu cần users, khóa toàn bộ các account liên quan theo ID tăng dần trước,
 rồi conversations theo ID tăng dần, rồi membership/receipt. Không giữ khóa conversation rồi mới

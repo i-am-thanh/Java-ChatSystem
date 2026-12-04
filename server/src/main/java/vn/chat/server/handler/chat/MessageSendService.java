@@ -20,16 +20,17 @@ public final class MessageSendService {
     private record Committed(Packet response,Packet event,List<Long> members,long sender) { }
 
     public Packet handle(RequestContext context,Packet request) {
+        try{return router.inConversation(positive(request.payload(),"conversationId"),()->send(context,request));}
+        catch(BusinessError error){return failure(request.id(),error);}
+    }
+    private Packet send(RequestContext context,Packet request) {
         try {
             Committed committed=HibernateUtil.inTransaction(s -> s.doReturningWork(c -> save(c,context,request)));
             // inTransaction has returned only after successful PostgreSQL commit.
             router.publish(committed.members,committed.sender,context.connectionId(),committed.event);
             return committed.response;
         }catch(BusinessError error){
-            Packet response=Packet.error(request.id(),error.code(),error.getMessage());
-            if(gson.toJson(response.toJsonObject()).length()>JsonLineChannel.MAX_LINE_CHARS)
-                response=Packet.error(request.id(),"INVALID_REQUEST","Invalid request");
-            return response;
+            return failure(request.id(),error);
         }
     }
     private Committed save(Connection c,RequestContext context,Packet request) throws SQLException {
@@ -81,6 +82,12 @@ public final class MessageSendService {
     private void check(Packet packet){
         if(gson.toJson(packet.toJsonObject()).length()>JsonLineChannel.MAX_LINE_CHARS)
             throw error("INVALID_REQUEST","Tin nhắn vượt ngân sách frame JSON; hãy rút ngắn nội dung.");
+    }
+    private Packet failure(String id,BusinessError error){
+        Packet response=Packet.error(id,error.code(),error.getMessage());
+        if(gson.toJson(response.toJsonObject()).length()>JsonLineChannel.MAX_LINE_CHARS)
+            response=Packet.error(id,"INVALID_REQUEST","Invalid request");
+        return response;
     }
     private static long positive(JsonObject p,String name){
         try{var v=p.get(name);if(v==null||!v.isJsonPrimitive()||!v.getAsJsonPrimitive().isNumber())throw new IllegalArgumentException();
