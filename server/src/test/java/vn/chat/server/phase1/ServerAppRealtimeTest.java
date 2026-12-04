@@ -43,6 +43,10 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
         for(ClassLoader loader=ServerApp.class.getClassLoader();loader!=null;loader=loader.getParent())
             if(loader instanceof URLClassLoader urls)for(URL url:urls.getURLs())
                 if(url.getProtocol().equals("file"))paths.add(Path.of(url.toURI()).toString());
+        if(paths.isEmpty()){
+            String sys=System.getProperty("java.class.path","");
+            if(!sys.isBlank())paths.addAll(Arrays.asList(sys.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))));
+        }
         assertFalse(paths.isEmpty(),"Test launcher must expose runtime classpath");
         return String.join(java.io.File.pathSeparator,paths);
     }

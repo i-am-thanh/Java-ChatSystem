@@ -425,3 +425,39 @@ Tiếp tục phần TV2 độc lập theo thứ tự: entity/repository + transa
 MESSAGE_LIST hai chế độ → gửi/receipt/EventRouter → sync runtime/ACK → nhóm và group_events →
 GUI nền → kiểm tra PostgreSQL + TLS hai client, offline tự sync, nhiều phiên, cạnh tranh DIRECT/admin,
 phân trang/frame có escape và lỗi dữ liệu quá lớn. Không commit/push hoặc sửa DAO client thành truy cập DB.
+
+---
+
+## 9. TV3 Phase 1 — Admin (A01, A02, A04–A09), Spam & LLM
+
+Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` và kiểm tra lại vai trò `UserRole.ADMIN` + `ACTIVE` trực tiếp từ PostgreSQL (`NFR-12`). Các lệnh danh sách đều hỗ trợ `offset` / `limit` và trả `nextOffset` (`-1` khi hết trang) để giữ frame dưới 8192 ký tự.
+
+### A01 — Quản lý người dùng (`AdminUserService`)
+- `ADMIN_USER_LIST`: `{query?, field?: ALL|FULL_NAME|USERNAME, status?: ALL|ACTIVE|LOCKED, sort?: CREATED_DESC|CREATED_ASC|NAME_ASC|NAME_DESC|USERNAME_ASC, offset?, limit?}` → `{users, total, activeCount, lockedCount, offset, nextOffset}`.
+- `ADMIN_USER_CREATE`: `{username, fullName, email, password, address?, birthDate?, gender?, role?}` → `{user}` (mật khẩu băm BCrypt cost 12; trùng username/email trả `DUPLICATE_USERNAME` / `DUPLICATE_EMAIL`).
+- `ADMIN_USER_UPDATE`: `{userId, fullName, email, address?, birthDate?, gender?}` → `{user}`.
+- `ADMIN_USER_DELETE`: `{userId}` → `{deleted:true, userId}` (chặn tự xóa hoặc xóa admin cuối; đẩy `ACCOUNT_LOCKED` và thu hồi phiên).
+- `ADMIN_USER_SET_STATUS`: `{userId, status: ACTIVE|LOCKED}` → `{user}` (khi `LOCKED`, đặt `is_online=false`, đẩy `ACCOUNT_LOCKED` và thu hồi phiên).
+- `ADMIN_USER_RESET_PASSWORD`: `{userId, newPassword}` → `{updated:true, user}` (kiểm tra độ mạnh, băm BCrypt cost 12).
+- `ADMIN_USER_FRIENDS`: `{userId, offset?, limit?}` → `{friends, total, nextOffset}`.
+- `ADMIN_USER_LOGIN_HISTORY`: `{userId, offset?, limit?}` → `{histories, total, nextOffset}`.
+
+### A02 — Nhật ký đăng nhập (`AdminUserService`)
+- `ADMIN_LOGIN_HISTORY_LIST`: `{query?, fromDate?, toDate?, sort?: TIME_DESC|TIME_ASC, offset?, limit?}` → `{histories, total, offset, nextOffset}`.
+
+### U12 & A04 — Báo cáo Spam (`SpamService`)
+- `SPAM_REPORT_CREATE` *(Authenticated)*: `{reportedUserId, messageId?, reason}` → `{report}`. `reporterId` luôn lấy từ phiên; chặn tự báo cáo (`INVALID_REQUEST`) và báo trùng khi đang `PENDING` (`CONFLICT`); không tự động khóa.
+- `ADMIN_SPAM_LIST`: `{userField?: REPORTED|REPORTER, username?, fromDate?, toDate?, status?: ALL|PENDING|RESOLVED, sort?: NEWEST|OLDEST|REPORTED_AZ|REPORTED_ZA|REPORTER_AZ|REPORTER_ZA, offset?, limit?}` → `{reports, total, pendingCount, resolvedCount, offset, nextOffset}`.
+- `ADMIN_SPAM_DETAIL`: `{reportId}` → `{detail}` (kèm `reporter`, `reportedUser`, `evidenceMessage?`).
+- `ADMIN_SPAM_LOCK_USER`: `{reportId}` → `{reportId, lockedUserId, status:"RESOLVED", userLocked:true}` (chạy nguyên tử trong 1 transaction: khóa user + đóng báo cáo, rồi đẩy `ACCOUNT_LOCKED` và thu hồi phiên).
+- `ADMIN_SPAM_DISMISS`: `{reportId}` → `{reportId, status:"RESOLVED", userLocked:false}`.
+
+### A05–A09 — Thống kê & Biểu đồ (`StatisticsService`)
+- `ADMIN_STATS_NEW_REGISTRATIONS`: `{fromDate?, toDate?, name?, sort?, offset?, limit?}` → `{users, total, offset, nextOffset}`.
+- `ADMIN_STATS_MONTHLY_REGISTRATIONS`: `{year?}` → `{year, months[12], total, availableYears}`.
+- `ADMIN_STATS_FRIENDS`: `{name?, operator?: ALL|EQUAL|LESS|GREATER, value?, sort?, offset?, limit?}` → `{items:[{userId, username, fullName, createdAt, directFriends, friendsOfFriends}], total, offset, nextOffset}`.
+- `ADMIN_STATS_ACTIVITY`: `{fromDate?, toDate?, name?, operator?, value?, sort?, offset?, limit?}` → `{items:[{userId, username, fullName, createdAt, appOpens, directChatPartners, groupsChatted}], total, offset, nextOffset}`.
+- `ADMIN_STATS_MONTHLY_ACTIVITY`: `{year?}` → `{year, months[12], monthlyOpens[12], yearlyActiveUsers, availableYears}`.
+
+### U12 — Gợi ý tin nhắn AI (`LlmService`)
+- `LLM_REWRITE` *(Authenticated)*: `{draft, tone?: POLITE|FRIENDLY|CONCISE}` → `{suggestion, tone, mode: LIVE_API|FALLBACK_NO_API_KEY, provider}`. API key đọc từ `config.properties` (`llm.apiKey`).

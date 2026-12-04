@@ -10,6 +10,10 @@
     <artifactId>server</artifactId>
     <name>ChatSystem - TLS Server</name>
 
+    <properties>
+        <exec.mainClass>vn.chat.server.app.ServerApp</exec.mainClass>
+    </properties>
+
     <dependencies>
         <!-- Chỉ dùng cho kiểm thử BUS Swing -> TLS -> PostgreSQL; không đóng gói vào server. -->
         <dependency>
@@ -53,7 +57,7 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>vn.chat.server.app.ServerApp</mainClass>
+                    <mainClass>${exec.mainClass}</mainClass>
                 </configuration>
             </plugin>
             <plugin>
