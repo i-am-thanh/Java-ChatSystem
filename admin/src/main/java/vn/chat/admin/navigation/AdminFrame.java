@@ -193,6 +193,11 @@ public class AdminFrame extends JFrame {
         }
     }
 
+    /** Icon cửa sổ dùng chung cho màn đăng nhập Admin. */
+    public static List<Image> windowIconImages() {
+        return windowIcons();
+    }
+
     /** Icon cửa sổ hình bong bóng chat như thanh tiêu đề trong Figma. */
     private static List<Image> windowIcons() {
         List<Image> icons = new ArrayList<>();

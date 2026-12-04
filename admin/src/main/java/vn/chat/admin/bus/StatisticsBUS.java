@@ -1,6 +1,7 @@
 package vn.chat.admin.bus;
 
 import vn.chat.admin.dao.StatisticsDAO;
+import vn.chat.admin.net.AdminRuntime;
 import vn.chat.common.enums.ConversationType;
 import vn.chat.common.model.AppOpenEvent;
 import vn.chat.common.model.Conversation;
@@ -230,6 +231,9 @@ public class StatisticsBUS {
      */
     public List<User> getNewRegistrations(LocalDate from, LocalDate to, String nameKeyword, UserSort sort) {
         validateRange(from, to);
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.newRegistrations(from, to, nameKeyword, sort);
+        }
         String kw = normalize(nameKeyword);
         return statisticsDAO.findAllUsers().stream()
                 .filter(u -> inRange(u.getCreatedAt(), from, to))
@@ -242,6 +246,9 @@ public class StatisticsBUS {
 
     /** ADM-06.02: số người đăng ký mới theo 12 tháng của năm (tháng không có ai vẫn là 0). */
     public int[] getMonthlyRegistrations(int year) {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.monthlyRegistrations(year);
+        }
         int[] months = new int[12];
         for (User u : statisticsDAO.findAllUsers()) {
             LocalDateTime t = u.getCreatedAt();
@@ -254,6 +261,9 @@ public class StatisticsBUS {
 
     /** ADM-06.01: các năm có dữ liệu đăng ký, luôn gồm năm hiện tại; tăng dần. */
     public List<Integer> getRegistrationYears() {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.registrationYears();
+        }
         Set<Integer> years = new TreeSet<>();
         years.add(LocalDate.now().getYear());
         statisticsDAO.findAllUsers().stream()
@@ -276,6 +286,9 @@ public class StatisticsBUS {
         CountOperator op = operator == null ? CountOperator.ALL : operator;
         if (op != CountOperator.ALL && value == null) {
             throw new IllegalArgumentException("Nhập số bạn để lọc theo \"" + op + "\".");
+        }
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.friendStats(nameKeyword, op, value, sort);
         }
         Map<Long, Set<Long>> adjacency = buildFriendGraph();
         String kw = normalize(nameKeyword);
@@ -328,6 +341,9 @@ public class StatisticsBUS {
             throw new IllegalArgumentException("Nhập số lần mở app để lọc theo \"" + op + "\".");
         }
 
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.activityStats(from, to, nameKeyword, op, value, sort);
+        }
         Map<Long, Integer> opens = new HashMap<>();
         for (AppOpenEvent e : statisticsDAO.findAllAppOpenEvents()) {
             if (e.getUserId() != null && inRange(e.getOpenedAt(), from, to)) {
@@ -379,6 +395,9 @@ public class StatisticsBUS {
 
     /** ADM-09.02: số người dùng khác nhau có mở ứng dụng trong từng tháng của năm. */
     public int[] getMonthlyActiveUsers(int year) {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.monthlyActiveUsers(year);
+        }
         List<Set<Long>> perMonth = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             perMonth.add(new HashSet<>());
@@ -398,6 +417,9 @@ public class StatisticsBUS {
 
     /** Số người dùng khác nhau có mở ứng dụng ít nhất một lần trong năm (dòng "Trong năm" của A09). */
     public int getYearlyActiveUsers(int year) {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.yearlyActiveUsers(year);
+        }
         Set<Long> users = new HashSet<>();
         for (AppOpenEvent e : statisticsDAO.findAllAppOpenEvents()) {
             LocalDateTime t = e.getOpenedAt();
@@ -410,6 +432,9 @@ public class StatisticsBUS {
 
     /** Tổng số lần mở app theo tháng của năm (thông tin phụ cho A09). */
     public int[] getMonthlyAppOpens(int year) {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.monthlyAppOpens(year);
+        }
         int[] result = new int[12];
         for (AppOpenEvent e : statisticsDAO.findAllAppOpenEvents()) {
             LocalDateTime t = e.getOpenedAt();
@@ -422,6 +447,9 @@ public class StatisticsBUS {
 
     /** ADM-09.01: các năm có sự kiện mở app, luôn gồm năm hiện tại; tăng dần. */
     public List<Integer> getActivityYears() {
+        if (AdminRuntime.enabled()) {
+            return RemoteStatistics.activityYears();
+        }
         Set<Integer> years = new TreeSet<>();
         years.add(LocalDate.now().getYear());
         statisticsDAO.findAllAppOpenEvents().stream()

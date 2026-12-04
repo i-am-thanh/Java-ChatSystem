@@ -395,6 +395,19 @@ public final class AdminUi {
         return f;
     }
 
+    /** Ô mật khẩu cùng kiểu với {@link #textField(String)}, có nút hiện/ẩn mật khẩu của FlatLaf. */
+    public static JPasswordField passwordField(String placeholder) {
+        JPasswordField f = new JPasswordField();
+        f.setFont(font(13));
+        f.setForeground(TEXT);
+        f.setBackground(CARD);
+        f.putClientProperty("JTextField.placeholderText", placeholder);
+        f.putClientProperty("JPasswordField.showRevealButton", true);
+        applyFieldBorder(f, 12);
+        f.setPreferredSize(new Dimension(160, FIELD_HEIGHT));
+        return f;
+    }
+
     /** Ô tìm kiếm có icon kính lúp bên trái. */
     public static JTextField searchField(String placeholder) {
         JTextField f = textField(placeholder);

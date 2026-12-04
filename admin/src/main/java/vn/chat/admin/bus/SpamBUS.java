@@ -106,6 +106,11 @@ public class SpamBUS {
      * @throws IllegalStateException nếu báo cáo không còn ở trạng thái chờ xử lý
      */
     public void lockReportedUser(long reportId) {
+        if (SpamDAO.isRemote()) {
+            // Server kiểm tra trạng thái chờ xử lý, khóa tài khoản, đóng báo cáo và thu hồi phiên trong một giao dịch.
+            spamDAO.lockReportedUserRemote(reportId);
+            return;
+        }
         SpamReport report = requirePending(reportId);
         spamDAO.lockUser(report.getReportedUserId());
         spamDAO.updateReportStatus(reportId, SpamReportStatus.RESOLVED);
@@ -113,6 +118,10 @@ public class SpamBUS {
 
     /** Bỏ qua báo cáo: không khóa ai, chỉ đánh dấu đã xử lý. */
     public void dismissReport(long reportId) {
+        if (SpamDAO.isRemote()) {
+            spamDAO.dismissReportRemote(reportId);
+            return;
+        }
         requirePending(reportId);
         spamDAO.updateReportStatus(reportId, SpamReportStatus.RESOLVED);
     }
