@@ -15,11 +15,15 @@ public final class Phase1Application {
     private final AccountRepository accounts = new AccountRepository();
     private final LoginService login = new LoginService(accounts, sessions);
     private final Dispatcher dispatcher = new Dispatcher();
+    private final EventRouter chatEvents = new EventRouter();
+    public void chatEventSink(EventRouter.Delivery sink){chatEvents.delivery(sink);}
     private java.util.function.BiConsumer<Long,Packet> eventSink=(id,event)->{};
     public void eventSink(java.util.function.BiConsumer<Long,Packet> sink){eventSink=java.util.Objects.requireNonNull(sink);}
 
     public Phase1Application() {
         vn.chat.server.handler.chat.ChatReadService.register(dispatcher);
+        var messages=new vn.chat.server.handler.chat.MessageSendService(chatEvents);
+        dispatcher.registerAuthenticated(Commands.MESSAGE_SEND,messages::handle);
         RegistrationService registration = new RegistrationService();
         ProfileService profile = new ProfileService(accounts, login, sessions);
         var friends = new vn.chat.server.handler.friend.FriendService(login);

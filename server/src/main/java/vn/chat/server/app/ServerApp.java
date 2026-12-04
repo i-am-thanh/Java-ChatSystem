@@ -40,6 +40,7 @@ public final class ServerApp {
         try (TlsChatServer server = new TlsChatServer(context, InetAddress.getByName(host), port,
                 application.sessions(), application.dispatcher())) {
             application.eventSink(server::sendEventToUser);
+            application.chatEventSink(server::sendEventToUser);
             Thread shutdown = new Thread(() -> {
                 try { server.close(); } catch (java.io.IOException ignored) { }
             }, "chatme-shutdown");

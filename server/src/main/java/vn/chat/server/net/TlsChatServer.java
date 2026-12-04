@@ -106,11 +106,17 @@ public final class TlsChatServer implements AutoCloseable {
 
     /** Đẩy một gói Packet.event(...) tới tất cả các kết nối đang đăng nhập của userId (dùng cho EventRouter). */
     public int sendEventToUser(long userId, Packet event) {
+        return sendEventToUser(userId,event,null);
+    }
+
+    /** TV2: skip only the originating socket; other sessions of the sender still receive events. */
+    public int sendEventToUser(long userId, Packet event, UUID excludedConnection) {
         if (event == null || event.type() != Packet.Type.EVENT) {
             return 0;
         }
         int delivered = 0;
         for (UUID connId : channels.keySet()) {
+            if(connId.equals(excludedConnection))continue;
             var identity = sessions.find(connId);
             if (identity.isPresent() && identity.get().userId() == userId) {
                 if (sendEvent(connId, event)) {
