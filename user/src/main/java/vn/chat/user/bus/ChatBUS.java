@@ -23,8 +23,9 @@ import java.util.Objects;
  */
 public class ChatBUS {
 
-    private final ChatDAO chatDAO = new ChatDAO();
-    private final GroupDAO groupDAO = new GroupDAO();
+    private final vn.chat.user.net.RemoteChatData remote = vn.chat.user.net.ClientRuntime.enabled() ? new vn.chat.user.net.RemoteChatData() : null;
+    private final ChatDAO chatDAO = remote == null ? new ChatDAO() : null;
+    private final GroupDAO groupDAO = remote == null ? new GroupDAO() : null;
     /** Khóa ghi chung chat/nhóm trong cùng JVM: membership và receipt dùng cùng một trạng thái. */
     static final Object WRITE_LOCK = new Object();
 
@@ -40,8 +41,13 @@ public class ChatBUS {
     public record ThreadMessage(long id, long senderId, String senderName, String content,
                                 boolean recalled, LocalDateTime createdAt, List<ReceiptDetail> receipts) {}
 
+    public boolean isRemote(){return remote!=null;}
+    public vn.chat.user.net.RemoteChatData.HistoryPage getLatestPage(long conversation,long viewer,java.util.Set<Long> knownIds){return remote.latest(conversation,viewer,knownIds);}
+    public vn.chat.user.net.RemoteChatData.HistoryPage getHistoryPage(long conversation,long viewer,String cursor){if(remote==null)throw new IllegalStateException("Chỉ dùng cho V2.");return remote.history(conversation,viewer,cursor);}
+
     /** Lấy các hội thoại người xem hiện còn là thành viên. */
     public List<Conversation> getConversations(long userId) {
+        if(remote!=null)return remote.conversations(userId).stream().map(c->new Conversation(c.id(),c.title(),c.type(),c.encrypted())).toList();
         synchronized (WRITE_LOCK) {
             return isActive(userId) ? chatDAO.findConversationsByUserId(userId) : List.of();
         }
@@ -49,6 +55,7 @@ public class ChatBUS {
 
     /** Lấy lịch sử hiển thị cho một thành viên, áp dụng xóa riêng và mốc clearedBefore. */
     public List<Message> getMessages(long conversationId, long viewerUserId) {
+        if(remote!=null)throw new UnsupportedOperationException("Dùng getHistoryPage cho V2.");
         synchronized (WRITE_LOCK) {
             return isActive(viewerUserId)
                     ? chatDAO.findVisibleMessagesByConversationId(conversationId, viewerUserId) : List.of();
@@ -57,6 +64,7 @@ public class ChatBUS {
 
     /** Trả receipt theo từng người nhận; chỉ người gửi của tin nhắn được xem các receipt này. */
     public List<MessageReceipt> getMessageReceipts(long messageId, long senderUserId) {
+        if(remote!=null)throw new UnsupportedOperationException("Dùng DTO receipt V2.");
         synchronized (WRITE_LOCK) {
             return isActive(senderUserId)
                     ? chatDAO.findMessageReceiptsByMessageId(messageId, senderUserId) : List.of();
@@ -65,6 +73,7 @@ public class ChatBUS {
 
     /** Gửi tin mới tới hội thoại và tạo receipt SENT cho từng thành viên còn lại. */
     public boolean sendMessage(long conversationId, long senderId, String content) {
+        if(remote!=null){remote.send(conversationId,senderId,content);return true;}
         synchronized (WRITE_LOCK) {
             SendPermission permission = getSendPermission(conversationId, senderId);
             if (!permission.allowed()) throw new IllegalStateException(permission.reason());
@@ -77,6 +86,7 @@ public class ChatBUS {
 
     /** Mở lại lịch sử trước khi xét quyền tạo mới: mất bạn/block không làm mất chat cũ. */
     public Conversation openDirectConversation(long userId, long targetId) {
+        if(remote!=null)return remote.open(userId,targetId);
         synchronized (WRITE_LOCK) {
             requireActive(userId);
             if (userId == targetId) throw new IllegalArgumentException("Không thể trò chuyện với chính mình.");
@@ -93,6 +103,7 @@ public class ChatBUS {
     }
 
     public Conversation openDirectConversation(long userId, String username) {
+        if(remote!=null)return remote.open(userId,remote.candidate(userId,username).id());
         requireActive(userId);
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Vui lòng nhập username.");
@@ -104,6 +115,7 @@ public class ChatBUS {
 
     /** Danh sách bạn chỉ đọc phục vụ chọn người chat, không thay nghiệp vụ FriendBUS. */
     public List<Participant> getDirectContacts(long userId) {
+        if(remote!=null)return remote.contacts(userId);
         if (!isActive(userId)) return List.of();
         return chatDAO.findFriendsForChat(userId).stream().map(this::participant)
                 .sorted(Comparator.comparing(Participant::name, String.CASE_INSENSITIVE_ORDER)
@@ -111,11 +123,13 @@ public class ChatBUS {
     }
 
     public SendPermission getAccountPermission(long userId) {
+        if(remote!=null){try{remote.actor(userId);return new SendPermission(true,"");}catch(IllegalStateException e){return denied(e.getMessage());}}
         return isActive(userId) ? new SendPermission(true, "")
                 : denied("Tài khoản của bạn không khả dụng. Không thể thao tác chat.");
     }
 
     public SendPermission getSendPermission(long conversationId, long senderId) {
+        if(remote!=null)return remote.permission(conversationId,senderId);
         synchronized (WRITE_LOCK) {
             if (!isActive(senderId)) return denied("Tài khoản của bạn không khả dụng. Không thể thao tác chat.");
             Conversation conversation = chatDAO.findConversation(conversationId);
@@ -135,6 +149,7 @@ public class ChatBUS {
     }
 
     public boolean canViewConversation(long conversationId, long viewerId) {
+        if(remote!=null)return remote.contains(conversationId,viewerId);
         synchronized (WRITE_LOCK) {
             return isActive(viewerId) && chatDAO.findConversation(conversationId) != null
                     && chatDAO.findCurrentMembers(conversationId).stream()
@@ -144,6 +159,7 @@ public class ChatBUS {
 
     /** Snapshot chỉ đọc cho U09; không thay đổi quan hệ xã hội của TV1. */
     public DirectState getDirectState(long conversationId, long viewerId) {
+        if(remote!=null)return remote.directState(conversationId,viewerId);
         synchronized (WRITE_LOCK) {
             Conversation conversation = chatDAO.findConversation(conversationId);
             if (conversation == null || conversation.getType() != ConversationType.DIRECT
@@ -160,6 +176,7 @@ public class ChatBUS {
     }
 
     public List<ConversationItem> getConversationItems(long viewerId) {
+        if(remote!=null)return remote.conversations(viewerId);
         synchronized (WRITE_LOCK) {
             return getConversations(viewerId).stream().map(conversation -> {
                 List<Message> messages = getMessages(conversation.getId(), viewerId);
@@ -198,6 +215,7 @@ public class ChatBUS {
     }
 
     public List<ThreadMessage> getThread(long conversationId, long viewerId) {
+        if(remote!=null)return remote.history(conversationId,viewerId,null).messages();
         synchronized (WRITE_LOCK) {
             return getMessages(conversationId, viewerId).stream().map(message ->
                     new ThreadMessage(message.getId(), message.getSenderId(), nameOf(message.getSenderId()),
@@ -209,6 +227,7 @@ public class ChatBUS {
     }
 
     public List<ReceiptDetail> getReceiptDetails(long messageId, long senderId) {
+        if(remote!=null)throw new UnsupportedOperationException("Receipt V2 cần conversationId.");
         synchronized (WRITE_LOCK) {
             return getMessageReceipts(messageId, senderId).stream()
                     .map(receipt -> new ReceiptDetail(receipt.getRecipientId(), nameOf(receipt.getRecipientId()),
@@ -272,11 +291,13 @@ public class ChatBUS {
 
     /** Xóa lịch sử chỉ cho thành viên này, không xóa dữ liệu của thành viên khác. */
     public boolean clearHistory(long conversationId, long userId) {
+        if(remote!=null)throw new UnsupportedOperationException("U10 thuộc Phase 2.");
         return chatDAO.clearHistory(conversationId, userId);
     }
 
     /** Đánh dấu đã đọc các tin còn hiển thị cho thành viên này trong cuộc trò chuyện. */
     public void markAsRead(long conversationId, long readerId) {
+        if(remote!=null)throw new UnsupportedOperationException("GUI V2 phải ACK các ID đã hiển thị.");
         synchronized (WRITE_LOCK) {
             if (canViewConversation(conversationId, readerId)) chatDAO.markMessagesRead(conversationId, readerId);
         }
@@ -284,6 +305,7 @@ public class ChatBUS {
 
     /** Đánh dấu các tin chưa giao là đã nhận cho một thành viên cụ thể. */
     public void markAsDelivered(long conversationId, long recipientId) {
+        if(remote!=null)throw new UnsupportedOperationException("ClientRuntime quản lý ACK delivered V2.");
         synchronized (WRITE_LOCK) {
             if (canViewConversation(conversationId, recipientId)) chatDAO.markMessagesDelivered(conversationId, recipientId);
         }
@@ -293,6 +315,7 @@ public class ChatBUS {
      * TODO: [TV2] Xóa tin nhắn (xóa phía tôi hoặc thu hồi) (U10)
      */
     public boolean deleteMessage(long messageId, long userId, boolean forEveryone) {
+        if(remote!=null)throw new UnsupportedOperationException("U10 thuộc Phase 2.");
         // TODO: [TV2] Đánh dấu xóa tin nhắn
         return chatDAO.deleteMessage(messageId, userId, forEveryone);
     }

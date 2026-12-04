@@ -17,8 +17,11 @@ import java.util.List;
 
 /** Nghiệp vụ U11; kiểm tra lại quyền và dữ liệu ở từng thao tác, GUI không truy cập mock. */
 public class GroupBUS {
-    private final GroupDAO groupDAO = new GroupDAO();
-    private final ChatDAO socialDAO = new ChatDAO();
+    private final vn.chat.user.net.RemoteChatData remote = vn.chat.user.net.ClientRuntime.enabled() ? new vn.chat.user.net.RemoteChatData() : null;
+    private final GroupDAO groupDAO = remote == null ? new GroupDAO() : null;
+    private final ChatDAO socialDAO = remote == null ? new ChatDAO() : null;
+
+    public boolean isRemote(){return remote!=null;}
 
     public record Member(long id, String username, String name, GroupRole role, AccountStatus status) {}
     public record GroupInfo(long id, String name, boolean encrypted, LocalDateTime createdAt,
@@ -30,6 +33,7 @@ public class GroupBUS {
     }
 
     public Conversation createGroup(String name, long creatorId, List<Long> memberIds, boolean encrypted) {
+        if(remote!=null)return remote.create(creatorId,name,memberIds,encrypted);
         synchronized (ChatBUS.WRITE_LOCK) {
             User creator = activeUser(creatorId);
             String validName = validateName(name);
@@ -47,6 +51,7 @@ public class GroupBUS {
     }
 
     public GroupInfo getGroup(long groupId, long viewerId) {
+        if(remote!=null)return remote.group(groupId,viewerId).info();
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireGroup(groupId);
             ConversationMember viewer = currentMember(groupId, viewerId);
@@ -59,6 +64,7 @@ public class GroupBUS {
 
     /** Tìm đúng username phục vụ thêm người; không thay màn tìm người/luồng bạn bè TV1. */
     public Candidate findCandidate(long actorId, Long groupId, String username) {
+        if(remote!=null)return remote.candidate(actorId,username);
         synchronized (ChatBUS.WRITE_LOCK) {
             activeUser(actorId);
             if (groupId != null) requireAdmin(groupId, actorId);
@@ -75,11 +81,13 @@ public class GroupBUS {
     }
 
     public Candidate getCreator(long userId) {
+        if(remote!=null)return remote.creator(userId);
         User user = activeUser(userId);
         return new Candidate(user.getId(), user.getUsername(), nameOf(user));
     }
 
     public boolean renameGroup(long groupId, long actorId, String newName) {
+        if(remote!=null){remote.mutate("GROUP_RENAME",groupId,actorId,"name",newName);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             String name = validateName(newName);
@@ -92,6 +100,7 @@ public class GroupBUS {
     }
 
     public boolean addMember(long groupId, long actorId, long newMemberId) {
+        if(remote!=null){remote.mutate("GROUP_ADD_MEMBER",groupId,actorId,"targetId",newMemberId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             User target = validateAddedUser(actorId, newMemberId);
@@ -105,6 +114,7 @@ public class GroupBUS {
     }
 
     public boolean removeMember(long groupId, long actorId, long targetId) {
+        if(remote!=null){remote.mutate("GROUP_REMOVE_MEMBER",groupId,actorId,"targetId",targetId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             if (actorId == targetId) throw new IllegalStateException("Dùng Rời nhóm để rời nhóm của bạn.");
@@ -118,6 +128,7 @@ public class GroupBUS {
     }
 
     public boolean assignAdmin(long groupId, long actorId, long targetId) {
+        if(remote!=null){remote.mutate("GROUP_ASSIGN_ADMIN",groupId,actorId,"targetId",targetId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             ConversationMember target = eligibleAdmin(groupId, targetId);
@@ -130,6 +141,7 @@ public class GroupBUS {
     }
 
     public boolean removeOwnAdmin(long groupId, long actorId) {
+        if(remote!=null){remote.mutate("GROUP_REMOVE_ADMIN",groupId,actorId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             if (adminCount(groupId) <= 1) throw new IllegalStateException("Bạn là admin cuối cùng. Hãy chuyển quyền trước khi tự gỡ.");
@@ -141,6 +153,7 @@ public class GroupBUS {
     }
 
     public boolean transferAdmin(long groupId, long actorId, long targetId) {
+        if(remote!=null){remote.mutate("GROUP_TRANSFER_ADMIN",groupId,actorId,"targetId",targetId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireAdmin(groupId, actorId);
             ConversationMember target = eligibleAdmin(groupId, targetId);
@@ -160,6 +173,7 @@ public class GroupBUS {
     }
 
     public boolean leaveGroup(long groupId, long actorId, Long successorId) {
+        if(remote!=null){if(successorId==null)remote.mutate("GROUP_LEAVE",groupId,actorId);else remote.mutate("GROUP_LEAVE",groupId,actorId,"successorId",successorId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             Conversation group = requireGroup(groupId);
             ConversationMember actor = currentMember(groupId, actorId);
@@ -183,6 +197,7 @@ public class GroupBUS {
     }
 
     public List<GroupEvent> getGroupEvents(long groupId, long viewerId) {
+        if(remote!=null)return remote.group(groupId,viewerId).events();
         synchronized (ChatBUS.WRITE_LOCK) {
             User viewer = socialDAO.findUser(viewerId);
             if (viewer == null || viewer.getStatus() != AccountStatus.ACTIVE) return List.of();

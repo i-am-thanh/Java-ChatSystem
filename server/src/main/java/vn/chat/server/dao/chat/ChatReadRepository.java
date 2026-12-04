@@ -88,6 +88,16 @@ public final class ChatReadRepository {
     public long unread(Connection c,long actor,long conversation) throws SQLException {
         return count(c,"SELECT count(*) "+VISIBLE+" AND EXISTS (SELECT 1 FROM message_receipts r WHERE r.message_id=m.id AND r.recipient_id=cm.user_id AND r.read_at IS NULL)",actor,conversation);
     }
+    public boolean visibleOwnMessage(Connection c,long actor,long conversation,long message)throws SQLException {
+        return count(c,"SELECT count(*) "+VISIBLE+" AND m.id=? AND m.sender_id=?",actor,conversation,message,actor)>0;
+    }
+    public List<com.google.gson.JsonObject> receipts(Connection c,long message,long after,int limit)throws SQLException {
+        return query(c,"SELECT recipient_id,delivered_at,read_at FROM message_receipts WHERE message_id=? AND recipient_id>? ORDER BY recipient_id LIMIT ?",r->{
+            var row=new com.google.gson.JsonObject();row.addProperty("messageId",message);row.addProperty("recipientId",r.getLong(1));
+            for(int i=2;i<=3;i++){var time=r.getObject(i,OffsetDateTime.class);if(time==null)row.add(i==2?"deliveredAt":"readAt",com.google.gson.JsonNull.INSTANCE);else row.addProperty(i==2?"deliveredAt":"readAt",time.toString());}
+            return row;
+        },message,after,limit);
+    }
     public List<Message> pending(Connection c,long actor,OffsetDateTime after,long afterId,int limit) throws SQLException {
         String sql="""
                 SELECT m.id,m.conversation_id,m.sender_id,coalesce(nullif(u.full_name,''),u.username),

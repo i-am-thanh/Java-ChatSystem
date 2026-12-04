@@ -82,7 +82,28 @@ public final class ChatReadService {
                 if(payload.has(field))throw error("INVALID_REQUEST","Không trộn pending với lịch sử.");
             return pending(c,context,request,payload);
         }
-        return history(c,context,request,payload);
+        return payload.has("receiptsMessageId")?receipts(c,context,request,payload):history(c,context,request,payload);
+    }
+    /** Sender-only receipt pages, including SENT, survive client restarts. */
+    private Packet receipts(Connection c,RequestContext context,Packet request,JsonObject payload)throws SQLException {
+        for(String field:List.of("cursor","beforeCursor"))if(payload.has(field))throw error("INVALID_REQUEST","Không trộn chế độ receipt và lịch sử.");
+        long conversation=positive(payload,"conversationId"),message=positive(payload,"receiptsMessageId"),actor=context.userId();
+        requireMember(c,conversation,actor);
+        if(!repository.visibleOwnMessage(c,actor,conversation,message))throw error("FORBIDDEN","Chỉ người gửi được xem receipt của tin còn hiển thị.");
+        Cursor after=cursor(payload,"receiptsCursor",context,-message-1);
+        var rows=repository.receipts(c,message,after==null?0:after.beforeId,limit(payload)+1);
+        JsonObject result=new JsonObject();result.add("messages",new JsonArray());result.add("nextCursor",JsonNull.INSTANCE);
+        JsonArray receipts=new JsonArray();result.add("receipts",receipts);result.add("receiptsNextCursor",JsonNull.INSTANCE);
+        String next=UUID.randomUUID().toString();int taken=0;long last=0;
+        for(JsonObject row:rows){
+            if(taken==limit(payload))break;
+            receipts.add(row);result.addProperty("receiptsNextCursor",next);
+            if(!fits(request.id(),result)){receipts.remove(receipts.size()-1);if(taken==0)throw error("CONFLICT","RECEIPT_TOO_LARGE");break;}
+            taken++;last=row.get("recipientId").getAsLong();
+        }
+        if(taken<rows.size())put(next,new Cursor(actor,context.connectionId(),-message-1,null,0,null,last,expiry()));
+        else result.add("receiptsNextCursor",JsonNull.INSTANCE);
+        return checked(request.id(),result);
     }
     private Packet pending(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
         try(var s=c.prepareStatement("SELECT id FROM conversation_members WHERE user_id=? AND left_at IS NULL ORDER BY conversation_id FOR SHARE")){

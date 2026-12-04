@@ -10,6 +10,8 @@ import vn.chat.user.bus.GroupBUS.GroupInfo;
 import vn.chat.user.bus.GroupBUS.Member;
 import vn.chat.user.gui.UserDesignAssets;
 import vn.chat.user.gui.chat.ChatStyles;
+import vn.chat.user.gui.chat.ChatTasks;
+import java.util.function.Supplier;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -67,8 +69,15 @@ public class GroupDialog extends JDialog {
         private final JToggleButton encrypted = securityToggle();
         private final JButton create = button("Tạo nhóm", true);
         private Candidate creator;
+        private int lifecycle;
+        private boolean fetching,creating;
+        private int candidateGeneration;
+        private record Mutation(Supplier<Runnable> capture,Runnable success) implements Runnable {public void run(){capture.get().run();success.run();}}
+        private Runnable change(Supplier<Runnable> capture,Runnable success){return new Mutation(capture,success);}
+        @Override public void removeNotify(){lifecycle++;fetching=false;super.removeNotify();}
 
         private Page(User user, Long groupId, Runnable back, LongConsumer created, Runnable changed) {
+            setName("U11Content");groupName.setName("groupName");username.setName("groupUsername");create.setName("groupCreate");encrypted.setEnabled(!bus.isRemote());
             actorId = user == null || user.getId() == null ? -1 : user.getId();
             this.groupId = groupId;
             this.back = back;
@@ -108,9 +117,10 @@ public class GroupDialog extends JDialog {
         public void showStatus(String message) { if (groupId != null) refreshView(message); }
         public void showMembers() { if (groupId != null) { tab = "MEMBERS"; refreshView(""); } }
 
-        /** ChatPanel gọi khi trạng thái mock thay đổi; không làm mất form tạo nhóm đang nhập. */
+        /** Làm mới snapshot; giữ form tạo nhóm đang nhập. */
         public void refreshIfChanged() {
             if (groupId == null) return;
+            if(bus.isRemote()){refreshRemote("",false);return;}
             try {
                 GroupInfo latest = bus.getGroup(groupId, actorId);
                 if (!latest.equals(info)) refreshView("");
@@ -175,13 +185,14 @@ public class GroupDialog extends JDialog {
             security.add(encrypted, BorderLayout.EAST);
             security.add(indentedDescription("Chọn cấu hình cho nhóm trước khi tạo."), BorderLayout.SOUTH);
             addBlock(security, 16);
-            body.add(ChatStyles.label("V1 lưu cờ cấu hình mẫu, chưa thực hiện mã hóa đầu cuối.", 11, false, ChatStyles.MUTED));
+            body.add(ChatStyles.label(bus.isRemote()?"Mã hóa đầu cuối thuộc Phase 2.":"V1 lưu cờ cấu hình mẫu, chưa thực hiện mã hóa đầu cuối.", 11, false, ChatStyles.MUTED));
             JPanel buttons = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 12, 0), ChatStyles.WHITE);
             JButton cancel = button("Hủy", false);
             cancel.setPreferredSize(new Dimension(110, 36));
             cancel.addActionListener(event -> back.run());
             create.setPreferredSize(new Dimension(170, 36));
             create.addActionListener(event -> {
+                if(bus.isRemote()){String name=groupName.getText();List<Long> ids=List.copyOf(selected.keySet());creating=true;updateCreateState();int epoch=lifecycle;ChatTasks.run(()->bus.createGroup(name,actorId,ids,false).getId(),id->{if(epoch!=lifecycle)return;creating=false;created.accept(id);},error->{if(epoch!=lifecycle)return;creating=false;updateCreateState();nameError.setText(ChatTasks.message(error));});return;}
                 try {
                     long id = bus.createGroup(groupName.getText(), actorId, List.copyOf(selected.keySet()), encrypted.isSelected()).getId();
                     created.accept(id);
@@ -199,7 +210,7 @@ public class GroupDialog extends JDialog {
             String value = groupName.getText().trim();
             boolean hasName = !value.isBlank();
             boolean lengthValid = value.codePointCount(0, value.length()) <= 150;
-            create.setEnabled(hasName && lengthValid && !selected.isEmpty());
+            create.setEnabled(!creating && hasName && lengthValid && !selected.isEmpty());
             nameError.setText(!lengthValid ? "Tên nhóm tối đa 150 ký tự." : !hasName && !selected.isEmpty() ? "Vui lòng nhập tên nhóm." : "");
             memberError.setText(hasName && selected.isEmpty() ? "Chọn ít nhất một thành viên khác ngoài bạn." : "");
             body.revalidate();
@@ -222,15 +233,20 @@ public class GroupDialog extends JDialog {
         }
 
         private void searchCandidate(boolean adding) {
+            String query=username.getText();int epoch=lifecycle;int request=++candidateGeneration;candidateSlot.removeAll();
+            if(bus.isRemote()){ChatTasks.run(()->bus.findCandidate(actorId,adding?groupId:null,query),candidate->{if(epoch==lifecycle&&request==candidateGeneration)renderCandidate(adding,candidate);},error->{if(epoch!=lifecycle||request!=candidateGeneration)return;candidateSlot.add(ChatStyles.text(ChatTasks.message(error),ChatStyles.ERROR));candidateSlot.revalidate();candidateSlot.repaint();});return;}
+            try{renderCandidate(adding,bus.findCandidate(actorId,adding?groupId:null,query));}catch(RuntimeException e){candidateSlot.add(ChatStyles.text(e.getMessage(),ChatStyles.ERROR));candidateSlot.revalidate();}
+        }
+        private void renderCandidate(boolean adding,Candidate candidate){
             candidateSlot.removeAll();
             try {
-                Candidate candidate = bus.findCandidate(actorId, adding ? groupId : null, username.getText());
                 JPanel row = person(candidate.id(), candidate.name(), "@" + candidate.username(), null);
                 JButton pick = button(adding ? "Thêm" : selected.containsKey(candidate.id()) ? "Đã chọn" : "Chọn", adding);
                 pick.setEnabled(adding || !selected.containsKey(candidate.id()));
                 pick.setPreferredSize(new Dimension(118, 36));
                 pick.addActionListener(event -> {
                     if (adding) {
+                        if(bus.isRemote()){pick.setEnabled(false);int epoch=lifecycle;ChatTasks.run(()->bus.addMember(groupId,actorId,candidate.id()),ok->{if(epoch!=lifecycle)return;if(SwingUtilities.getWindowAncestor(candidateSlot) instanceof JDialog d)d.dispose();committed("Đã thêm "+candidate.name()+" vào nhóm.");},error->{if(epoch!=lifecycle)return;pick.setEnabled(true);alert(ChatTasks.message(error));});return;}
                         try {
                             bus.addMember(groupId, actorId, candidate.id());
                             if (SwingUtilities.getWindowAncestor(candidateSlot) instanceof JDialog dialog) dialog.dispose();
@@ -273,9 +289,14 @@ public class GroupDialog extends JDialog {
         }
 
         private void refreshView(String status) {
+            if(bus.isRemote()){refreshRemote(status,true);return;}
             try {
-                info = bus.getGroup(groupId, actorId);
+                if(!bus.isRemote())info = bus.getGroup(groupId, actorId);
             } catch (IllegalArgumentException | IllegalStateException exception) { showUnavailable(exception.getMessage()); return; }
+            renderView(status);
+        }
+
+        private void renderView(String status){
             buildHeading("Quản lý nhóm", info.admin() ? "Quản trị viên" : "Thành viên");
             body.removeAll();
             JPanel summary = ChatStyles.panel(new BorderLayout(16, 0), ChatStyles.WHITE);
@@ -464,7 +485,7 @@ public class GroupDialog extends JDialog {
                         confirm("Bạn là admin cuối cùng", "Cần chuyển quyền cho một thành viên ACTIVE trước khi tự gỡ.",
                                 "Chuyển quyền", false, () -> SwingUtilities.invokeLater(() -> showSuccessor(false)));
                     } else confirm("Tự gỡ quyền admin?", "Bạn vẫn ở trong nhóm với vai trò thành viên.", "Tự gỡ quyền", true,
-                            () -> { bus.removeOwnAdmin(groupId, actorId); committed("Đã tự gỡ quyền admin."); });
+                            change(()->()->bus.removeOwnAdmin(groupId,actorId),()->committed("Đã tự gỡ quyền admin.")));
                 }, false);
                 item(menu, "Chuyển quyền admin", "u11-admin", () -> showSuccessor(false), false);
                 item(menu, "Rời nhóm", "u11-leave", this::showLeave, true);
@@ -473,14 +494,14 @@ public class GroupDialog extends JDialog {
                 assign.setEnabled(member.status() == AccountStatus.ACTIVE);
                 item(menu, "Xóa khỏi nhóm", "u11-remove-member", () -> confirm("Xóa thành viên?",
                         "Xóa " + member.name() + " khỏi nhóm? Lịch sử của các thành viên khác được giữ nguyên.", "Xóa thành viên", true,
-                        () -> { bus.removeMember(groupId, actorId, member.id()); committed("Đã xóa thành viên khỏi nhóm."); }), true);
+                        change(()->()->bus.removeMember(groupId,actorId,member.id()),()->committed("Đã xóa thành viên khỏi nhóm."))), true);
             }
             ChatStyles.showGroupPopup(menu, source);
         }
 
         private void showAssign(Member member) {
             try {
-                info = bus.getGroup(groupId, actorId);
+                if(!bus.isRemote())info = bus.getGroup(groupId, actorId);
                 if (info.adminCount() >= 3) {
                     JTextArea detail = ChatStyles.text("Bạn không thể gán thêm quản trị viên.\nGỡ quyền một admin trước khi gán người mới.", ChatStyles.MUTED);
                     detail.putClientProperty("u11.icon", "u11-members-modal");
@@ -491,7 +512,7 @@ public class GroupDialog extends JDialog {
                 }
                 confirm("Gán làm quản trị viên?", member.name() + " sẽ được quyền quản lý nhóm. Nhóm có tối đa 3 admin.",
                         "Gán admin", false,
-                        () -> { bus.assignAdmin(groupId, actorId, member.id()); committed("Đã gán quyền admin."); });
+                        change(()->()->bus.assignAdmin(groupId,actorId,member.id()),()->committed("Đã gán quyền admin.")));
             } catch (IllegalArgumentException | IllegalStateException exception) { alert(exception.getMessage()); }
         }
 
@@ -530,7 +551,7 @@ public class GroupDialog extends JDialog {
             fields.add(ChatStyles.label("Tên nhóm mới", 12, true, ChatStyles.TEXT));
             fields.add(Box.createVerticalStrut(8)); fields.add(name);
             modal("Đổi tên nhóm", fields, "Lưu thay đổi", false,
-                    () -> { bus.renameGroup(groupId, actorId, name.getText()); committed("Đã đổi tên nhóm."); });
+                    change(()->{String value=name.getText();return ()->bus.renameGroup(groupId,actorId,value);},()->committed("Đã đổi tên nhóm.")));
         }
 
         private void showAdd() {
@@ -545,18 +566,18 @@ public class GroupDialog extends JDialog {
 
         private void showLeave() {
             try {
-                info = bus.getGroup(groupId, actorId);
+                if(!bus.isRemote())info = bus.getGroup(groupId, actorId);
                 if (info.members().size() == 1) { alert("Bạn là thành viên cuối cùng. Không thể rời nhóm về 0 người."); return; }
                 if (info.admin() && info.adminCount() == 1) { showSuccessor(true); return; }
                 confirm("Rời nhóm " + info.name() + "?", "Bạn sẽ không còn xem hoặc gửi tin trong nhóm sau khi rời.",
-                        "Rời nhóm", true, () -> { bus.leaveGroup(groupId, actorId, null); back.run(); changed.run(); });
+                        "Rời nhóm", true, change(()->()->bus.leaveGroup(groupId,actorId,null),()->{back.run();changed.run();}));
             } catch (IllegalArgumentException | IllegalStateException exception) { alert(exception.getMessage()); }
         }
 
         private void showSuccessor(boolean leaving) {
             try {
-                info = bus.getGroup(groupId, actorId);
-                List<Member> candidates = bus.getSuccessors(groupId, actorId);
+                if(!bus.isRemote())info = bus.getGroup(groupId, actorId);
+                List<Member> candidates = bus.isRemote()?info.members().stream().filter(m->m.id()!=actorId&&m.role()==GroupRole.MEMBER&&m.status()==AccountStatus.ACTIVE).toList():bus.getSuccessors(groupId, actorId);
                 if (candidates.isEmpty()) { alert("Chưa có thành viên ACTIVE hợp lệ để tiếp quản. Nhóm được giữ nguyên."); return; }
                 JPanel fields = vertical();
                 fields.putClientProperty("u11.icon", leaving ? "u11-warning" : "u11-shield-config");
@@ -603,14 +624,29 @@ public class GroupDialog extends JDialog {
                     fields.add(count);
                 }
                 modal(leaving ? "Chọn admin tiếp quản" : "Chuyển quyền admin", fields,
-                        leaving ? "Gán admin và rời" : "Tiếp tục", leaving, () -> {
+                        leaving ? "Gán admin và rời" : "Tiếp tục", leaving, leaving ? change(()->{long id=target[0];if(id<0)throw new IllegalArgumentException("Vui lòng chọn người tiếp quản.");return ()->bus.leaveGroup(groupId,actorId,id);},()->{back.run();changed.run();}) : () -> {
                             if (target[0] < 0) throw new IllegalArgumentException("Vui lòng chọn người tiếp quản.");
-                            if (leaving) { bus.leaveGroup(groupId, actorId, target[0]); back.run(); changed.run(); }
-                            else SwingUtilities.invokeLater(() -> confirm("Chuyển quyền admin?",
+                            SwingUtilities.invokeLater(() -> confirm("Chuyển quyền admin?",
                                     "Bạn sẽ trở thành thành viên và người được chọn nhận quyền admin.", "Chuyển quyền", false,
-                                    () -> { bus.transferAdmin(groupId, actorId, target[0]); committed("Đã chuyển quyền admin."); }));
+                                    change(()->{long id=target[0];return ()->bus.transferAdmin(groupId,actorId,id);},()->committed("Đã chuyển quyền admin."))));
                         });
             } catch (IllegalArgumentException | IllegalStateException exception) { alert(exception.getMessage()); }
+        }
+
+        private void refreshRemote(String status,boolean force){
+            if (fetching) return;
+            fetching = true;
+            int epoch = lifecycle;
+            ChatTasks.run(() -> bus.getGroup(groupId, actorId), latest -> {
+                if (epoch != lifecycle) return;
+                fetching = false;
+                if (force || !latest.equals(info)) { info = latest; renderView(status); }
+            }, error -> {
+                if (epoch != lifecycle) return;
+                fetching = false;
+                info = null; // A later successful refresh must rebuild the unavailable view.
+                showUnavailable(ChatTasks.message(error));
+            });
         }
 
         private void committed(String message) { refreshView(message); changed.run(); }
@@ -653,7 +689,9 @@ public class GroupDialog extends JDialog {
                 submit.setPreferredSize(new Dimension(170, 36));
                 if (danger) { submit.setForeground(ChatStyles.ERROR); submit.setBackground(new Color(0xFEF3F2)); }
                 submit.addActionListener(event -> {
-                    try { mutation.run(); dialog.dispose(); }
+                    try {
+                        if(bus.isRemote()&&mutation instanceof Mutation m){Runnable work=m.capture().get();submit.setEnabled(false);cancel.setEnabled(false);close.setEnabled(false);int epoch=lifecycle;ChatTasks.run(()->{work.run();return true;},ok->{if(epoch==lifecycle&&dialog.isDisplayable()){m.success().run();dialog.dispose();}},failure->{if(epoch!=lifecycle||!dialog.isDisplayable())return;submit.setEnabled(true);cancel.setEnabled(true);close.setEnabled(true);error.setText(ChatTasks.message(failure));error.setVisible(true);bottom.revalidate();});return;}
+                        mutation.run(); dialog.dispose(); }
                     catch (IllegalArgumentException | IllegalStateException exception) {
                         error.setText(exception.getMessage());
                         error.setVisible(true); bottom.revalidate();

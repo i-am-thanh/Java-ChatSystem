@@ -47,6 +47,14 @@ public final class ClientRuntime {
         }
     }
     public static boolean enabled(){return active!=null;}
+    /** Opaque session identity: a detached screen must never send as the next login. */
+    public static Object sessionToken(){return active;}
+    public static boolean isCurrentSession(Object token){State state=active;return token!=null&&state==token&&!state.closed;}
+    public static JsonObject callForSession(Object token,String command,JsonObject payload){
+        if(SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Tác vụ mạng phải chạy trong SwingWorker.");
+        if(!isCurrentSession(token))throw new CancellationException("Phiên đăng nhập đã thay đổi.");
+        return call((State)token,command,payload);
+    }
     /** Test/nhúng ứng dụng có thể cung cấp SSLContext đã tin cậy. Không tắt kiểm tra hostname. */
     public static void enable(SSLContext tls,String host,int port){replace(new Settings(host,port,()->tls));}
     public static void enable(Path path)throws Exception{
@@ -122,7 +130,11 @@ public final class ClientRuntime {
     public static List<JsonObject> chatMessages(){State state=active;return state==null?List.of():state.delivery.messages();}
     public static List<JsonObject> chatReceipts(){State state=active;return state==null?List.of():state.delivery.receipts();}
     public static CompletableFuture<JsonObject> markMessagesRead(long conversation,Collection<Long> ids){
-        State state=active;return state==null?CompletableFuture.failedFuture(new IllegalStateException("Chưa đăng nhập.")):state.delivery.markRead(conversation,ids);
+        return markMessagesReadForSession(active,conversation,ids);
+    }
+    public static CompletableFuture<JsonObject> markMessagesReadForSession(Object token,long conversation,Collection<Long> ids){
+        State state=active;
+        return state==null||state!=token||state.closed?CompletableFuture.failedFuture(new IllegalStateException("Phiên đăng nhập đã thay đổi.")):state.delivery.markRead(conversation,ids);
     }
     private static void emitPacket(State state,ServerConnection.Event event){
         SwingUtilities.invokeLater(()->{if(active!=state||state.closed)return;
