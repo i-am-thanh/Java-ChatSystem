@@ -47,5 +47,13 @@ public final class SessionManager {
             return null;
         });
     }
+    public void removeUserSessions(long userId) {
+        for (UUID connId : sessions.keySet()) {
+            Identity id = sessions.get(connId);
+            if (id != null && id.userId() == userId) {
+                remove(connId);
+            }
+        }
+    }
     public int size() { return sessions.size(); }
 }

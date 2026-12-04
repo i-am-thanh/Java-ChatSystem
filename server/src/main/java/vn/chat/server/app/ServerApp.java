@@ -35,7 +35,7 @@ public final class ServerApp {
         HibernateUtil.inTransaction(session -> {
             session.createMutationQuery("update AccountEntity set online=false").executeUpdate(); return null;
         });
-        Phase1Application application = new Phase1Application();
+        Phase1Application application = new Phase1Application(config);
 
         try (TlsChatServer server = new TlsChatServer(context, InetAddress.getByName(host), port,
                 application.sessions(), application.dispatcher())) {
