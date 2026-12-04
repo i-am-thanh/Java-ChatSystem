@@ -2,6 +2,17 @@
 
 Các quyết định dưới đây chốt contract cho khung chat V1 và được áp dụng trong code/SQL.
 
+**Đối chiếu V2 (04/12/2026):** Phase 1 Client–Server tuân theo
+[PROTOCOL_V2.md, mục 8](PROTOCOL_V2.md#8-tv2-phase-1--contract-chatnhóm-postgresql).
+Các mục V1 bên dưới giữ làm căn cứ nghiệp vụ. Khi khác biệt, ưu tiên contract V2:
+offline tự sync pendingDelivery sau LOGIN, không đợi mở chat; delivered_at chỉ ghi sau
+MESSAGE_MARK_DELIVERED. Riêng V2, MARK_READ yêu cầu delivered đã được ACK trước,
+không tự ghi delivered như hành vi V1 tại mục 3. Lịch sử/pending là hai chế độ MESSAGE_LIST
+loại trừ nhau; cursor và ngân sách 8192 ký tự theo V2. PostgreSQL hiện có left_at,
+group_events và receipt theo người nhận trong script 02, nhưng chưa có unique cặp DIRECT
+hay constraint đếm tối đa ba admin: cơ chế khóa transaction và phương án migration dự kiến
+được ghi ở mục 8.7 của PROTOCOL_V2.md. Bổ sung này chỉ sửa tài liệu, chưa triển khai code/SQL.
+
 ## 1. Điều hướng sau đăng nhập
 
 `LoginFrame` chuyển sang `MainFrame` qua `Navigator.navigateToMain(current, user)`. `Navigator` là điểm tập trung tạo màn hình đích và đóng màn hình hiện tại. `MainFrame` gắn `ChatPanel`; `ChatPanel` mở U10, U11 và U12 gợi ý LLM. `AdminFrame` mở A03 qua card `GROUP`.

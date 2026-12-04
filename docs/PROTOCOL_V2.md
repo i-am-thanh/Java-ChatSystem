@@ -172,3 +172,255 @@ ClientHeartbeat gửi PING mỗi 10 giây, hết 30 giây không có pong thì �
 
 ### TV1 Phase 1 — phân trang social
 Các lệnh đọc FRIEND_LIST/BLOCK_LIST/FRIEND_REQUEST_LIST/USER_SEARCH nhận thêm offset nguyên không âm (mặc định 0), mỗi mảng trả tối đa 3 phần tử để đảm bảo frame 8192 ký tự kể cả tên bị JSON escape. Response thêm nextOffset (-1 khi hết). Snapshot thêm totalFriends/totalBlocked. Hai mảng trong cùng response dùng chung offset. USER_SEARCH vẫn giới hạn tổng 50 kết quả. Mutation trả trang đầu của snapshot/lời mời; GUI gọi lại lệnh đọc và ghép các trang. Actor luôn lấy từ phiên. Client không tự gửi lại mutation.
+
+## 8. TV2 Phase 1 — contract chat/nhóm PostgreSQL
+
+**Chốt phạm vi TV2 ngày 04/12/2026 theo xác nhận của Trang.** Đây là đặc tả để triển khai,
+không phải tuyên bố các handler/DAO/GUI đã chạy. Phần này cụ thể hóa envelope Mốc 0;
+ưu tiên phần này khi khác với contract chat V1 hoặc ví dụ event tổng quát tại mục 2.4.
+Đối chiếu nghiệp vụ: [CHAT_DATA_CONTRACT.md](CHAT_DATA_CONTRACT.md), mục 2–4, 6, 8–10;
+schema: [02_chat_groups.sql](../script/02_chat_groups.sql). Chỉ server truy cập PostgreSQL.
+U10, A03, thu hồi/xóa, E2EE và GROUP_SET_ENCRYPTION để Phase 2.
+
+### 8.1. Quy ước, DTO và lỗi
+
+- Mọi lệnh dưới đây là Authenticated. Actor lấy từ session; kiểm tra lại tài khoản ACTIVE
+  trong nghiệp vụ. Không nhận actorId/senderId/recipientId/role để chọn người thao tác.
+- ID nghiệp vụ là số nguyên dương; request ID vẫn là chuỗi riêng của envelope.
+  Thời gian do server ghi, truyền ISO-8601 có offset, lưu TIMESTAMPTZ; GUI đổi sang giờ Việt Nam.
+- Các bảng dưới chỉ mô tả `payload`, không lặp envelope. Thành công dùng Packet.ok cùng request ID;
+  lỗi dùng Packet.error cùng ID, không trộn payload/error. Mutation không tự retry khi timeout:
+  timeout không chứng minh transaction thất bại; request ID chưa là khóa chống gửi trùng nghiệp vụ.
+- Lỗi chung: INVALID_REQUEST (kiểu/giá trị/cursor/frame budget sai), UNAUTHENTICATED,
+  LOCKED_ACCOUNT, INTERNAL_ERROR. Lỗi riêng: NOT_FOUND (không tồn tại), FORBIDDEN
+  (không có quyền/điều kiện gửi), CONFLICT (trạng thái hoặc dữ liệu xung đột).
+- Mutation, receipt và group_events liên quan commit cùng transaction; event chỉ phát sau commit.
+  Gửi event thất bại không rollback dữ liệu đã commit. Không log payload, nội dung tin, token/password.
+
+| DTO | Trường |
+|---|---|
+| ConversationSummary (C) | id, type DIRECT/GROUP, title, peerId nullable, online, encrypted, memberCount, preview, lastActivity, unreadCount, sendPermission:{allowed,reason} |
+| Message (M) | id, conversationId, senderId, senderName, content, recalled, createdAt |
+| Receipt (R) | messageId, recipientId, deliveredAt nullable, readAt nullable; SENT/DELIVERED/READ suy ra từ timestamp |
+| GroupSummary (G) | id, name, encrypted, createdAt, updatedAt, memberCount, adminCount, myRole |
+| Member | id (user ID), username, name, role MEMBER/ADMIN, status ACTIVE/LOCKED |
+| GroupEvent | id, conversationId, actorId nullable, targetId nullable, eventType, content, createdAt |
+
+Không serialize entity Hibernate hoặc model User có dữ liệu riêng. M không nhúng toàn bộ receipts.
+Tin thu hồi trả placeholder an toàn, tuyệt đối không trả content gốc. Receipt nhiều người nhận
+phân trang riêng; chỉ tác giả được đọc danh sách receipt của tin mình gửi. Người nhận được nhận
+receipt của chính mình trong response ACK và event đồng bộ các phiên.
+
+### 8.2. Phân trang và ngân sách frame (áp dụng mọi response/event TV2)
+
+- Cursor opaque do server tạo, ràng buộc actor, chế độ, phạm vi hội thoại và bộ sắp xếp;
+  kiểm tra tính hợp lệ, không dùng cursor làm quyền truy cập. Không tái dùng giữa hai chế độ MESSAGE_LIST.
+- `limit` nguyên 1–50, mặc định 20, chỉ là trần số phần tử. Số trả thực tế phụ thuộc ngân sách JSON.
+  `nextCursor:null` nghĩa là hết. Dùng keyset, không offset cho tập pending bị thay đổi bởi ACK.
+- Lịch sử/group events: (created_at,id) giảm dần; pending: (created_at,id) tăng dần;
+  members/receipt: user ID/recipient ID tăng dần. Cursor tiếp theo dựa trên phần tử cuối thực sự trả.
+- CONVERSATION_LIST sắp (lastActivity,id) giảm dần. Cursor giữ một snapshot danh sách ID và khóa
+  sắp xếp tại trang đầu, có hạn dùng; snapshot hết hạn trả CONFLICT và client tải lại từ đầu.
+  Vẫn kiểm tra quyền từng trang; không coi snapshot là quyền xem. Snapshot chỉ giữ phía server/cursor,
+  không cần đổi SQL. Event làm mới danh sách có thể khởi động một lượt đọc mới.
+- Đo toàn bộ JSON đã serialize bằng cùng Gson và cấu trúc Packet như JsonLineChannel:
+  `String.length() <= 8192` (đơn vị UTF-16 Java sau escape; không phải byte UTF-8/code point).
+  Không tính newline kết thúc. Tính cả type/id/cursor/metadata/error, không chỉ content hay số item.
+- Tích lũy từng DTO vừa ngân sách. Nếu item kế tiếp không vừa nhưng tự nó vừa một frame riêng,
+  dừng trang hiện tại và để item đó cho trang sau; không tiến cursor qua item chưa trả.
+- Nếu một item tự nó quá lớn: trả lỗi nhỏ CONFLICT, message ngắn có loại tài nguyên và ID
+  (ví dụ `MESSAGE_TOO_LARGE messageId=123`), không kèm content. Đây là lỗi kết thúc lượt sync,
+  phải báo rõ và cần xử lý dữ liệu/chunking được đặc tả sau; không tự retry vô hạn,
+  không âm thầm bỏ qua, cắt content hay trả trang rỗng cùng cursor. Không phát event quá khổ.
+- Trang không có item và còn cursor chỉ được dùng khi trả dữ liệu của mảng độc lập khác
+  (GROUP_GET/receipt); cursor mảng rỗng không được lặp tiến giả. Nếu không còn dữ liệu hợp lệ,
+  trả mảng rỗng và nextCursor:null. Các cursor độc lập phải được client theo dõi độc lập.
+- Trước commit MESSAGE_SEND, kiểm tra DTO tin đơn trong request, response, NEW_MESSAGE,
+  MESSAGE_LIST lịch sử và pending với envelope/metadata/cursor có độ dài được chặn trên.
+  Không vừa thì INVALID_REQUEST, không lưu tin. Tên người gửi/tên hiển thị/preview là metadata
+  có giới hạn; phải kiểm tra lại sau khi hồ sơ đổi tên. Dữ liệu cũ quá lớn xử lý theo lỗi CONFLICT trên.
+- GROUP_GET chia ngân sách cho hai mảng, phục vụ luân phiên để mảng members/events không bị đói;
+  mọi cursor tiếp tục đều phải có tiến triển sau hữu hạn trang. Mutation nhóm chỉ trả metadata G,
+  không trả toàn bộ members. Event receipt chia nhiều packet nhỏ. Error cũng phải vừa frame.
+
+### 8.3. Hội thoại, gửi tin và ACK
+
+| Command | Payload request | Payload response | Event | Quyền/lỗi riêng; phân trang |
+|---|---|---|---|---|
+| CONVERSATION_LIST | {cursor?,limit?} | {items:C[],nextCursor} | Không | Chỉ membership hiện tại; snapshot theo 8.2 |
+| CONVERSATION_OPEN_DIRECT | {targetId} | {conversation:C,created:boolean} | Không bắt buộc | Actor khác target; hội thoại cũ mở theo membership, không đòi còn bạn/không block/peer ACTIVE. Tạo mới cần hai account ACTIVE, là bạn, không block hai chiều. NOT_FOUND/FORBIDDEN; dữ liệu cặp DIRECT trùng/hỏng: CONFLICT. Không phân trang |
+| MESSAGE_SEND | {conversationId,content} | {message:M} | NEW_MESSAGE {message:M} | Actor ACTIVE, membership hiện tại. DIRECT kiểm tra lại hai account ACTIVE, là bạn, không block hai chiều; GROUP không cấm gửi chỉ vì block giữa thành viên. Content không trắng, vừa frame. NOT_FOUND/FORBIDDEN/INVALID_REQUEST. Không phân trang |
+| MESSAGE_MARK_DELIVERED | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Chỉ receipt actor, đúng hội thoại, tin đủ quyền tiếp nhận; tối đa 20 ID khác nhau, vẫn kiểm tra ngân sách frame. NOT_FOUND/FORBIDDEN. Không phân trang; batch atomic |
+| MESSAGE_MARK_READ | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Như delivered, chỉ tin thực sự hiển thị/được đọc. Phải đã ACK delivered trước; chưa giao trả CONFLICT, không tự ghi delivered. Tối đa 20 ID, batch atomic; không phân trang |
+
+MESSAGE_SEND ghi message, receipts SENT cho từng thành viên hiện tại khác tác giả và cập nhật
+hội thoại trong một transaction. Người nhận offline không cản gửi. NEW_MESSAGE gửi tới mọi phiên
+người nhận và các phiên khác của người gửi; phiên gửi dùng response để cập nhật. Deduplicate theo messageId.
+
+**Chốt riêng V2: delivered_at chỉ do MESSAGE_MARK_DELIVERED ghi sau ACK của client.**
+Socket write, NEW_MESSAGE, LOGIN, đọc MESSAGE_LIST, heartbeat hoặc sự kiện online không ghi delivered_at.
+MARK_READ không thay thế ACK delivered: client gửi delivered và chờ thành công trước khi gửi read.
+Quy tắc này thay thế hành vi V1 "markAsRead tự bảo đảm đã giao"; vẫn giữ SQL read_requires_delivery.
+ACK lặp an toàn, giữ timestamp đầu, không đổi READ về DELIVERED; không tạo receipt nếu trước đó không có.
+Validate toàn batch rồi mới ghi, dùng thời gian server. Khi không có thay đổi không bắt buộc phát event lặp.
+
+RECEIPT_UPDATED chỉ chứa receipt của tác giả đích (tới mọi phiên tác giả), hoặc receipt của chính
+người ACK (tới các phiên người nhận để cập nhật unread). Không broadcast receipt của mọi người cho nhóm.
+
+### 8.4. MESSAGE_LIST — hai chế độ loại trừ nhau
+
+#### A. Lịch sử của một hội thoại
+
+Payload:
+
+```json
+{"conversationId":5,"beforeCursor":null,"limit":20}
+```
+
+Response payload (ví dụ trang cuối):
+
+```json
+{"messages":[],"nextCursor":null,"receipts":[],"receiptsNextCursor":null}
+```
+
+- Bắt buộc conversationId; pendingDelivery phải vắng mặt hoặc false. Chỉ thành viên hiện tại.
+  Lọc message_deletions của actor, created_at <= cleared_before; giữ placeholder thu hồi.
+  Không giới hạn theo joined_at sau khi được thêm lại. NOT_FOUND/FORBIDDEN khi không có quyền.
+- messages sắp mới nhất trước theo 8.2; không trả group_events trong mảng này. Không tự ghi receipt.
+- Đọc receipt riêng bằng cùng lệnh với `{conversationId,receiptsMessageId,receiptsCursor?,limit?}`;
+  không kèm beforeCursor, không trả messages (mảng rỗng, nextCursor:null). Tác giả tin mới có quyền;
+  receiptsMessageId phải thuộc conversationId. Phân trang R theo recipientId, receiptsNextCursor độc lập.
+  Lượt lịch sử thường không kèm receiptsMessageId trả receipts:[],receiptsNextCursor:null.
+
+#### B. Tin pending trên mọi hội thoại của actor
+
+Payload:
+
+```json
+{"pendingDelivery":true,"cursor":null,"limit":20}
+```
+
+Response payload (ví dụ trang cuối):
+
+```json
+{"pendingDelivery":true,"messages":[],"nextCursor":null}
+```
+
+- Không có conversationId, beforeCursor, receiptsMessageId hoặc receiptsCursor. Trộn hai chế độ
+  trả INVALID_REQUEST; thiếu conversationId khi pendingDelivery không true cũng INVALID_REQUEST.
+- Join receipt có recipient_id=actor và delivered_at IS NULL với messages, membership hiện tại;
+  áp dụng cùng bộ lọc hiển thị/xóa riêng/cleared_before/placeholder như lịch sử. Không phát nội dung gốc
+  đã thu hồi. Mỗi M mang conversationId nên một trang có thể chứa nhiều hội thoại.
+- Chỉ trả receipt đã tồn tại, không tạo hồi tố cho tin gửi lúc actor không thuộc nhóm.
+  Sắp cũ nhất trước; keyset bảo đảm ACK xóa item khỏi pending không làm lệch trang kế tiếp.
+  Cursor không được tái dùng qua logout/login. Mỗi trang kiểm tra lại quyền/trạng thái hiện tại.
+- Không event do chính lệnh đọc; client tự xử lý các M nhận được giống NEW_MESSAGE rồi ACK.
+  Lỗi chung theo 8.1 và lỗi item quá lớn theo 8.2.
+
+### 8.5. Tự động sync offline sau LOGIN và nhiều phiên
+
+1. Runtime đăng ký listener nhận đầy đủ payload trước LOGIN. LOGIN thành công và snapshot user
+   đã được lưu thì **tự khởi chạy worker sync pendingDelivery**; không đợi MainFrame/ChatPanel được mở,
+   không đợi người dùng chọn hội thoại, không chạy vòng mạng trên Swing EDT. WHOAMI không tự tạo lượt LOGIN mới.
+2. Worker đọc trang pending, tiếp nhận vào trạng thái ứng dụng theo messageId, gửi MARK_DELIVERED
+   theo từng conversationId/batch <=20, rồi đọc nextCursor đến hết. Chỉ nhận raw socket chưa đủ để ACK.
+   Nếu UI chưa tạo, runtime giữ dữ liệu để UI nhận sau. Nếu tiếp nhận thất bại thì không ACK.
+3. NEW_MESSAGE live có thể xen response/backlog; dùng cùng đầu tiếp nhận/dedup và ACK. Đã có tin trong
+   cache vẫn có thể ACK lặp an toàn. Không đánh dấu read chỉ vì sync chạy nền hoặc cửa sổ đang đóng.
+4. Sau lượt keyset, tự kiểm tra lại pending từ cursor:null; nếu có tin commit muộn thì tiếp tục xử lý.
+   Duy trì kiểm tra pending nền định kỳ 10 giây khi phiên còn hợp lệ, chỉ một lượt sync mỗi phiên tại một thời điểm,
+   để bù event gửi lỗi/race đăng nhập. Đây là đọc/ACK lặp an toàn, không phải retry MESSAGE_SEND/GROUP mutation.
+   Lỗi dữ liệu CONFLICT quá lớn dừng vòng tự retry của lượt sync, hiện lỗi; không âm thầm bỏ qua tin.
+5. Mỗi LOGIN/mỗi phiên mới có lượt sync riêng. Receipt theo tài khoản, không theo connection:
+   một phiên ACK làm tài khoản DELIVERED/READ; mọi phiên đang online vẫn nhận live event.
+   Phiên mới tải lịch sử/unread riêng, không coi pending là bản sao đầy đủ mọi tin đã giao cho phiên khác.
+6. Mất kết nối/logout/thay State hủy sync/timer, bỏ callback của phiên cũ; login lại bắt đầu cursor:null.
+   Đóng một phiên không làm tài khoản offline nếu còn phiên khác; giữ cơ chế SessionManager của Vy.
+7. Đây là mô hình giao ít nhất một lần trong phạm vi tin còn quyền xem, không hứa event đúng một lần.
+   Không tự gửi lại mutation khi response mất. Server không tự replay backlog trong LoginService,
+   không đưa backlog vào response LOGIN, không thêm hook TLS sau response chỉ để sync offline.
+
+### 8.6. Nhóm Phase 1
+
+| Command | Payload | Response | GroupEvent lưu cùng transaction | Quyền/lỗi riêng |
+|---|---|---|---|---|
+| GROUP_CREATE | {name,memberIds:[...]} | {group:G} | CREATED | Actor ACTIVE; ít nhất một người khác, ID không trùng; target tồn tại ACTIVE, không block hai chiều với creator. Creator ADMIN. INVALID_REQUEST/NOT_FOUND/FORBIDDEN |
+| GROUP_GET | {conversationId,membersCursor?,eventsCursor?,limit?} | {group:G,members:Member[],membersNextCursor,events:GroupEvent[],eventsNextCursor} | Không | Thành viên hiện tại, GROUP; NOT_FOUND/FORBIDDEN; hai mảng phân trang độc lập theo 8.2 |
+| GROUP_RENAME | {conversationId,name} | {group:G} | RENAMED | ADMIN nhóm; tên trim không trắng, <=150 code point; NOT_FOUND/FORBIDDEN/INVALID_REQUEST |
+| GROUP_ADD_MEMBER | {conversationId,targetId} | {group:G} | MEMBER_ADDED | ADMIN; target ACTIVE, chưa là thành viên hiện tại, không block hai chiều với người thêm; không cần là bạn. NOT_FOUND/FORBIDDEN/CONFLICT |
+| GROUP_REMOVE_MEMBER | {conversationId,targetId} | {group:G} | MEMBER_REMOVED | ADMIN chỉ xóa MEMBER khác mình; không xóa admin khác. NOT_FOUND/FORBIDDEN/CONFLICT |
+| GROUP_ASSIGN_ADMIN | {conversationId,targetId} | {group:G} | ADMIN_ASSIGNED | ADMIN; target MEMBER hiện tại ACTIVE; tổng admin sau ghi <=3. NOT_FOUND/FORBIDDEN/CONFLICT |
+| GROUP_REMOVE_ADMIN | {conversationId} | {group:G} | ADMIN_REMOVED | Chỉ tự hạ quyền, phải còn admin khác. FORBIDDEN/CONFLICT |
+| GROUP_TRANSFER_ADMIN | {conversationId,targetId} | {group:G} | ADMIN_TRANSFERRED | Actor ADMIN, target MEMBER hiện tại ACTIVE; hạ/nâng đồng thời, tổng admin không tăng. NOT_FOUND/FORBIDDEN/CONFLICT |
+| GROUP_LEAVE | {conversationId,successorId?} | {conversationId,left:true} | MEMBER_LEFT; thêm ADMIN_TRANSFERRED nếu chuyển quyền | MEMBER được rời; admin cuối cần successor hợp lệ; chặn người cuối rời. Chuyển quyền/rời atomic. NOT_FOUND/FORBIDDEN/CONFLICT |
+
+Mọi mutation nhóm không phân trang, input/response vẫn phải vừa frame. Dùng left_at để rời/xóa;
+thêm lại kích hoạt dòng cũ và giữ cleared_before, không tạo receipt ngược thời gian. Nhóm một người
+vẫn tồn tại với ADMIN, không tự xóa nhóm. Đếm admin/member theo left_at IS NULL, kể cả account LOCKED.
+
+Sau commit phát GROUP_UPDATED `{conversationId,eventId,eventType,targetId}` (targetId có thể null)
+tới hợp của các thành viên trước/sau thay đổi, gồm người bị xóa/rời để đóng màn hình và hủy truy cập.
+Nếu một thao tác tạo nhiều GroupEvent, phát thông báo tương ứng từng event. Đây là tín hiệu tải lại,
+không chứa toàn bộ thành viên/lịch sử. GroupEvent không có receipt, không tìm/thu hồi/báo spam như message;
+lọc cleared_before khi đọc bằng GROUP_GET.
+
+### 8.7. Transaction, khóa cạnh tranh và đối chiếu SQL
+
+**DIRECT — cơ chế Phase 1 trên schema hiện có:** trong một transaction PostgreSQL READ COMMITTED,
+khóa hai dòng users bằng SELECT ... FOR UPDATE theo ID tăng dần (min rồi max), sau khi đã khóa
+mới tìm lại DIRECT của cặp. Có một thì tái sử dụng; chưa có mới kiểm tra social/ACTIVE và tạo
+conversation + hai memberships. Mọi đường tạo DIRECT phải đi cùng giao thức khóa; không dùng
+khóa Java/kiểm tra trước transaction để bảo đảm duy nhất. Hai request A→B/B→A được tuần tự hóa.
+Nếu có nhiều DIRECT cũ cho cặp, trả CONFLICT và báo cần xử lý dữ liệu, không tự gộp/xóa.
+
+SQL hiện chỉ có UNIQUE(conversation_id,user_id), **chưa có unique cho cặp DIRECT**. Lớp bảo vệ
+bổ sung dự kiến khi làm migration TV2 là bảng ánh xạ `direct_conversation_pairs` có
+PRIMARY KEY(user_low,user_high), CHECK(user_low<user_high), UNIQUE(conversation_id), FK tới users
+và conversations; backfill sau khi kiểm tra trùng. Khi có migration, insert mapping cùng transaction;
+vi phạm unique phải rollback rồi đọc lại cặp trong transaction mới, không tiếp tục transaction đã lỗi.
+Mapping không tự bảo đảm type DIRECT/đúng hai membership, service vẫn kiểm tra invariant này.
+Đây là phương án migration để Thành review, chưa tồn tại trong script 02 và chưa được áp dụng lượt tài liệu này.
+Khóa users là cơ chế bắt buộc triển khai trước, không chờ migration mới làm các handler TV2 khác.
+
+**Giới hạn ba Group Admin:** mọi mutation membership/quyền, leave/transfer và gửi tin nhóm khóa
+dòng conversations tương ứng FOR UPDATE trước khi đọc lại membership/count rồi ghi. Sau khóa,
+ASSIGN đếm admin hiện tại; nếu đã 3 trả CONFLICT. Hai ASSIGN khi đang có 2 admin chỉ một request
+thành công; request sau đọc count=3. REMOVE/LEAVE giữ >=1 admin; TRANSFER hạ/nâng trong cùng
+transaction và không tăng count. Ghi GroupEvent cùng transaction. Không dùng COUNT trước khóa.
+UNIQUE membership không bảo đảm giới hạn đếm, và PostgreSQL CHECK thường không kiểm tra tổng các dòng;
+không tuyên bố SQL hiện đã cưỡng chế giới hạn này. Trigger khóa parent là lớp bảo vệ bổ sung nếu sau này
+có writer ngoài service; không cần thêm vai trò chủ nhóm hay tự tạo trigger trong lượt này.
+
+**Thứ tự khóa chung:** nếu cần users, khóa toàn bộ các account liên quan theo ID tăng dần trước,
+rồi conversations theo ID tăng dần, rồi membership/receipt. Không giữ khóa conversation rồi mới
+xin khóa users. DIRECT send cũng dùng khóa cặp account để tránh race với block/hủy bạn; group
+mutation kiểm tra target ACTIVE/block trong cùng transaction. Cần dùng cùng giao thức khóa account
+với FriendService của Vy. Dữ liệu quyền được kiểm tra lại sau khóa; không giữ transaction khi ghi socket.
+
+| Schema/contract hiện có | Áp dụng V2 / việc cần làm khi triển khai |
+|---|---|
+| messages + message_receipts PK(message_id,recipient_id), read_requires_delivery | Giữ schema và trạng thái theo người nhận; V2 bắt buộc ACK delivered trước read, không tự ghi từ socket |
+| Index receipt undelivered/unread | Dùng cho pending/đếm unread; quyền xem vẫn lọc membership/deletion/cleared_before |
+| left_at, cleared_before, UNIQUE membership | Giữ dòng sau rời, kích hoạt lại; không lọc lịch sử theo joined_at; không tạo receipt hồi tố |
+| group_events tách messages, event_type đã có | Dùng các loại hiện hữu, ghi cùng transaction nhóm, không tạo SYSTEM message |
+| name VARCHAR(150), content TEXT | Giữ giới hạn tên; TEXT không bảo đảm vừa JSON, service phải kiểm tra frame trước commit |
+| Không unique cặp DIRECT/không giới hạn count admin trong SQL | Khóa DB theo mô tả trên; migration cặp DIRECT là review riêng, không nói đã có constraint |
+
+### 8.8. Điểm phối hợp review và thứ tự tiếp tục TV2
+
+| Chủ sở hữu / file | Review tích hợp tối thiểu dự kiến; lượt này chưa sửa code |
+|---|---|
+| Thành — common/protocol, docs/PROTOCOL_V2.md | DTO/cursor, hai chế độ MESSAGE_LIST, phân trang receipt, event cụ thể TV2; chưa cần mã lệnh mới |
+| Thành/Vy — server/app/Phase1Application.java | Gọi hàm đăng ký handler TV2 bằng registerAuthenticated, truyền event sink và account validator; giữ auth/social |
+| Thành — server/app/ServerApp.java | Đăng ký entity TV2 trước HibernateUtil.init; tái sử dụng eventSink(server::sendEventToUser) |
+| Vy — user/net/ClientRuntime.java | Thêm listener có payload và worker tự sync sau LOGIN, định kỳ/hủy theo State; giữ listener tên event, heartbeat, helper offset social hiện tại; chat dùng helper cursor riêng |
+| Vy — user/bus/AccountBUS.java, user/gui/account/LoginFrame.java | Bảo đảm LOGIN thành công kích hoạt sync runtime, kể cả chưa mở chat; ưu tiên hook runtime, giữ SwingWorker/Navigator, không chờ sync trên EDT |
+| Vy — FriendService và DAO social | Thống nhất khóa users tăng dần với mở/gửi DIRECT và thêm nhóm; TV2 chỉ đọc social, không ghi quan hệ thay Vy |
+| Thành/Vy — TlsChatServer, RequestContext, SessionManager | Tái sử dụng API event hiện có, không cần hook replay LOGIN hoặc đổi heartbeat; không ghi đè onRemoval đang cập nhật offline |
+| Thành — review migration SQL TV2 dự kiến | Mapping unique cặp DIRECT/backfill/trùng dữ liệu; SQL chưa sửa, không tự gộp dữ liệu |
+
+Các điểm review là ranh giới tích hợp, không phải yêu cầu dừng toàn bộ TV2 để chờ phản hồi.
+Tiếp tục phần TV2 độc lập theo thứ tự: entity/repository + transaction/khóa → đọc/mở hội thoại,
+MESSAGE_LIST hai chế độ → gửi/receipt/EventRouter → sync runtime/ACK → nhóm và group_events →
+GUI nền → kiểm tra PostgreSQL + TLS hai client, offline tự sync, nhiều phiên, cạnh tranh DIRECT/admin,
+phân trang/frame có escape và lỗi dữ liệu quá lớn. Không commit/push hoặc sửa DAO client thành truy cập DB.
