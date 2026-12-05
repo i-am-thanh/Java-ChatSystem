@@ -1,0 +1,15 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.TwoUserAppChatTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.93 s -- in vn.chat.server.phase1.TwoUserAppChatTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.ServerAppRealtimeTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.106 s -- in vn.chat.server.phase1.ServerAppRealtimeTest
+PASS online: A GUI send -> B GUI render; sender displays READ; ServerConnection correlates UUID response
+PASS offline: B LOGIN with no open chat -> auto delivered; open/visible -> READ on A
+PASS history: 27 real stored messages, stable next page, no duplicate messageId
+PASS listener lifecycle: three detach/attach cycles keep one packet subscription; EDT stays responsive
+PASS groups: create/get/add via GUI; MEMBER forged rename FORBIDDEN; assign admin event refreshes B; group send renders B
+PASS disconnect: GUI reports connection loss; no mock fallback

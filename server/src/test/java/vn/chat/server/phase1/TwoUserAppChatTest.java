@@ -27,7 +27,13 @@ class TwoUserAppChatTest extends PostgresTestSupport {
     private String java(){return Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"java.exe":"java").toString();}
     private void launch()throws Exception {
         evidence=root.resolve("server/target/milestone5");Files.createDirectories(evidence);
-        Set<String> paths=new LinkedHashSet<>();for(ClassLoader loader=ServerApp.class.getClassLoader();loader!=null;loader=loader.getParent())if(loader instanceof URLClassLoader urls)for(URL url:urls.getURLs())if(url.getProtocol().equals("file"))paths.add(Path.of(url.toURI()).toString());assertFalse(paths.isEmpty());classpath=String.join(File.pathSeparator,paths);
+        Set<String> paths=new LinkedHashSet<>();for(ClassLoader loader=ServerApp.class.getClassLoader();loader!=null;loader=loader.getParent())if(loader instanceof URLClassLoader urls)for(URL url:urls.getURLs())if(url.getProtocol().equals("file"))paths.add(Path.of(url.toURI()).toString());
+        // AppClassLoader từ JDK 9 không còn là URLClassLoader; Surefire vẫn cung cấp classpath hệ thống.
+        if(paths.isEmpty()){
+            String system=System.getProperty("java.class.path","");
+            if(!system.isBlank())paths.addAll(Arrays.asList(system.split(java.util.regex.Pattern.quote(File.pathSeparator))));
+        }
+        assertFalse(paths.isEmpty(),"Test launcher must expose runtime classpath");classpath=String.join(File.pathSeparator,paths);
         String password=UUID.randomUUID().toString();Path keys=temporary.resolve("server.p12"),trustFile=temporary.resolve("trust.p12");
         var builder=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").startsWith("Windows")?"keytool.exe":"keytool").toString(),"-genkeypair","-alias","server","-keyalg","RSA","-storetype","PKCS12","-keystore",keys.toString(),"-storepass:env","TV2_TEST_TLS_PASSWORD","-dname","CN=localhost","-ext","SAN=dns:localhost","-validity","2","-noprompt");
         builder.environment().put("TV2_TEST_TLS_PASSWORD",password);Process keytool=builder.redirectErrorStream(true).redirectOutput(temporary.resolve("keytool.log").toFile()).start();if(!keytool.waitFor(15,TimeUnit.SECONDS)){keytool.destroyForcibly();fail("keytool timeout");}assertEquals(0,keytool.exitValue());
