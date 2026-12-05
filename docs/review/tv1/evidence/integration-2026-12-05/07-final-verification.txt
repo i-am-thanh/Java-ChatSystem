@@ -1,3 +1,6 @@
+HISTORICAL: results before selected Phase 2 rollback, not current code.
+Current results: ../rollback-2026-12-05/04-final-verification.txt
+
 Integration verification 05/12/2026 (UTC+7), Java 21, PostgreSQL 16.16 on Windows.
 Command: .\script\test-phase1.ps1 -All -Offline
 Database: isolated chatme_phase1_test on 127.0.0.1:55432; application database is separate.

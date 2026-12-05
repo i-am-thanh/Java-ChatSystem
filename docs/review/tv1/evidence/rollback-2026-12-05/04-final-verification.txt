@@ -1,0 +1,37 @@
+Selected Phase 2 rollback verification, 05/12/2026 (UTC+7).
+Removed new work from bec39fa, 02f66e8 and fc3225c only; original teammate code preserved.
+Java 21, Windows, PostgreSQL 16.16; isolated chatme_phase1_test on 127.0.0.1:55432.
+Commands: mvnw.cmd -B -o clean; script/test-phase1.ps1 -All -Offline; mvnw.cmd -B -o package -DskipTests.
+First full run completed business assertions but JUnit temp cleanup failed because Windows held server.log. Entire suite rerun without production/test code changes; results below are the final rerun.
+common : tests=0, failures=0, errors=0, skipped=0
+user : tests=64, failures=0, errors=0, skipped=0
+admin : tests=40, failures=0, errors=0, skipped=0
+server : tests=119, failures=0, errors=0, skipped=0
+TOTAL: 223 passed; PostgreSQL Phase 1: 86 passed. Seven tests removed with the three Phase 2 test classes, none skipped.
+
+[INFO] ChatSystem - Multi-Module Java Chat Application .... SUCCESS [  0.000 s]
+[INFO] ChatSystem - Common Library ........................ SUCCESS [  1.487 s]
+[INFO] ChatSystem - User Client App ....................... SUCCESS [  3.349 s]
+[INFO] ChatSystem - Admin Management App .................. SUCCESS [  2.338 s]
+[INFO] ChatSystem - TLS Server ............................ SUCCESS [03:11 min]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:18 min
+[INFO] Finished at: 2026-12-05T14:01:18+07:00
+
+PASS: all targeted U12 production files and protocol match original teammate code at 56bdb88.
+PASS: Phase 0/1 startup, HTTP, session cleanup and JDK test-launcher fixes remain intact.
+PASS: three newly added Phase 2 GUI/integration tests are absent.
+PASS: removed Phase 2 test classes/reports absent from rebuilt target.
+
+PASS online: A GUI send -> B GUI render; sender displays READ; ServerConnection correlates UUID response
+PASS offline: B LOGIN with no open chat -> auto delivered; open/visible -> READ on A
+PASS history: 27 real stored messages, stable next page, no duplicate messageId
+PASS listener lifecycle: three detach/attach cycles keep one packet subscription; EDT stays responsive
+PASS groups: create/get/add via GUI; MEMBER forged rename FORBIDDEN; assign admin event refreshes B; group send renders B
+PASS disconnect: GUI reports connection loss; no mock fallback
+
+PASS: java -jar user standalone opens ChatMe login and closes cleanly.
+PASS: java -jar admin standalone opens ChatMe login and closes cleanly.
+PASS: standalone server starts with Hibernate/PostgreSQL and external configuration.
+PASS: sample client LOGIN -> WHOAMI -> LOGOUT through TLS using packaged JAR.
+PASS: server JAR excludes User/Admin test dependencies; client JARs exclude PostgreSQL driver.

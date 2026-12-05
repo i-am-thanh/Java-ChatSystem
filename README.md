@@ -2,10 +2,11 @@
 
 **Ghép Phase 1 (05/12/2026):** tài khoản/social của Vy, chat/nhóm của Trang và
 Admin/spam/thống kê của Thành chạy chung qua TLS tới Hibernate/PostgreSQL.
-Đã nối báo cáo spam và gợi ý AI vào chat; khi chưa có API key, giao diện ghi rõ gợi ý mô phỏng.
+Phần U12 mới thêm đã được hoàn tác theo yêu cầu người dùng; nối GUI báo spam và AI vào ô soạn
+tiếp tục thuộc Phase 2 của Thành.
 Hướng dẫn môi trường: [PHASE1_TV1.md](docs/PHASE1_TV1.md).
 Kết quả rà ghép và kiểm thử: [PHASE1_TEAM_INTEGRATION.md](docs/review/tv1/PHASE1_TEAM_INTEGRATION.md).
-SMTP, U10, A03 dữ liệu thật, E2EE và push trạng thái online/offline tiếp tục theo kế hoạch Phase 2.
+SMTP, U10, A03 dữ liệu thật, E2EE, U12 và push trạng thái online/offline tiếp tục theo kế hoạch Phase 2.
 
 ```powershell
 .\script\local-postgres.ps1 -Action Start

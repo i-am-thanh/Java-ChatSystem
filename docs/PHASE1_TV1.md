@@ -38,8 +38,9 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 ## Quy ước tích hợp
 
 - Phần TV1 ngày 30/11 không chuyển DAO của chat/nhóm, Admin, spam hay thống kê.
-  Lượt rà ghép 05/12 giữ các handler/DAO do Trang/Thành cung cấp, nối GUI/BUS U12 và xử lý thu hồi phiên;
-  các file ghép được ghi trong báo cáo tích hợp để thành viên sở hữu rà soát.
+  Lượt rà ghép 05/12 giữ các handler/DAO do Trang/Thành cung cấp và xử lý thu hồi phiên.
+  Phần nối GUI/BUS U12 và kiểm thử rà Admin mới thêm đã được hoàn tác theo yêu cầu người dùng;
+  U12 và rà A05–A09 tiếp tục do Thành làm trong Phase 2. Xem phạm vi còn giữ trong báo cáo tích hợp.
 - Mỗi lệnh TV1 được bổ sung vào `docs/PROTOCOL_V2.md` trước khi thêm handler.
 - Các sửa đổi ở ServerApp/Dispatcher/common/navigation phục vụ ghép TV1 được ghi rõ trong tài liệu này.
 - Mỗi đầu việc có một dòng AI log riêng và commit `[Vy] <type>(module): ...` sau kiểm tra.
