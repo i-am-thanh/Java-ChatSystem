@@ -1,0 +1,9 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresLlmTransportTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.031 s -- in vn.chat.server.phase1.PostgresLlmTransportTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresSessionIntegrationTest
+-------------------------------------------------------------------------------
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.795 s -- in vn.chat.server.phase1.PostgresSessionIntegrationTest
