@@ -1314,7 +1314,7 @@ public class ChatPanel extends JPanel {
     @Override public void addNotify() {
         super.addNotify();
         refreshTimer.start();
-        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","FRIEND_UPDATED","USER_UPDATED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
+        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
     }
 
     @Override public void removeNotify() {

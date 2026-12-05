@@ -22,6 +22,9 @@ public class FriendListPanel extends JPanel {
     private enum Action { UNBLOCK, UNFRIEND, BLOCK }
     private final User user;
     private final FriendBUS bus;
+    private final Object session=vn.chat.user.net.ClientRuntime.sessionToken();
+    private AutoCloseable presenceSubscription;
+    private boolean eventRefreshPending;
     private final boolean preview;
     private final U08State u08Preview;
     private final JPanel base = new JPanel(new BorderLayout()), side = new Sidebar(), listSlot = column(), notice = column();
@@ -262,6 +265,7 @@ public class FriendListPanel extends JPanel {
     }
     private void cancelConfirmation() {
         target=null;failedTarget=-1;removeAll();if(base.getParent()!=null)base.getParent().remove(base);add(base);JRootPane root=SwingUtilities.getRootPane(this);if(root!=null)root.setDefaultButton(null);updateState();refreshView(true);
+        SwingUtilities.invokeLater(this::refreshFromEvent);
     }
     private void commitAction() {
         if(target==null||busy()||closed)return;Person person=target;Action requested=action;cancelConfirmation();pendingTarget=person;writing=true;message=null;
@@ -273,9 +277,24 @@ public class FriendListPanel extends JPanel {
     }
     public void reload(boolean foreground) {
         if(closed||worker!=null||delay.isRunning()||writing||target!=null)return;
+        eventRefreshPending=false;
         if(preview){loading=false;stale=false;reconnecting=false;if(data==null)data=previewSnapshot(false);updateState();refreshView(true);return;}
         loading=data==null;reconnecting=stale&&foreground;if(foreground)message=null;pending=()->bus.load(user.getId());
         if(foreground){delay.start();refreshView(true);}else startWorker();
+    }
+    @Override public void addNotify(){
+        super.addNotify();
+        if(!preview&&session!=null&&presenceSubscription==null)presenceSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{
+            if(closed||!vn.chat.user.net.ClientRuntime.isCurrentSession(session))return;
+            if(java.util.Set.of("USER_STATUS_CHANGED","FRIEND_UPDATED","USER_UPDATED").contains(event.name())){
+                eventRefreshPending=true;refreshFromEvent();
+            }
+        });
+    }
+    private void refreshFromEvent(){
+        if(eventRefreshPending&&!closed&&isShowing()&&!busy()&&target==null&&(popup==null||!popup.isVisible())){
+            eventRefreshPending=false;reload(false);
+        }
     }
     private void startWorker() {
         if(closed||pending==null)return;refresh.setEnabled(false);Callable<Snapshot> job=pending;pending=null;boolean wasWriting=writing;Person changed=pendingTarget;Action completed=action;
@@ -289,7 +308,7 @@ public class FriendListPanel extends JPanel {
                     if(ex instanceof java.util.concurrent.ExecutionException execution && execution.getCause() instanceof FriendBUS.AlreadyBlockedException blocked) {
                         data=blocked.snapshot();tab=Tab.BLOCKED;query.setText("");message=changed.name()+" đã có trong danh sách chặn.";successMessage=false;failedTarget=-1;
                     } else if(wasWriting){successMessage=false;message=completed==Action.UNBLOCK?"Chưa thể bỏ chặn. Vui lòng thử lại.":"Chưa thể hoàn tất. Vui lòng thử lại.";failedTarget=changed.id();}else stale=data!=null;}
-                finally{loading=false;reconnecting=false;writing=false;worker=null;pendingTarget=null;refresh.setEnabled(true);updateState();if(wasWriting&&completed==Action.UNBLOCK&&!error)state=data.blocked().isEmpty()?FriendState.UNBLOCKED_LAST:FriendState.UNBLOCKED;if(wasBusy||error||!java.util.Objects.equals(previous,data))refreshView(true);if(wasWriting&&error&&completed!=Action.UNBLOCK&&failedTarget>=0){message=null;showConfirmation(changed,completed,true);}}
+                finally{loading=false;reconnecting=false;writing=false;worker=null;pendingTarget=null;refresh.setEnabled(true);updateState();if(wasWriting&&completed==Action.UNBLOCK&&!error)state=data.blocked().isEmpty()?FriendState.UNBLOCKED_LAST:FriendState.UNBLOCKED;if(wasBusy||error||!java.util.Objects.equals(previous,data))refreshView(true);if(wasWriting&&error&&completed!=Action.UNBLOCK&&failedTarget>=0){message=null;showConfirmation(changed,completed,true);}SwingUtilities.invokeLater(FriendListPanel.this::refreshFromEvent);}
             }
         };worker.execute();
     }
@@ -299,7 +318,7 @@ public class FriendListPanel extends JPanel {
         int offset=tab==Tab.ALL?0:tab==Tab.ONLINE?6:16;
         if(loading)state=FriendState.values()[offset+4];else if(data==null)state=FriendState.values()[offset+5];else if(!query.getText().isBlank())state=FriendState.values()[offset+(visiblePeople().isEmpty()?2:1)];else state=FriendState.values()[offset+(visiblePeople().isEmpty()?3:0)];
     }
-    public void close(){closed=true;poll.stop();delay.stop();pending=null;if(worker!=null)worker.cancel(true);if(popup!=null)popup.setVisible(false);}
+    public void close(){closed=true;poll.stop();delay.stop();pending=null;if(worker!=null)worker.cancel(true);if(popup!=null)popup.setVisible(false);if(presenceSubscription!=null)try{presenceSubscription.close();}catch(Exception ignored){}presenceSubscription=null;}
     @Override public void removeNotify(){close();super.removeNotify();}
     private static Snapshot previewSnapshot(boolean longer) {
         List<Person> friends=new ArrayList<>(List.of(new Person(101,"Trần Thị Bích","tranthib",true),new Person(102,"Lê Quang Cường","lequangc",false),new Person(103,"Phạm Thị Dung","phamthid",true),new Person(104,"Hoàng Văn Em","hoangvane",false)));

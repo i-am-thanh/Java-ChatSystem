@@ -14,11 +14,19 @@ import java.nio.charset.StandardCharsets;
 public final class LoginService {
     private final AccountRepository accounts;
     private final SessionManager sessions;
+    private java.util.function.BiConsumer<Long,Boolean> presence=(id,online)->{};
+    public void presence(java.util.function.BiConsumer<Long,Boolean> listener){presence=java.util.Objects.requireNonNull(listener);}
+    private void publishPresence(long id,boolean online){
+        try{presence.accept(id,online);}catch(RuntimeException e){System.err.println("Presence delivery failed: "+e.getClass().getSimpleName());}
+    }
 
     public LoginService(AccountRepository accounts, SessionManager sessions) {
         this.accounts = accounts; this.sessions = sessions;
         sessions.onRemoval(identity -> {
-            if (sessions.countForUser(identity.userId()) == 0) accounts.setOnline(identity.userId(), false);
+            if (sessions.countForUser(identity.userId()) == 0) {
+                accounts.setOnline(identity.userId(), false);
+                publishPresence(identity.userId(),false);
+            }
         });
     }
 
@@ -35,6 +43,7 @@ public final class LoginService {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72 || candidate == null || !BCrypt.checkpw(password, candidate.passwordHash))
             throw new BusinessError("INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng.");
         return sessions.withUserLock(candidate.id, () -> {
+            boolean first=sessions.countForUser(candidate.id)==0;
             AccountEntity authenticated = HibernateUtil.inTransaction(session -> {
                 AccountEntity account = accounts.locked(session, candidate.id);
                 if (account == null || !account.passwordHash.equals(candidate.passwordHash))
@@ -45,6 +54,7 @@ public final class LoginService {
                 return account;
             });
             var identity = sessions.open(context.connectionId(), authenticated.id, authenticated.username, authenticated.role);
+            if(first)publishPresence(authenticated.id,true);
             return AccountJson.session(identity, authenticated);
         });
     }

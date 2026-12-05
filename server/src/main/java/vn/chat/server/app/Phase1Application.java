@@ -48,6 +48,7 @@ public final class Phase1Application {
     }
 
     public Phase1Application(AppConfig config) {
+        login.presence(new vn.chat.server.handler.friend.PresenceService(chatEvents)::changed);
         passwordReset=new PasswordResetService(accounts,sessions,new vn.chat.server.mail.SmtpPasswordMailer(config));
         dispatcher.registerPublic(Commands.FORGOT_PASSWORD,safe((ctx,req)->Packet.ok(req.id(),passwordReset.reset(ctx,req.payload()))));
         // --- TV2: Hội thoại, lịch sử tin nhắn, gửi tin realtime, receipt nhận/đọc ---
