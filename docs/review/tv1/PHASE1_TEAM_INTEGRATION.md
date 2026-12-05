@@ -1,0 +1,12 @@
+# Rà tích hợp Phase 1 — 05/12/2026
+
+Mốc bắt đầu: main 56bdb88 (code Trang/Thành kéo về). TV1 kiểm tra và nối các phần đang có,
+không tự mở rộng SMTP/E2EE/U10/A03 của Phase 2. Giữ các DAO/handler và giao thức hiện hữu.
+
+Các điểm cần sửa đã thấy trước khi chỉnh: LlmService khởi tạo HttpClient làm ServerApp lỗi
+trên Windows khi selector/UnixDomainSockets không hoạt động; U12 còn GUI trình bày chưa nối BUS;
+ACCOUNT_LOCKED cần đóng runtime/worker theo đúng phiên. Những thay đổi ghép ở ClientRuntime,
+ChatPanel và dialog U12 được ghi tại đây để Trang/Thành rà soát; không gửi thông báo bên ngoài.
+Mỗi đầu việc được kiểm thử, ghi AI log TV1 và commit riêng theo quy tắc [Vy].
+
+- **Khôi phục khởi động server và HTTP LLM sau ghép Phase 1**: 18 test PostgreSQL/TLS qua: LLM HTTP local, lỗi HTTP, escape output; login/chat và server TV3 hồi quy qua; không gọi dịch vụ AI ngoài. [Bằng chứng](evidence/integration-2026-12-05/01-llm-transport.txt).

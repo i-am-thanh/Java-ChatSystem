@@ -11,20 +11,17 @@ import vn.chat.server.handler.auth.LoginService;
 import vn.chat.server.net.RequestContext;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
 
 /**
  * Handler phía Server cho Trợ lý AI viết lại / gợi ý tin nhắn (U12 - USR-03.12).
  * Đọc khóa API từ file config.properties ngoài JAR (AppConfig, NFR-15); không hardcode trong mã nguồn.
- * Hỗ trợ gọi thật Gemini API hoặc OpenAI-compatible API qua java.net.http.HttpClient;
+ * Hỗ trợ gọi thật Gemini API hoặc OpenAI-compatible API qua HTTP có timeout;
  * khi chưa cấu hình API key, trả về chế độ FALLBACK có gắn cờ rõ ràng để demo cục bộ không lỗi.
  * Phân công: [TV3].
  */
@@ -33,9 +30,6 @@ public final class LlmService {
     private static final Gson GSON = new Gson();
     private final LoginService login;
     private final AppConfig config;
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(8))
-            .build();
 
     public LlmService(LoginService login, AppConfig config) {
         this.login = Objects.requireNonNull(login, "login");
@@ -67,6 +61,12 @@ public final class LlmService {
         result.addProperty("tone", tone);
         result.addProperty("mode", mode);
         result.addProperty("provider", provider);
+        // Gson escape ký tự HTML có thể làm gói lớn hơn số ký tự của suggestion.
+        while (GSON.toJson(result).length() > vn.chat.common.net.JsonLineChannel.MAX_LINE_CHARS - 512) {
+            suggestion = suggestion.substring(0, suggestion.length() * 3 / 4);
+            result.addProperty("suggestion", suggestion);
+            result.addProperty("truncated", true);
+        }
         return result;
     }
 
@@ -78,21 +78,18 @@ public final class LlmService {
                 return callOpenAiCompatible(apiKey, customUrl, model, prompt);
             }
             return callGemini(apiKey, customUrl, model, prompt);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BusinessError("INTERNAL_ERROR", "Yêu cầu gọi dịch vụ AI bị gián đoạn.");
         } catch (IOException e) {
             throw new BusinessError("INTERNAL_ERROR", "Không thể kết nối tới dịch vụ AI.");
         }
     }
 
     private String callGemini(String apiKey, String customUrl, String model, String prompt)
-            throws IOException, InterruptedException {
+            throws IOException {
         String endpoint = (customUrl != null && !customUrl.isBlank())
                 ? customUrl
                 : "https://generativelanguage.googleapis.com/v1beta/models/"
                         + URLEncoder.encode(model, StandardCharsets.UTF_8)
-                        + ":generateContent?key=" + URLEncoder.encode(apiKey, StandardCharsets.UTF_8);
+                        + ":generateContent";
 
         JsonObject part = new JsonObject();
         part.addProperty("text", prompt);
@@ -105,17 +102,7 @@ public final class LlmService {
         JsonObject body = new JsonObject();
         body.add("contents", contents);
 
-        HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new BusinessError("INTERNAL_ERROR", "Dịch vụ Gemini trả mã lỗi HTTP " + resp.statusCode());
-        }
-        JsonObject json = GSON.fromJson(resp.body(), JsonObject.class);
+        JsonObject json = post(endpoint, body, "x-goog-api-key", apiKey);
         JsonArray candidates = json.getAsJsonArray("candidates");
         if (candidates == null || candidates.isEmpty()) {
             throw new BusinessError("INTERNAL_ERROR", "Dịch vụ Gemini không trả về gợi ý.");
@@ -128,7 +115,7 @@ public final class LlmService {
     }
 
     private String callOpenAiCompatible(String apiKey, String customUrl, String model, String prompt)
-            throws IOException, InterruptedException {
+            throws IOException {
         String endpoint = (customUrl != null && !customUrl.isBlank())
                 ? customUrl
                 : "https://api.openai.com/v1/chat/completions";
@@ -142,21 +129,35 @@ public final class LlmService {
         body.addProperty("model", model);
         body.add("messages", messages);
 
-        HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
-                .timeout(Duration.ofSeconds(15))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body), StandardCharsets.UTF_8))
-                .build();
-
-        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new BusinessError("INTERNAL_ERROR", "Dịch vụ AI trả mã lỗi HTTP " + resp.statusCode());
-        }
-        JsonObject json = GSON.fromJson(resp.body(), JsonObject.class);
+        JsonObject json = post(endpoint, body, "Authorization", "Bearer " + apiKey);
         String text = json.getAsJsonArray("choices").get(0).getAsJsonObject()
                 .getAsJsonObject("message").get("content").getAsString().trim();
         return trimToFrameLimit(text);
+    }
+
+    /** Chỉ mở HTTP khi có yêu cầu dùng API; không tạo selector/thread khi server khởi động. */
+    private static JsonObject post(String endpoint, JsonObject body, String authHeader, String authValue) throws IOException {
+        var connection = (HttpURLConnection) URI.create(endpoint).toURL().openConnection();
+        try {
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(15000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            connection.setRequestProperty(authHeader, authValue);
+            connection.setDoOutput(true);
+            byte[] request = GSON.toJson(body).getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(request.length);
+            try (var output = connection.getOutputStream()) { output.write(request); }
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300)
+                throw new BusinessError("INTERNAL_ERROR", "Dịch vụ AI trả mã lỗi HTTP " + status);
+            try (var input = connection.getInputStream()) {
+                byte[] response = input.readNBytes(65_537);
+                if (response.length > 65_536) throw new BusinessError("INTERNAL_ERROR", "Phản hồi AI quá lớn.");
+                return GSON.fromJson(new String(response, StandardCharsets.UTF_8), JsonObject.class);
+            }
+        } finally { connection.disconnect(); }
     }
 
     private static String normalizeTone(String raw) {
