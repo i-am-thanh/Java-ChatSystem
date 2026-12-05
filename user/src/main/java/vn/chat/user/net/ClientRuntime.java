@@ -90,7 +90,9 @@ public final class ClientRuntime {
     private static JsonObject call(State state,String command,JsonObject payload){
         if(active!=state||state.closed)throw new CancellationException();
         try{
-            var response=state.connection().request(command,payload).get(12,TimeUnit.SECONDS);
+            // HTTP LLM có connect/read timeout riêng; không hết hạn client trước server.
+            boolean llm=command.equals("LLM_REWRITE");
+            var response=state.connection().request(command,payload,Duration.ofSeconds(llm?30:10)).get(llm?32:12,TimeUnit.SECONDS);
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();

@@ -14,3 +14,5 @@ Mỗi đầu việc được kiểm thử, ghi AI log TV1 và commit riêng theo
 - **Nối thu hồi phiên Admin với runtime User/chat**: 4/4 test PostgreSQL/TLS mới qua: Admin khóa User/Admin, notification cũ không ảnh hưởng login mới, shutdown dọn online; hồi quy login/delivery/DTO chat 14 test qua. [Bằng chứng](evidence/integration-2026-12-05/02-sessions.txt).
 
 - **Nối báo cáo spam từ Chat tới Admin A04**: 7/7 test PostgreSQL/TLS qua: GUI xác nhận gửi, BUS tới Admin, chống trùng và minh chứng riêng tư/xóa/clear; 4 test TV3 hồi quy qua trong cùng lượt. [Bằng chứng](evidence/integration-2026-12-05/03-spam-integration.txt).
+
+- **Nối trợ lý AI với bản nháp ChatPanel**: 6/6 test PostgreSQL/TLS/HTTP qua và 4 test BUS User hồi quy qua; HTTP fixture chậm 11 giây vẫn nhận gợi ý, EDT hoạt động; GUI LIVE_API/fallback đã xem ảnh; áp dụng không thêm tin nhắn, BUS cũ không dùng phiên mới; không gọi API ngoài. [Bằng chứng](evidence/integration-2026-12-05/04-llm-gui.txt).

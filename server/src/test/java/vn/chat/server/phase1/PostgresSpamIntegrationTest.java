@@ -71,8 +71,9 @@ class PostgresSpamIntegrationTest extends PostgresServerSupport {
 
     private static JButton button(Container c,String name){return (JButton)find(c,name);}
     static Component find(Container c,String name){for(Component child:c.getComponents()){if(name.equals(child.getName()))return child;if(child instanceof Container nested){var found=find(nested,name);if(found!=null)return found;}}return null;}
-    static <T>T edt(Callable<T> action)throws Exception{FutureTask<T> task=new FutureTask<>(action);SwingUtilities.invokeAndWait(task);return task.get(3,TimeUnit.SECONDS);}
+    static <T>T edt(Callable<T> action)throws Exception{if(SwingUtilities.isEventDispatchThread())return action.call();FutureTask<T> task=new FutureTask<>(action);SwingUtilities.invokeAndWait(task);return task.get(3,TimeUnit.SECONDS);}
     static <T>T edtUnchecked(Callable<T> action){try{return edt(action);}catch(Exception e){throw new RuntimeException(e);}}
-    static void await(BooleanSupplier ready)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(!ready.getAsBoolean()&&System.nanoTime()<end)Thread.sleep(25);assertTrue(ready.getAsBoolean());}
+    static void await(BooleanSupplier ready)throws Exception{await(ready,8);}
+    static void await(BooleanSupplier ready,long seconds)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);while(!ready.getAsBoolean()&&System.nanoTime()<end)Thread.sleep(25);assertTrue(ready.getAsBoolean());}
     static void sql(String text)throws Exception{try(var c=jdbc();var st=c.createStatement()){st.execute(text);}}
 }

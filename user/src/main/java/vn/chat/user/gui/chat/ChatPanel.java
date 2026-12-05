@@ -265,13 +265,23 @@ public class ChatPanel extends JPanel {
                 BorderFactory.createEmptyBorder(0, 16, 29, 16)));
         JPanel tools = ChatStyles.panel(new FlowLayout(FlowLayout.LEFT, 0, 0), ChatStyles.WHITE);
         tools.setBorder(BorderFactory.createEmptyBorder(5, 0, 0, 0));
-        // Giữ đường mở màn hình đã có; chưa tích hợp nghiệp vụ U10/U11/U12 ở mốc U09.
+        // Gợi ý chỉ thay bản nháp của đúng hội thoại/phiên đang mở.
         JButton ai = ChatStyles.link("Gợi ý AI");
         ai.setIcon(UserDesignAssets.icon("ai"));
         ai.setIconTextGap(2);
         ai.setFont(AppFont.bold(10));
         ai.setBackground(ChatStyles.WHITE);
-        ai.addActionListener(event -> new LlmAssistDialog(ownerFrame()).setVisible(true));
+        ai.setName("chatAi");
+        ai.addActionListener(event -> {
+            if(!remote){new LlmAssistDialog(ownerFrame()).setVisible(true);return;}
+            ConversationItem selected=selectedItem();if(selected==null)return;
+            long conversation=selected.id();
+            new LlmAssistDialog(ownerFrame(),selected.title(),composer.getText(),text->{
+                if(vn.chat.user.net.ClientRuntime.isCurrentSession(runtimeSession)&&java.util.Objects.equals(selectedId,conversation)){
+                    composer.setText(text);composer.requestFocusInWindow();
+                }
+            }).setVisible(true);
+        });
         tools.add(ai);
         footer.add(tools, BorderLayout.NORTH);
         JPanel input = ChatStyles.panel(new BorderLayout(12, 0), ChatStyles.WHITE);
