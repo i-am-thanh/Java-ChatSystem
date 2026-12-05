@@ -473,3 +473,21 @@ Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` v
 
 ### U12 — Gợi ý tin nhắn AI (`LlmService`)
 - `LLM_REWRITE` *(Authenticated)*: `{draft, tone?: POLITE|FRIENDLY|CONCISE}` → `{suggestion, tone, mode: LIVE_API|FALLBACK_NO_API_KEY, provider}`. API key đọc từ `config.properties` (`llm.apiKey`).
+
+## TV1 Phase 2 — U03 và trạng thái online/offline (05/12/2026)
+
+Đặc tả trước khi triển khai; phạm vi Vy, không thay contract chat/nhóm/U12.
+
+- `FORGOT_PASSWORD` (Public): `{email, checkOnly?: boolean}`. Với checkOnly=true, kiểm tra email
+  tồn tại/ACTIVE và trả `{ready:true,email}`, không gửi thư/đổi mật khẩu. Mặc định checkOnly=false:
+  gửi mật khẩu ngẫu nhiên mạnh qua SMTP STARTTLS, lưu BCrypt sau khi SMTP chấp nhận, trả `{sent:true,email}`.
+  Không tin userId/role/password trong payload; không trả mật khẩu/hash. Chỉ gửi khi người dùng xác nhận.
+  Email không hợp lệ → INVALID_REQUEST; không tồn tại → NOT_FOUND; bị khóa → LOCKED_ACCOUNT;
+  SMTP lỗi/thiếu cấu hình → MAIL_UNAVAILABLE; quá số lần hoặc gửi lại quá nhanh → CONFLICT.
+  Mỗi email có tối đa 3 lần thử/60s, sau gửi thành công chờ 60s; các request cùng tài khoản được tuần tự hóa.
+  Lỗi SQL trước gửi hoặc SMTP từ chối/timeout giữ mật khẩu cũ. SMTP và DB không có transaction phân tán;
+  nếu DB lỗi khi commit sau SMTP chấp nhận thì người dùng cần cấp lại. Sau thành công thu hồi phiên cũ.
+- `USER_STATUS_CHANGED` (Event đã có): `{userId:number, online:boolean}`. Phát sau khi commit trạng thái
+  khi mở phiên đầu tiên hoặc đóng phiên cuối cùng (logout, mất kết nối/heartbeat, thu hồi phiên).
+  Người nhận là bạn bè hoặc peer DIRECT còn membership; loại cặp block hai chiều. Client refresh snapshot
+  trên worker, không thực hiện mạng trên EDT; nhiều phiên cùng tài khoản không làm offline sớm.

@@ -29,6 +29,7 @@ public final class Phase1Application {
     private final EventRouter chatEvents = new EventRouter();
     private final AdminUserService adminUsers;
     private final SpamService spamService;
+    private final PasswordResetService passwordReset;
     private BiConsumer<Long, Packet> eventSink = (id, event) -> { };
 
     public void chatEventSink(EventRouter.Delivery sink) {
@@ -39,6 +40,7 @@ public final class Phase1Application {
         eventSink = Objects.requireNonNull(sink);
         adminUsers.eventSink(eventSink);
         spamService.eventSink(eventSink);
+        passwordReset.events(eventSink);
     }
 
     public Phase1Application() {
@@ -46,6 +48,8 @@ public final class Phase1Application {
     }
 
     public Phase1Application(AppConfig config) {
+        passwordReset=new PasswordResetService(accounts,sessions,new vn.chat.server.mail.SmtpPasswordMailer(config));
+        dispatcher.registerPublic(Commands.FORGOT_PASSWORD,safe((ctx,req)->Packet.ok(req.id(),passwordReset.reset(ctx,req.payload()))));
         // --- TV2: Hội thoại, lịch sử tin nhắn, gửi tin realtime, receipt nhận/đọc ---
         vn.chat.server.handler.chat.ChatReadService.register(dispatcher);
         var messages = new vn.chat.server.handler.chat.MessageSendService(chatEvents);

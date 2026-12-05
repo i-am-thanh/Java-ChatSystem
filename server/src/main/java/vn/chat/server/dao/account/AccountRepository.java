@@ -8,6 +8,11 @@ import java.util.Locale;
 
 /** DAO tài khoản phía server. Mỗi caller quyết định ranh giới transaction của nghiệp vụ. */
 public final class AccountRepository {
+    public AccountEntity byEmail(String email) {
+        return HibernateUtil.inTransaction(session -> session.createQuery(
+                "from AccountEntity where lower(email)=:email",AccountEntity.class)
+                .setParameter("email",email.toLowerCase(Locale.ROOT)).uniqueResult());
+    }
     public AccountEntity byUsername(String username) {
         return HibernateUtil.inTransaction(session -> session.createQuery(
                 "from AccountEntity where lower(username)=:name", AccountEntity.class)

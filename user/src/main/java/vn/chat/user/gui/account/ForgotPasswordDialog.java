@@ -12,7 +12,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import static vn.chat.user.gui.account.AuthUi.*;
 
-/** U03 Swing V1, TV1: xác nhận trước khi cấp lại mật khẩu, gửi email qua mock BUS/DAO. */
+/** U03: xác nhận trước khi server cấp lại mật khẩu và gửi email; mạng chạy trong SwingWorker. */
 public class ForgotPasswordDialog extends AuthDialog {
     private static final int WIDTH = 360;
     private final PasswordResetBUS resetBUS;
@@ -222,6 +222,8 @@ public class ForgotPasswordDialog extends AuthDialog {
                         case EMAIL_NOT_FOUND -> ForgotPasswordState.EMAIL_NOT_FOUND;
                         case SEND_FAILED -> ForgotPasswordState.SEND_FAILED;
                     });
+                    if(result.status()==PasswordResetBUS.ResetStatus.SEND_FAILED&&result.message()!=null)
+                        alertText.setText(result.message());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt(); showState(ForgotPasswordState.SEND_FAILED);
                 } catch (ExecutionException e) { showState(ForgotPasswordState.SEND_FAILED);

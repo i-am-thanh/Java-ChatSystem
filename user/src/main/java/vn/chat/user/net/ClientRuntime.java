@@ -90,11 +90,12 @@ public final class ClientRuntime {
     private static JsonObject call(State state,String command,JsonObject payload){
         if(active!=state||state.closed)throw new CancellationException();
         try{
-            var response=state.connection().request(command,payload).get(12,TimeUnit.SECONDS);
+            boolean recovery=command.equals("FORGOT_PASSWORD");
+            var response=state.connection().request(command,payload,Duration.ofSeconds(recovery?30:10)).get(recovery?32:12,TimeUnit.SECONDS);
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();
-                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED")))endSession(state,"ACCOUNT_LOCKED");
+                if(!Set.of("LOGIN","REGISTER","FORGOT_PASSWORD").contains(command)&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED")))endSession(state,"ACCOUNT_LOCKED");
                 throw new RemoteFailure(code,response.error().message());
             }
             if(!command.equals("REGISTER")&&response.payload().has("user"))state.user=response.payload().getAsJsonObject("user").deepCopy();

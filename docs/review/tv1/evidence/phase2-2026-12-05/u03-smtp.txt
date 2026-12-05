@@ -1,0 +1,9 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2PasswordResetTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.94 s -- in vn.chat.server.phase2.Phase2PasswordResetTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresLoginTest
+-------------------------------------------------------------------------------
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.283 s -- in vn.chat.server.phase1.PostgresLoginTest
