@@ -12,3 +12,5 @@ Mỗi đầu việc được kiểm thử, ghi AI log TV1 và commit riêng theo
 - **Khôi phục khởi động server và HTTP LLM sau ghép Phase 1**: 18 test PostgreSQL/TLS qua: LLM HTTP local, lỗi HTTP, escape output; login/chat và server TV3 hồi quy qua; không gọi dịch vụ AI ngoài. [Bằng chứng](evidence/integration-2026-12-05/01-llm-transport.txt).
 
 - **Nối thu hồi phiên Admin với runtime User/chat**: 4/4 test PostgreSQL/TLS mới qua: Admin khóa User/Admin, notification cũ không ảnh hưởng login mới, shutdown dọn online; hồi quy login/delivery/DTO chat 14 test qua. [Bằng chứng](evidence/integration-2026-12-05/02-sessions.txt).
+
+- **Nối báo cáo spam từ Chat tới Admin A04**: 7/7 test PostgreSQL/TLS qua: GUI xác nhận gửi, BUS tới Admin, chống trùng và minh chứng riêng tư/xóa/clear; 4 test TV3 hồi quy qua trong cùng lượt. [Bằng chứng](evidence/integration-2026-12-05/03-spam-integration.txt).

@@ -45,6 +45,16 @@ public final class SpamService {
     public JsonObject createReport(RequestContext ctx, JsonObject payload) {
         AccountEntity actor = login.current(ctx);
         long reportedUserId = AdminJson.requireLong(payload, "reportedUserId");
+        if(payload.has("checkOnly")){
+            var check=payload.get("checkOnly");
+            if(!check.isJsonPrimitive()||!check.getAsJsonPrimitive().isBoolean())
+                throw new vn.chat.server.handler.auth.BusinessError("INVALID_REQUEST","checkOnly phải là boolean.");
+            if(check.getAsBoolean())return HibernateUtil.inTransaction(s->{
+                long count=((Number)s.createNativeQuery("SELECT count(*) FROM spam_reports WHERE reporter_id=:actor AND reported_user_id=:target AND status='PENDING'",Object.class)
+                        .setParameter("actor",actor.id).setParameter("target",reportedUserId).getSingleResult()).longValue();
+                JsonObject result=new JsonObject();result.addProperty("pending",count>0);return result;
+            });
+        }
         Long messageId = AdminJson.optionalLong(payload, "messageId");
         String reason = AccountRules.required(payload, "reason", 1000);
 

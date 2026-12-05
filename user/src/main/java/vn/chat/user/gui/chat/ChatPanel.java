@@ -342,14 +342,20 @@ public class ChatPanel extends JPanel {
         return item;
     }
 
-    /** U12: chỉ mở form với thông tin đang hiển thị, không tạo báo cáo hay sửa quan hệ xã hội. */
+    /** U12: lấy đúng người gửi/peer từ hội thoại rồi chuyển việc gửi báo cáo cho dialog/BUS. */
     private void openSpamForm(ThreadMessage message) {
         ConversationItem selected = selectedItem();
         if (selected == null && message == null) return;
         String name = message == null ? selected.title() : message.senderName();
         String time = message == null || message.createdAt() == null ? ""
                 : TIME.format(message.createdAt());
-        new ReportSpamDialog(ownerFrame(), name, "", message == null ? null : message.content(), time).setVisible(true);
+        if(remote){
+            try{
+                long target=message==null?chatBUS.directPeerId(selected.id(),viewerId):message.senderId();
+                if(target==viewerId)throw new IllegalArgumentException("Không thể báo cáo chính mình.");
+                new ReportSpamDialog(ownerFrame(),name,"",message==null?null:message.content(),time,viewerId,target,message==null?null:message.id()).setVisible(true);
+            }catch(IllegalArgumentException e){JOptionPane.showMessageDialog(this,e.getMessage(),"Báo cáo spam",JOptionPane.INFORMATION_MESSAGE);}
+        }else new ReportSpamDialog(ownerFrame(), name, "", message == null ? null : message.content(), time).setVisible(true);
     }
 
     /** Chỉ thay cách đặt giao diện U10, không tìm hoặc chọn lại hội thoại. */
