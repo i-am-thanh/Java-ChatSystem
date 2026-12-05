@@ -30,7 +30,6 @@ public final class RemoteChatData {
     public DirectState directState(long conversation,long actor){return permission(conversation,actor).allowed()?DirectState.READY:DirectState.UNAVAILABLE;}
     public static Conversation conversation(JsonObject c){String name=c.has("title")?c.get("title").getAsString():c.get("name").getAsString();return new Conversation(c.get("id").getAsLong(),name,c.has("type")?ConversationType.valueOf(c.get("type").getAsString()):ConversationType.GROUP,c.get("encrypted").getAsBoolean());}
     public Conversation open(long actor,long target){actor(actor);return conversation(call("CONVERSATION_OPEN_DIRECT",data("targetId",target)).getAsJsonObject("conversation"));}
-    public long peerId(long conversation,long actor){actor(actor);var c=conversations.get(conversation);if(c==null||c.get("peerId").isJsonNull())throw new IllegalArgumentException("Chọn tin nhắn của người cần báo cáo trong nhóm.");return c.get("peerId").getAsLong();}
     public void send(long conversation,long actor,String content){actor(actor);call("MESSAGE_SEND",data("conversationId",conversation,"content",content));}
     public HistoryPage history(long conversation,long actor,String cursor){
         actor(actor);JsonObject page=call("MESSAGE_LIST",data("conversationId",conversation,"beforeCursor",cursor,"limit",20));List<ThreadMessage> messages=new ArrayList<>();

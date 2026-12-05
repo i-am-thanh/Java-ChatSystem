@@ -35,18 +35,11 @@ public final class SpamRepository {
         }
         if (messageId != null) {
             long msgExists = ((Number) session.createNativeQuery(
-                    """
-                    SELECT count(*) FROM messages m
-                    JOIN conversation_members cm ON cm.conversation_id=m.conversation_id
-                    WHERE m.id=:mid AND m.sender_id=:target AND cm.user_id=:actor AND cm.left_at IS NULL
-                    AND (cm.cleared_before IS NULL OR m.created_at>cm.cleared_before)
-                    AND NOT EXISTS (SELECT 1 FROM message_deletions d WHERE d.message_id=m.id AND d.user_id=:actor)
-                    """, Object.class)
+                    "SELECT count(*) FROM messages WHERE id = :mid", Object.class)
                     .setParameter("mid", messageId)
-                    .setParameter("target",reportedUserId).setParameter("actor",reporterId)
                     .getSingleResult()).longValue();
             if (msgExists == 0) {
-                throw new BusinessError("NOT_FOUND", "Tin nhắn không khả dụng để đính kèm cho người dùng này.");
+                throw new BusinessError("NOT_FOUND", "Không tìm thấy tin nhắn đính kèm.");
             }
         }
         long existingPending = ((Number) session.createNativeQuery(

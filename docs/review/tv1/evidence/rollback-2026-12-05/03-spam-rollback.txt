@@ -1,0 +1,12 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresTv3ServerTest
+-------------------------------------------------------------------------------
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.431 s -- in vn.chat.server.phase1.PostgresTv3ServerTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresChatGuiDataTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.936 s -- in vn.chat.server.phase1.PostgresChatGuiDataTest
+PASS: all targeted U12 production files and protocol match original teammate code at 56bdb88.
+PASS: Phase 0/1 startup, HTTP, session cleanup and JDK test-launcher fixes remain intact.
+PASS: three newly added Phase 2 GUI/integration tests are absent.

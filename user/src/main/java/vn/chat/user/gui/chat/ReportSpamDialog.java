@@ -6,7 +6,7 @@ import vn.chat.common.ui.AppFont;
 import javax.swing.*;
 import java.awt.*;
 
-/** U12: gửi báo cáo qua BUS trong nền; giữ các frame preview dùng khi rà giao diện. */
+/** U12: form và xác nhận trình bày; không validation, gọi BUS hoặc tạo báo cáo. */
 public class ReportSpamDialog extends JDialog {
     /** Cấu hình frame UI, không phải trạng thái của báo cáo trong dữ liệu. */
     public enum Presentation { FORM, FORM_FILLED, REASON_ERROR, CONFIRMATION }
@@ -18,17 +18,6 @@ public class ReportSpamDialog extends JDialog {
     private final String evidenceTime;
     private final JTextArea reason;
     private final JCheckBox evidence = new JCheckBox();
-    private boolean live,busy,submitted;
-    private long reporterId,targetId;
-    private Long messageId;
-    private String failure;
-    private vn.chat.user.bus.SpamReportBUS bus;
-    private SwingWorker<vn.chat.common.model.SpamReport,Void> worker;
-
-    public ReportSpamDialog(JFrame parent,String name,String username,String message,String time,long reporter,long target,Long messageId){
-        this(parent,name,username,message,time,Presentation.FORM);
-        live=true;reporterId=reporter;targetId=target;this.messageId=messageId;bus=new vn.chat.user.bus.SpamReportBUS();
-    }
 
     public ReportSpamDialog(JFrame parent, User targetUser, User reporter) {
         this(parent, targetUser, reporter, Presentation.FORM);
@@ -56,7 +45,6 @@ public class ReportSpamDialog extends JDialog {
                 ? "Người này liên tục gửi đường dẫn quảng cáo không mong muốn." : "";
         reason = U12View.area(text, "Nhập lý do bạn muốn báo cáo người này...");
         reason.getAccessibleContext().setAccessibleName("Lý do báo cáo");
-        reason.setName("spamReason");evidence.setName("spamAttach");
         evidence.setOpaque(false); evidence.setBorder(BorderFactory.createEmptyBorder());
         evidence.setIcon(checkIcon(false)); evidence.setSelectedIcon(checkIcon(true));
         evidence.setSelected(message != null);
@@ -86,7 +74,6 @@ public class ReportSpamDialog extends JDialog {
     }
 
     @Override public void dispose() {
-        if(worker!=null)worker.cancel(true);
         U12View.restoreOverlay(this);
         super.dispose();
     }
@@ -135,7 +122,7 @@ public class ReportSpamDialog extends JDialog {
         form.add(Box.createVerticalStrut(8));
         JPanel errorSlot = ChatStyles.panel(new BorderLayout(), ChatStyles.WHITE);
         if (presentation == Presentation.REASON_ERROR) {
-            errorSlot.add(ChatStyles.label(failure==null?"Vui lòng nhập lý do báo cáo, không chỉ khoảng trắng.":failure, 11, false, ChatStyles.ERROR));
+            errorSlot.add(ChatStyles.label("Vui lòng nhập lý do báo cáo, không chỉ khoảng trắng.", 11, false, ChatStyles.ERROR));
         }
         form.add(U12View.fixed(errorSlot, 16));
         surface.add(form, BorderLayout.NORTH);
@@ -145,13 +132,9 @@ public class ReportSpamDialog extends JDialog {
         JPanel actions = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 0, 0), ChatStyles.WHITE);
         JButton cancel = U12View.button("Hủy", false, 112); cancel.addActionListener(event -> dispose());
         JButton next = U12View.button("Tiếp tục", true, 178);
-        // Preview chỉ chuyển frame; luồng thật kiểm tra lý do trước bước xác nhận.
-        next.setName("spamNext");next.setEnabled(live?!busy:presentation!=Presentation.REASON_ERROR);
-        next.addActionListener(event -> {
-            if(live)try{vn.chat.user.bus.SpamReportBUS.validateReason(reason.getText());failure=null;}
-            catch(IllegalArgumentException invalid){failure=invalid.getMessage();render(Presentation.REASON_ERROR);return;}
-            render(Presentation.CONFIRMATION);
-        });
+        // Chỉ mở bước xác nhận của UI; không kiểm tra nội dung ô lý do và không gửi dữ liệu.
+        next.setEnabled(presentation != Presentation.REASON_ERROR);
+        next.addActionListener(event -> render(Presentation.CONFIRMATION));
         actions.add(cancel); actions.add(Box.createHorizontalStrut(12)); actions.add(next);
         footer.add(actions, BorderLayout.SOUTH);
         surface.add(footer, BorderLayout.SOUTH);
@@ -159,7 +142,7 @@ public class ReportSpamDialog extends JDialog {
 
     private void buildConfirmation(JPanel surface) {
         JPanel content = U12View.column();
-        content.add(U12View.fixed(U12View.heading(this, submitted?"Đã gửi báo cáo spam":"Gửi báo cáo spam?", "u12-spam"), 28));
+        content.add(U12View.fixed(U12View.heading(this, "Gửi báo cáo spam?", "u12-spam"), 28));
         content.add(Box.createVerticalStrut(20));
         content.add(U12View.fixed(profile(), 40));
         content.add(Box.createVerticalStrut(26));
@@ -175,30 +158,15 @@ public class ReportSpamDialog extends JDialog {
         content.add(Box.createVerticalStrut(12));
         content.add(U12View.fixed(ChatStyles.label("Thời gian báo cáo sẽ do hệ thống ghi nhận.", 12, false, ChatStyles.MUTED), 16));
         content.add(Box.createVerticalStrut(28));
-        content.add(U12View.fixed(ChatStyles.label(failure==null?"Báo cáo không tự động khóa tài khoản.":failure, 12, false, failure==null?ChatStyles.MUTED:ChatStyles.ERROR), 16));
+        content.add(U12View.fixed(ChatStyles.label("Báo cáo không tự động khóa tài khoản.", 12, false, ChatStyles.MUTED), 16));
         surface.add(content, BorderLayout.NORTH);
 
         JPanel actions = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 0, 0), ChatStyles.WHITE);
-        JButton cancel = U12View.button(submitted?"Đóng":"Hủy", false, 112); cancel.setEnabled(!busy);cancel.addActionListener(event -> dispose());
+        JButton cancel = U12View.button("Hủy", false, 112); cancel.addActionListener(event -> dispose());
         JButton submit = U12View.button("Gửi báo cáo", true, 200);
-        submit.setName("spamSubmit");submit.setEnabled(!busy&&!submitted);submit.setVisible(!submitted);
-        submit.addActionListener(event->{if(live)sendReport();});
+        // Không gắn xử lý gửi, không hiển thị thành công/PENDING giả.
         actions.add(cancel); actions.add(Box.createHorizontalStrut(14)); actions.add(submit);
         surface.add(actions, BorderLayout.SOUTH);
-    }
-
-    private void sendReport(){
-        if(busy||submitted)return;busy=true;failure=null;
-        String text=reason.getText();Long attachment=evidence.isSelected()?messageId:null;
-        render(Presentation.CONFIRMATION);
-        worker=new SwingWorker<>(){
-            @Override protected vn.chat.common.model.SpamReport doInBackground(){return bus.report(reporterId,targetId,attachment,text);}
-            @Override protected void done(){try{get();submitted=true;}catch(java.util.concurrent.CancellationException ignored){return;}
-                catch(Exception e){failure=ChatTasks.message(e instanceof java.util.concurrent.ExecutionException?e.getCause():e);}
-                finally{busy=false;}
-                if(isDisplayable())render(Presentation.CONFIRMATION);
-            }
-        };worker.execute();
     }
 
     private Icon checkIcon(boolean selected) {

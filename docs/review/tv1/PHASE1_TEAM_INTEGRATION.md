@@ -16,7 +16,7 @@ Mỗi đầu việc được kiểm thử, ghi AI log TV1 và commit riêng theo
 
 - **Nối thu hồi phiên Admin với runtime User/chat**: 4/4 test PostgreSQL/TLS mới qua: Admin khóa User/Admin, notification cũ không ảnh hưởng login mới, shutdown dọn online; hồi quy login/delivery/DTO chat 14 test qua. [Bằng chứng](evidence/integration-2026-12-05/02-sessions.txt).
 
-- **Nối báo cáo spam từ Chat tới Admin A04**: 7/7 test PostgreSQL/TLS qua: GUI xác nhận gửi, BUS tới Admin, chống trùng và minh chứng riêng tư/xóa/clear; 4 test TV3 hồi quy qua trong cùng lượt. [Bằng chứng](evidence/integration-2026-12-05/03-spam-integration.txt).
+- **ĐÃ HOÀN TÁC phần báo spam U12 mới thêm (`bec39fa`)** theo yêu cầu người dùng; GUI/BUS, adapter chat, handler/DAO spam và phần giao thức thêm riêng cho việc này trở về trước commit, giữ code gốc Trang/Thành.
 
 - **ĐÃ HOÀN TÁC phần AI chèn vào bản nháp (`02f66e8`)** theo yêu cầu người dùng; GUI/BUS và timeout trở về trước phần U12 Phase 2, giữ sửa lỗi khởi động server/HTTP đã có ở Phase 1.
 

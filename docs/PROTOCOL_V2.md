@@ -473,6 +473,3 @@ Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` v
 
 ### U12 — Gợi ý tin nhắn AI (`LlmService`)
 - `LLM_REWRITE` *(Authenticated)*: `{draft, tone?: POLITE|FRIENDLY|CONCISE}` → `{suggestion, tone, mode: LIVE_API|FALLBACK_NO_API_KEY, provider}`. API key đọc từ `config.properties` (`llm.apiKey`).
-
-### Ghép U12 ngày 05/12/2026
-SPAM_REPORT_CREATE nhận thêm checkOnly:boolean=true để đọc {pending:boolean} của actor trong phiên và reportedUserId, không tạo báo cáo. Khi gửi thật, messageId phải do người bị báo gửi và còn hiển thị với actor theo membership/cleared_before/message_deletions. LLM_REWRITE giữ mode hiện hữu; truncated=true nếu suggestion được rút gọn để vừa frame JSON. GUI hiển thị rõ fallback và chỉ áp dụng gợi ý vào bản nháp, không tự gửi tin.

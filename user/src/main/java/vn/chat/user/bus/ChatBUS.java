@@ -26,10 +26,6 @@ public class ChatBUS {
     private final vn.chat.user.net.RemoteChatData remote = vn.chat.user.net.ClientRuntime.enabled() ? new vn.chat.user.net.RemoteChatData() : null;
     private final ChatDAO chatDAO = remote == null ? new ChatDAO() : null;
     private final GroupDAO groupDAO = remote == null ? new GroupDAO() : null;
-    public long directPeerId(long conversation,long actor){
-        if(remote!=null)return remote.peerId(conversation,actor);
-        return chatDAO.findCurrentMembers(conversation).stream().map(member->member.getUserId()).filter(id->id!=actor).findFirst().orElseThrow();
-    }
     /** Khóa ghi chung chat/nhóm trong cùng JVM: membership và receipt dùng cùng một trạng thái. */
     static final Object WRITE_LOCK = new Object();
 
