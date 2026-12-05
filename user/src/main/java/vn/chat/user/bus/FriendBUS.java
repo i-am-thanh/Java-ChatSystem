@@ -19,6 +19,7 @@ import vn.chat.common.enums.AccountStatus;
 public class FriendBUS {
 
     private final FriendDAO friendDAO;
+    private final Object session=ClientRuntime.sessionToken();
     public FriendBUS() { this(new FriendDAO()); }
     public FriendBUS(FriendDAO dao) { friendDAO = java.util.Objects.requireNonNull(dao); }
 
@@ -34,7 +35,7 @@ public class FriendBUS {
     public record SearchResult(Person person, Relation relation, long requestId) { }
 
     public List<SearchResult> searchUsers(long actorId, String keyword) {
-        if(ClientRuntime.enabled())return List.of(ClientRuntime.JSON.fromJson(ClientRuntime.pages("USER_SEARCH",ClientRuntime.data("keyword",keyword),"results").get("results"),SearchResult[].class));
+        if(session!=null)return List.of(ClientRuntime.JSON.fromJson(ClientRuntime.pagesForSession(session,"USER_SEARCH",ClientRuntime.data("keyword",keyword),"results").get("results"),SearchResult[].class));
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             String term = keyword == null ? "" : keyword.trim();
@@ -53,7 +54,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot loadRequests(long userId) {
-        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.pages("FRIEND_REQUEST_LIST",ClientRuntime.data(),"received","sent"),RequestSnapshot.class);
+        if(session!=null)return ClientRuntime.JSON.fromJson(ClientRuntime.pagesForSession(session,"FRIEND_REQUEST_LIST",ClientRuntime.data(),"received","sent"),RequestSnapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new RequestSnapshot(invites(friendDAO.findPending(userId, true), true),
@@ -69,9 +70,9 @@ public class FriendBUS {
     }
 
     public RequestSnapshot respond(long actorId, long requestId, boolean accept) {
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             var payload=ClientRuntime.data("requestId",Long.toString(requestId));payload.addProperty("accept",accept);
-            ClientRuntime.call("FRIEND_REQUEST_RESPOND",payload);return loadRequests(actorId);
+            ClientRuntime.callForSession(session,"FRIEND_REQUEST_RESPOND",payload);return loadRequests(actorId);
         }
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
@@ -81,7 +82,7 @@ public class FriendBUS {
     }
 
     public RequestSnapshot cancelRequest(long actorId, long requestId) {
-        if(ClientRuntime.enabled()){ClientRuntime.call("FRIEND_REQUEST_CANCEL",ClientRuntime.data("requestId",Long.toString(requestId)));return loadRequests(actorId);}
+        if(session!=null){ClientRuntime.callForSession(session,"FRIEND_REQUEST_CANCEL",ClientRuntime.data("requestId",Long.toString(requestId)));return loadRequests(actorId);}
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(actorId);
             if (!friendDAO.cancelSent(actorId, requestId)) throw new IllegalStateException("Lời mời này không còn khả dụng. Danh sách đã cập nhật.");
@@ -90,7 +91,7 @@ public class FriendBUS {
     }
 
     public Snapshot load(long userId) {
-        if(ClientRuntime.enabled())return ClientRuntime.JSON.fromJson(ClientRuntime.pages("FRIEND_LIST",ClientRuntime.data(),"friends","blocked"),Snapshot.class);
+        if(session!=null)return ClientRuntime.JSON.fromJson(ClientRuntime.pagesForSession(session,"FRIEND_LIST",ClientRuntime.data(),"friends","blocked"),Snapshot.class);
         synchronized (ChatBUS.WRITE_LOCK) {
             requireActive(userId);
             return new Snapshot(people(friendDAO.findFriendsByUserId(userId)), people(friendDAO.findBlockedByUserId(userId)),
@@ -115,7 +116,7 @@ public class FriendBUS {
     }
 
     public Snapshot unblock(long userId, long targetId) {
-        if(ClientRuntime.enabled())return remoteRelationship("USER_UNBLOCK",targetId);
+        if(session!=null)return remoteRelationship("USER_UNBLOCK",targetId);
         synchronized (ChatBUS.WRITE_LOCK) {
             validateTarget(userId, targetId);
             if (!friendDAO.unblock(userId, targetId)) throw new IllegalStateException("Chưa thể bỏ chặn. Vui lòng thử lại.");
@@ -137,14 +138,14 @@ public class FriendBUS {
      * Lấy quan hệ bạn bè hai chiều, loại người đã chặn hoặc chặn mình (U05).
      */
     public List<User> getFriends(long userId) {
-        if(ClientRuntime.enabled())return load(userId).friends().stream().map(p->{User u=new User();u.setId(p.id());u.setFullName(p.name());u.setUsername(p.username());u.setOnline(p.online());return u;}).toList();
+        if(session!=null)return load(userId).friends().stream().map(p->{User u=new User();u.setId(p.id());u.setFullName(p.name());u.setUsername(p.username());u.setOnline(p.online());return u;}).toList();
         synchronized (ChatBUS.WRITE_LOCK) { requireActive(userId); return friendDAO.findFriendsByUserId(userId); }
     }
 
     /** Gửi lời mời V1 sau khi DAO kiểm tra quan hệ, chặn và lời mời trùng. */
     public boolean sendFriendRequest(long senderId, long receiverId) {
-        if(ClientRuntime.enabled()){
-            try{ClientRuntime.call("FRIEND_REQUEST_SEND",ClientRuntime.data("targetId",Long.toString(receiverId)));return true;}
+        if(session!=null){
+            try{ClientRuntime.callForSession(session,"FRIEND_REQUEST_SEND",ClientRuntime.data("targetId",Long.toString(receiverId)));return true;}
             catch(ClientRuntime.RemoteFailure e){if(List.of("CONFLICT","INVALID_REQUEST","NOT_FOUND","UNAVAILABLE").contains(e.code()))return false;throw e;}
         }
         synchronized (ChatBUS.WRITE_LOCK) {
@@ -154,10 +155,10 @@ public class FriendBUS {
     }
 
     /**
-     * TODO: [TV1] Hủy kết bạn hoặc chặn người dùng (U08)
+     * [TV1] Hủy kết bạn hoặc chặn người dùng (U08) qua phiên đã tạo BUS
      */
     public boolean unfriendOrBlock(long userId, long targetId, boolean block) {
-        if(ClientRuntime.enabled()){remoteRelationship(block?"USER_BLOCK":"FRIEND_REMOVE",targetId);return true;}
+        if(session!=null){remoteRelationship(block?"USER_BLOCK":"FRIEND_REMOVE",targetId);return true;}
         synchronized (ChatBUS.WRITE_LOCK) {
             validateTarget(userId, targetId);
             return friendDAO.removeFriendshipOrBlock(userId, targetId, block);
@@ -166,7 +167,7 @@ public class FriendBUS {
 
     /** Thao tác U08 với kiểm tra dữ liệu mới nhất để tránh báo thành công giả khi kết quả đã cũ. */
     public Snapshot changeRelationship(long userId, long targetId, boolean block) {
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             Snapshot before=load(userId);
             if(block&&before.blocked().stream().anyMatch(p->p.id()==targetId))throw new AlreadyBlockedException(before);
             if(before.friends().stream().noneMatch(p->p.id()==targetId))throw new IllegalStateException("Quan hệ bạn bè không còn khả dụng.");
@@ -190,5 +191,5 @@ public class FriendBUS {
         public AlreadyBlockedException(Snapshot snapshot) { super("Người dùng đã được chặn."); this.snapshot = snapshot; }
         public Snapshot snapshot() { return snapshot; }
     }
-    private Snapshot remoteRelationship(String command,long target){ClientRuntime.call(command,ClientRuntime.data("targetId",Long.toString(target)));return load(0);}
+    private Snapshot remoteRelationship(String command,long target){ClientRuntime.callForSession(session,command,ClientRuntime.data("targetId",Long.toString(target)));return load(0);}
 }

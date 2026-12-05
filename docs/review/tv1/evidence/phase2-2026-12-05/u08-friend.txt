@@ -1,0 +1,24 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2FriendActionsTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.549 s -- in vn.chat.server.phase2.Phase2FriendActionsTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresUserFriendTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.414 s -- in vn.chat.server.phase1.PostgresUserFriendTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresFriendListTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.856 s -- in vn.chat.server.phase1.PostgresFriendListTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresFriendRequestTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.774 s -- in vn.chat.server.phase1.PostgresFriendRequestTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresSocialPaginationTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.070 s -- in vn.chat.server.phase1.PostgresSocialPaginationTest
