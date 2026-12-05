@@ -1,0 +1,30 @@
+Supabase database transfer preparation — 2026-12-05 (UTC+7)
+
+JUnit integration report:
+Test set: vn.chat.server.tools.SupabaseTransferTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 78.08 s
+
+Covered cases:
+- Round trip preserves all table row counts, SHA-256 row fingerprints, sequences and foreign keys.
+- RLS blocks anonymous access; anon/authenticated table and sequence grants are revoked.
+- Existing target tables/data cause import refusal without overwriting them.
+- SQL failure after loading rows rolls back the entire schema/data import; retry succeeds.
+- Archive tampering and changes to destination rows are detected.
+- Destination/TLS/pooler guards and credential-safe properties/URL parsing are checked.
+
+Packaged CLI and PowerShell wrapper:
+- Maven package reactor: BUILD SUCCESS; server standalone JAR contains the transfer tool.
+- Wrapper Export used the real local application database, not a seeded substitute.
+- Backup snapshot exported at 2026-12-05T09:51:21Z.
+- Packaged Import and Verify against isolated chatme_supabase_transfer_test: PASS.
+- Exact row fingerprints and sequence state match the backup.
+- Tables: 13; rows: 3290; sequences: 12; users: 26.
+- RLS enabled on every imported table.
+- Isolated verification database removed after the check; source database unchanged.
+
+Scope and pending work:
+- Only migration tooling, its tests and documentation added; runtime handlers/DAO/POM/SQL 00–90 unchanged.
+- No Supabase connection/import/cutover performed: user is creating the project.
+- Root application config still points to the local database.
+- Actual cloud TLS, restore and application smoke checks remain pending project credentials/CA.
+- Private credentials, raw data, archives and SQL logs remain in ignored .local/.

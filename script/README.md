@@ -1,5 +1,8 @@
 # HƯỚNG DẪN CÀI ĐẶT & CHẠY SCRIPT POSTGRESQL
 
+Chuyển dữ liệu hiện có lên Supabase (giữ DB local, không chạy script 00 trên cloud):
+[SUPABASE_DATABASE.md](../docs/SUPABASE_DATABASE.md).
+
 Thư mục này chứa toàn bộ mã nguồn script SQL thiết kế cơ sở dữ liệu cho Đồ án Hệ thống Chat (PostgreSQL 14+).
 
 ---
