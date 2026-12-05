@@ -1,0 +1,35 @@
+Integration verification 05/12/2026 (UTC+7), Java 21, PostgreSQL 16.16 on Windows.
+Command: .\script\test-phase1.ps1 -All -Offline
+Database: isolated chatme_phase1_test on 127.0.0.1:55432; application database is separate.
+common : tests=0, failures=0, errors=0, skipped=0
+user : tests=64, failures=0, errors=0, skipped=0
+admin : tests=40, failures=0, errors=0, skipped=0
+server : tests=126, failures=0, errors=0, skipped=0
+TOTAL: 230 passed; PostgreSQL Phase 1: 93 passed.
+
+Reactor completion:
+[INFO] ChatSystem - Multi-Module Java Chat Application .... SUCCESS [  0.004 s]
+[INFO] ChatSystem - Common Library ........................ SUCCESS [  1.091 s]
+[INFO] ChatSystem - User Client App ....................... SUCCESS [  2.471 s]
+[INFO] ChatSystem - Admin Management App .................. SUCCESS [  1.477 s]
+[INFO] ChatSystem - TLS Server ............................ SUCCESS [03:31 min]
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:36 min
+[INFO] Finished at: 2026-12-05T13:36:11+07:00
+
+Two independent UserApp JVMs and ServerApp JVM:
+PASS online: A GUI send -> B GUI render; sender displays READ; ServerConnection correlates UUID response
+PASS offline: B LOGIN with no open chat -> auto delivered; open/visible -> READ on A
+PASS history: 27 real stored messages, stable next page, no duplicate messageId
+PASS listener lifecycle: three detach/attach cycles keep one packet subscription; EDT stays responsive
+PASS groups: create/get/add via GUI; MEMBER forged rename FORBIDDEN; assign admin event refreshes B; group send renders B
+PASS disconnect: GUI reports connection loss; no mock fallback
+
+Packaged artifacts:
+PASS: java -jar user standalone opens ChatMe login and closes cleanly.
+PASS: java -jar admin standalone opens ChatMe login and closes cleanly.
+PASS: standalone server starts with Hibernate/PostgreSQL and external configuration.
+PASS: sample client LOGIN -> WHOAMI -> LOGOUT through TLS using packaged JAR.
+PASS: server JAR excludes User/Admin test dependencies; client JARs exclude PostgreSQL driver.
+LLM live HTTP contract tested against a local HTTP fixture only, including 11-second response, Unicode, HTTP error, output frame size.
+No external LLM provider/API key used. Real provider connectivity, cross-machine LAN/load tests and Phase 2 remain separate.

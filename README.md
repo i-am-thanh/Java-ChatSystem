@@ -1,21 +1,26 @@
 # 🚀 CHAT SYSTEM - V1 và V2 (PACKAGE-BY-LAYER ARCHITECTURE)
 
-**TV1 Phase 1 (30/11/2026):** tài khoản, hồ sơ, bạn bè/lời mời/block chạy qua TLS tới
-Hibernate/PostgreSQL; có heartbeat 30 giây. UserApp mặc định dùng server.
-Hướng dẫn khởi chạy và bằng chứng kiểm thử: [PHASE1_TV1.md](docs/PHASE1_TV1.md).
-SMTP thuộc Phase 2; chat/nhóm và Admin tiếp tục theo phần việc của Trang/Thành.
+**Ghép Phase 1 (05/12/2026):** tài khoản/social của Vy, chat/nhóm của Trang và
+Admin/spam/thống kê của Thành chạy chung qua TLS tới Hibernate/PostgreSQL.
+Đã nối báo cáo spam và gợi ý AI vào chat; khi chưa có API key, giao diện ghi rõ gợi ý mô phỏng.
+Hướng dẫn môi trường: [PHASE1_TV1.md](docs/PHASE1_TV1.md).
+Kết quả rà ghép và kiểm thử: [PHASE1_TEAM_INTEGRATION.md](docs/review/tv1/PHASE1_TEAM_INTEGRATION.md).
+SMTP, U10, A03 dữ liệu thật, E2EE và push trạng thái online/offline tiếp tục theo kế hoạch Phase 2.
 
 ```powershell
 .\script\local-postgres.ps1 -Action Start
 .\script\run-tls.ps1 -Mode Server
 # Terminal khác:
 .\script\run-tls.ps1 -Mode User
+# Terminal khác, Admin (sau khi server đã build các JAR):
+java -jar .\admin\target\admin-1.0.0-standalone.jar
 # Toàn bộ kiểm thử, gồm PostgreSQL riêng:
 .\script\test-phase1.ps1 -All
 ```
 
 Các mục V1 bên dưới mô tả nền giao diện/mock. Dùng `--login-state=U01-01` để mở preview V1;
-đường chạy mặc định của TV1 không khởi tạo dữ liệu mock.
+UserApp mặc định dùng server. AdminApp dùng server cho A01, A02, A04–A09;
+A03 còn dùng dữ liệu mẫu trong lúc chờ phần Phase 2 của Trang.
 
 **Đồ án môn học:** Lập trình ứng dụng Java  
 **Khoa Công nghệ Thông tin - Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM**  

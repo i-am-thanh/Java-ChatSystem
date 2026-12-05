@@ -4,8 +4,10 @@ Phạm vi Phase 1: đăng nhập/đăng ký/hồ sơ/đổi mật khẩu (U01/U0
 hủy bạn/block; heartbeat 30 giây và cô lập lỗi client. Chỉ server kết nối PostgreSQL.
 Giao thức Packet/Dispatcher và cấu hình của Thành được tái sử dụng; client dùng ServerConnection của Trang.
 
-Kết quả cuối: **166/166 test qua**, gồm **35 test Phase 1 dùng PostgreSQL thật**.
+Kết quả riêng TV1 ngày 30/11: **166/166 test qua**, gồm **35 test Phase 1 dùng PostgreSQL thật**.
 Báo cáo: [PHASE1_VERIFICATION.md](review/tv1/PHASE1_VERIFICATION.md).
+Code Phase 1 Trang/Thành đã được ghép ngày 05/12; xem kết quả mới nhất và các điểm nối
+tại [PHASE1_TEAM_INTEGRATION.md](review/tv1/PHASE1_TEAM_INTEGRATION.md).
 
 ## PostgreSQL cục bộ riêng
 
@@ -35,7 +37,9 @@ chưa có; không ghi đè cấu hình hiện hữu. Mật khẩu local được
 
 ## Quy ước tích hợp
 
-- TV1 không chuyển DAO của chat/nhóm, Admin, spam hay thống kê của các thành viên khác.
+- Phần TV1 ngày 30/11 không chuyển DAO của chat/nhóm, Admin, spam hay thống kê.
+  Lượt rà ghép 05/12 giữ các handler/DAO do Trang/Thành cung cấp, nối GUI/BUS U12 và xử lý thu hồi phiên;
+  các file ghép được ghi trong báo cáo tích hợp để thành viên sở hữu rà soát.
 - Mỗi lệnh TV1 được bổ sung vào `docs/PROTOCOL_V2.md` trước khi thêm handler.
 - Các sửa đổi ở ServerApp/Dispatcher/common/navigation phục vụ ghép TV1 được ghi rõ trong tài liệu này.
 - Mỗi đầu việc có một dòng AI log riêng và commit `[Vy] <type>(module): ...` sau kiểm tra.
@@ -111,8 +115,8 @@ client tải lại snapshot. U05/U06 dùng polling có sẵn; online/offline đ�
 
 SMTP U03 và push trạng thái online/offline thuộc Phase 2 theo kế hoạch nhóm. U03 ở chế độ thật
 thông báo chức năng email chưa được tích hợp, không gửi mail giả hay đổi mật khẩu trong mock.
-U09–U11, Admin/LLM/thống kê tiếp tục theo phần của Trang/Thành; nút mở chat/nhóm cần ghép các handler
-và BUS V2 tương ứng. Test hai client ở đây xác minh tài khoản/social, không xác nhận chat realtime.
+Lượt 05/12 đã ghép U09/U11 và Admin/LLM/thống kê của Trang/Thành. Kiểm thử ngày 30/11 trong tài liệu này
+xác minh tài khoản/social; kiểm thử chat realtime hai UserApp riêng và kết quả mới nằm trong báo cáo tích hợp.
 
 Social đọc theo trang 3 phần tử/mảng để bảo đảm frame 8192 ký tự với tên dài bị JSON escape.
 FriendBUS ghép các trang trước khi trả snapshot cho GUI; totalFriends/totalBlocked và nextOffset
