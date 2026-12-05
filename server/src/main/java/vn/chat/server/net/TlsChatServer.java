@@ -232,9 +232,9 @@ public final class TlsChatServer implements AutoCloseable {
         finally {
             watchdog.shutdownNow();
             connections.forEach(this::discard);
-            workers.shutdownNow();
-            try { workers.awaitTermination(5, TimeUnit.SECONDS); }
-            catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            workers.shutdown();
+            try { if(!workers.awaitTermination(5, TimeUnit.SECONDS))workers.shutdownNow(); }
+            catch (InterruptedException e) { workers.shutdownNow();Thread.currentThread().interrupt(); }
         }
     }
 }

@@ -47,6 +47,7 @@ public abstract class PostgresServerSupport extends PostgresTestSupport {
         server = new TlsChatServer(serverContext,InetAddress.getByName("127.0.0.1"),0,
                 null,application.sessions(),application.dispatcher(),idleTimeout());
         application.eventSink(server::sendEventToUser);
+        application.chatEventSink(server::sendEventToUser);
         acceptor=Executors.newSingleThreadExecutor();
         serving=acceptor.submit(()->{server.serve();return null;});
     }

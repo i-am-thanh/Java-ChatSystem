@@ -20,6 +20,9 @@
             <groupId>vn.chat</groupId><artifactId>user</artifactId><version>${project.version}</version><scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>vn.chat</groupId><artifactId>admin</artifactId><version>${project.version}</version><scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>vn.chat</groupId>
             <artifactId>common</artifactId>
         </dependency>

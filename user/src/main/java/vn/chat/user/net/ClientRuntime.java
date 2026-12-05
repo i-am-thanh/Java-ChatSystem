@@ -28,6 +28,7 @@ public final class ClientRuntime {
         volatile ClientHeartbeat heartbeat;
         volatile JsonObject user;
         volatile boolean closed;
+        final java.util.concurrent.atomic.AtomicBoolean invalidated=new java.util.concurrent.atomic.AtomicBoolean();
         final ChatDeliveryController delivery;
         State(Settings settings){this.settings=settings;delivery=new ChatDeliveryController((command,payload)->call(this,command,payload),event->emitPacket(this,event));}
         synchronized ServerConnection connection()throws Exception{
@@ -37,11 +38,12 @@ public final class ClientRuntime {
             if(closed){connected.close();throw new CancellationException();}
             connection=connected;
             connection.addEventListener(event->{if(active==this&&!closed){
-                if(event.name().equals("NEW_MESSAGE")||event.name().equals("RECEIPT_UPDATED"))delivery.event(event);
+                if(event.name().equals("ACCOUNT_LOCKED"))endSession(this,"ACCOUNT_LOCKED");
+                else if(event.name().equals("NEW_MESSAGE")||event.name().equals("RECEIPT_UPDATED"))delivery.event(event);
                 else emitPacket(this,event); // Social/account events must not wait behind a backlog sweep.
             }});
             heartbeat=new ClientHeartbeat(connection,()->{
-                if(active==this&&!closed){user=null;delivery.close();emit("CONNECTION_LOST");}
+                endSession(this,"CONNECTION_LOST");
             });
             return connection;
         }
@@ -92,7 +94,7 @@ public final class ClientRuntime {
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();
-                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED"))){state.user=null;state.delivery.close();emit("ACCOUNT_LOCKED");}
+                if(!command.equals("LOGIN")&&(code.equals("LOCKED_ACCOUNT")||code.equals("UNAUTHENTICATED")))endSession(state,"ACCOUNT_LOCKED");
                 throw new RemoteFailure(code,response.error().message());
             }
             if(!command.equals("REGISTER")&&response.payload().has("user"))state.user=response.payload().getAsJsonObject("user").deepCopy();
@@ -142,7 +144,15 @@ public final class ClientRuntime {
             for(var listener:listeners)try{listener.accept(event.name());}catch(RuntimeException ignored){}
         });
     }
-    private static void emit(String name){SwingUtilities.invokeLater(()->{for(var listener:listeners)try{listener.accept(name);}catch(RuntimeException ignored){}});}
+    private static void endSession(State state,String reason){
+        if(active!=state||state.closed||!state.invalidated.compareAndSet(false,true))return;
+        state.closed=true;state.user=null;state.delivery.close();
+        if(state.heartbeat!=null)state.heartbeat.close();
+        if(state.connection!=null)state.connection.close();
+        SwingUtilities.invokeLater(()->{if(active!=state)return;
+            for(var listener:listeners)try{listener.accept(reason);}catch(RuntimeException ignored){}
+        });
+    }
     public static final class RemoteFailure extends IllegalStateException{
         private final String code;
         RemoteFailure(String code,String message){super(message);this.code=code;}

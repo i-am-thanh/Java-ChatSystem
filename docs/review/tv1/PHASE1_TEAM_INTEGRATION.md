@@ -10,3 +10,5 @@ ChatPanel và dialog U12 được ghi tại đây để Trang/Thành rà soát; 
 Mỗi đầu việc được kiểm thử, ghi AI log TV1 và commit riêng theo quy tắc [Vy].
 
 - **Khôi phục khởi động server và HTTP LLM sau ghép Phase 1**: 18 test PostgreSQL/TLS qua: LLM HTTP local, lỗi HTTP, escape output; login/chat và server TV3 hồi quy qua; không gọi dịch vụ AI ngoài. [Bằng chứng](evidence/integration-2026-12-05/01-llm-transport.txt).
+
+- **Nối thu hồi phiên Admin với runtime User/chat**: 4/4 test PostgreSQL/TLS mới qua: Admin khóa User/Admin, notification cũ không ảnh hưởng login mới, shutdown dọn online; hồi quy login/delivery/DTO chat 14 test qua. [Bằng chứng](evidence/integration-2026-12-05/02-sessions.txt).

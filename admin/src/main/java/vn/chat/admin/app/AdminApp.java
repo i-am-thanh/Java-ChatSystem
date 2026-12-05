@@ -72,7 +72,7 @@ public class AdminApp {
                 // Nút "Đăng xuất" đóng khung chính: gửi LOGOUT rồi quay về màn đăng nhập.
                 if (mainFrame == frame) {
                     mainFrame = null;
-                    new Thread(AdminRuntime::logout, "admin-logout").start();
+                    AdminRuntime.logoutAsync();
                     showLogin(null);
                 }
             }

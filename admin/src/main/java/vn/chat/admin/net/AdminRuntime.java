@@ -40,6 +40,7 @@ public final class AdminRuntime {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(12);
     private static final int PAGE_LIMIT = 15;
     private static final int MAX_PAGES = 200;
+    private static volatile long generation;
 
     /** Gson đọc ngày giờ do server trả về (ISO, có hoặc không có múi giờ). */
     public static final Gson JSON = new GsonBuilder()
@@ -144,6 +145,7 @@ public final class AdminRuntime {
                     + ". Kiểm tra server đã chạy và config.properties.");
         }
         connection = conn;
+        conn.addEventListener(event->{if(event.name().equals("ACCOUNT_LOCKED"))invalidate(conn);});
         JsonObject payload = new JsonObject();
         payload.addProperty("username", username == null ? "" : username.trim());
         payload.addProperty("password", password == null ? "" : password);
@@ -163,10 +165,7 @@ public final class AdminRuntime {
         }
         currentAdmin = user;
         heartbeat = new ClientHeartbeat(conn, () -> {
-            if (connection == conn) {
-                currentAdmin = null;
-                connectionLostHandler.run();
-            }
+            invalidate(conn);
         });
         return user;
     }
@@ -189,6 +188,7 @@ public final class AdminRuntime {
     }
 
     private static synchronized void disconnect() {
+        generation++;
         currentAdmin = null;
         if (heartbeat != null) {
             heartbeat.close();
@@ -198,6 +198,22 @@ public final class AdminRuntime {
             connection.close();
             connection = null;
         }
+    }
+
+    /** Tách phiên ngay trên EDT; LOGOUT socket cũ hoàn tất ở nền, không đụng lần login sau. */
+    public static synchronized void logoutAsync() {
+        ServerConnection old=connection;
+        generation++;currentAdmin=null;connection=null;
+        if(heartbeat!=null){heartbeat.close();heartbeat=null;}
+        if(old!=null)java.util.concurrent.CompletableFuture.runAsync(()->{
+            try{if(old.isOpen())old.request("LOGOUT",new JsonObject(),Duration.ofSeconds(2)).get(3,TimeUnit.SECONDS);}
+            catch(Exception ignored){}finally{old.close();}
+        });
+    }
+    private static void invalidate(ServerConnection expected){
+        final long ended;
+        synchronized(AdminRuntime.class){if(connection!=expected)return;disconnect();ended=generation;}
+        javax.swing.SwingUtilities.invokeLater(()->{if(generation==ended&&connection==null)connectionLostHandler.run();});
     }
 
     // ===================== Gọi lệnh =====================
@@ -211,7 +227,9 @@ public final class AdminRuntime {
         try {
             ServerConnection.Response response = conn.request(command, payload == null ? new JsonObject() : payload,
                     REQUEST_TIMEOUT).get(REQUEST_TIMEOUT.toSeconds() + 2, TimeUnit.SECONDS);
+            if(connection!=conn)throw new RemoteFailure("NETWORK","Phiên đăng nhập đã thay đổi.");
             if (!response.successful()) {
+                if(!"LOGIN".equals(command)&&java.util.Set.of("UNAUTHENTICATED","LOCKED_ACCOUNT").contains(response.error().code()))invalidate(conn);
                 throw new RemoteFailure(response.error().code(), response.error().message());
             }
             return response.payload();
