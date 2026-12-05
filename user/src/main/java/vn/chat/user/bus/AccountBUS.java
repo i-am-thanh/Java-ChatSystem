@@ -21,18 +21,19 @@ import java.time.format.ResolverStyle;
 public class AccountBUS {
 
     private final AccountDAO accountDAO = new AccountDAO();
+    private final Object session=ClientRuntime.sessionToken();
 
     public enum LoginStatus { SUCCESS, INVALID_CREDENTIALS, LOCKED_ACCOUNT }
 
     public record LoginResult(LoginStatus status, User user) { }
 
-    /** Xác thực bằng mock V1; không phụ thuộc vào các lớp giao diện Swing. */
+    /** Runtime dùng server TLS; preview/test V1 dùng mock. */
     public LoginResult authenticate(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isEmpty()) {
             return new LoginResult(LoginStatus.INVALID_CREDENTIALS, null);
         }
-        if(ClientRuntime.enabled()){
-            try{var result=ClientRuntime.call("LOGIN",ClientRuntime.data("username",username.trim(),"password",password,"deviceInfo","ChatMe Swing desktop"));
+        if(session!=null){
+            try{var result=ClientRuntime.callForSession(session,"LOGIN",ClientRuntime.data("username",username.trim(),"password",password,"deviceInfo","ChatMe Swing desktop"));
                 return new LoginResult(LoginStatus.SUCCESS,ClientRuntime.JSON.fromJson(result.get("user"),User.class));
             }catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
                 case "INVALID_CREDENTIALS","INVALID_REQUEST"->new LoginResult(LoginStatus.INVALID_CREDENTIALS,null);
@@ -47,7 +48,6 @@ public class AccountBUS {
         if (user.get().getStatus() == AccountStatus.LOCKED) {
             return new LoginResult(LoginStatus.LOCKED_ACCOUNT, null);
         }
-        // TODO: V2 xác thực qua server, ghi lịch sử đăng nhập và phiên người dùng.
         return new LoginResult(LoginStatus.SUCCESS, user.get());
     }
 
@@ -103,12 +103,12 @@ public class AccountBUS {
     public RegistrationResult register(RegistrationInput input) {
         RegistrationResult validation = validateRegistration(input);
         if (validation.status() != RegistrationStatus.SUCCESS) return validation;
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             var date=parseBirthDate(input.birthDate());
             var payload=ClientRuntime.data("username",clean(input.username()),"fullName",clean(input.fullName()),"email",clean(input.email()),
                     "address",clean(input.address()),"birthDate",date==null?null:date.toString(),"gender",input.gender()==null?"OTHER":input.gender().name(),
                     "password",input.password(),"confirmation",input.confirmation());payload.addProperty("acceptedTerms",input.acceptedTerms());
-            try{return new RegistrationResult(RegistrationStatus.SUCCESS,Map.of(),ClientRuntime.JSON.fromJson(ClientRuntime.call("REGISTER",payload).get("user"),User.class));}
+            try{return new RegistrationResult(RegistrationStatus.SUCCESS,Map.of(),ClientRuntime.JSON.fromJson(ClientRuntime.callForSession(session,"REGISTER",payload).get("user"),User.class));}
             catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
                 case "DUPLICATE_USERNAME"->new RegistrationResult(RegistrationStatus.DUPLICATE_USERNAME,Map.of(RegistrationField.USERNAME,error.getMessage()),null);
                 case "DUPLICATE_EMAIL"->new RegistrationResult(RegistrationStatus.DUPLICATE_EMAIL,Map.of(RegistrationField.EMAIL,error.getMessage()),null);
@@ -167,14 +167,17 @@ public class AccountBUS {
 
     /** Giữ contract BUS cũ; GUI U03 dùng PasswordResetBUS để có kết quả chi tiết. */
     public boolean forgotPassword(String email) {
+        requireOriginalSession();
         return new PasswordResetBUS().sendReset(email).status() == PasswordResetBUS.ResetStatus.SENT;
     }
 
     /** Giữ contract BUS cũ, vẫn kiểm tra dữ liệu và chỉ ghi trường hồ sơ. */
     public boolean updateProfile(User user) {
+        requireOriginalSession();
         if (user == null || user.getId() == null) return false;
         return new ProfileBUS(user.getId()).saveProfile(new ProfileBUS.ProfileInput(user.getFullName(), user.getEmail(),
                 user.getAddress(), user.getDateOfBirth() == null ? "" : user.getDateOfBirth().format(BIRTH_DATE_FORMAT), user.getGender()))
                 .status() == ProfileBUS.Status.SUCCESS;
     }
+    private void requireOriginalSession(){if(session!=null&&!ClientRuntime.isCurrentSession(session))throw new java.util.concurrent.CancellationException("Phiên đăng nhập đã thay đổi.");}
 }

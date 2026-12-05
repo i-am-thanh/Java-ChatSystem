@@ -52,6 +52,7 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
     }
     private final class Wire implements AutoCloseable {
         final SSLSocket socket;final JsonLineChannel channel;
+        final List<JsonObject> pendingEvents=new ArrayList<>();
         Wire() throws Exception {
             socket=(SSLSocket)trusted.getSocketFactory().createSocket();
             try{
@@ -61,13 +62,22 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
         }
         JsonObject call(String id,String command,JsonObject payload) throws Exception {
             channel.write(Packet.request(id,command,payload).toJsonObject());
-            JsonObject response=JsonParser.parseString(channel.read()).getAsJsonObject();
+            JsonObject response;
+            while(true){
+                response=JsonParser.parseString(channel.read()).getAsJsonObject();
+                if(!response.get("type").getAsString().equals("event"))break;
+                pendingEvents.add(response); // Presence có thể xen giữa request/response và receipt.
+            }
             assertEquals("response",response.get("type").getAsString());assertEquals(id,response.get("id").getAsString());
-            assertFalse(response.has("error"),()->response.toString());return response.getAsJsonObject("payload");
+            assertFalse(response.has("error"),response.toString());return response.getAsJsonObject("payload");
         }
         void login(String username) throws Exception {var p=new JsonObject();p.addProperty("username",username);p.addProperty("password","Pass@123");call(UUID.randomUUID().toString(),"LOGIN",p);}
-        JsonObject event() throws Exception {var p=JsonParser.parseString(channel.read()).getAsJsonObject();assertEquals("NEW_MESSAGE",p.get("event").getAsString());return p.getAsJsonObject("payload");}
-        JsonObject receipt() throws Exception {var p=JsonParser.parseString(channel.read()).getAsJsonObject();assertEquals("RECEIPT_UPDATED",p.get("event").getAsString());return p.getAsJsonObject("payload").getAsJsonArray("receipts").get(0).getAsJsonObject();}
+        JsonObject nextEvent(String name)throws Exception{
+            for(var iterator=pendingEvents.iterator();iterator.hasNext();){var event=iterator.next();if(name.equals(event.get("event").getAsString())){iterator.remove();return event;}}
+            while(true){var event=JsonParser.parseString(channel.read()).getAsJsonObject();assertEquals("event",event.get("type").getAsString());if(name.equals(event.get("event").getAsString()))return event;pendingEvents.add(event);}
+        }
+        JsonObject event() throws Exception {return nextEvent("NEW_MESSAGE").getAsJsonObject("payload");}
+        JsonObject receipt() throws Exception {return nextEvent("RECEIPT_UPDATED").getAsJsonObject("payload").getAsJsonArray("receipts").get(0).getAsJsonObject();}
         public void close() throws Exception {socket.close();}
     }
     @Test void actualServerAppTwoTlsClientsMultipleSessionsAndOfflinePersistence() throws Exception {
@@ -80,11 +90,15 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
         Path file=temporary.resolve("server.properties");try(var out=Files.newBufferedWriter(file)){config.store(out,"Isolated ServerApp verification");}
         String exe=System.getProperty("os.name").startsWith("Windows")?"java.exe":"java";
         Process process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin",exe).toString(),"-cp",classpath(),ServerApp.class.getName(),"--config="+file)
-                .redirectErrorStream(true).redirectOutput(temporary.resolve("server.log").toFile()).start();
+                .redirectErrorStream(true).start();
+        // Drain the pipe without a redirected file handle that can outlive the child on Windows.
+        var output=new java.io.ByteArrayOutputStream();
+        Thread outputPump=new Thread(()->{try(var in=process.getInputStream()){in.transferTo(output);}catch(java.io.IOException ignored){}},"server-app-test-output");
+        outputPump.setDaemon(true);outputPump.start();
         try{
             long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);Wire ready=null;
             while(ready==null&&System.nanoTime()<end&&process.isAlive())try{ready=new Wire();}catch(Exception e){Thread.sleep(100);}
-            assertNotNull(ready,()->{try{return Files.readString(temporary.resolve("server.log"));}catch(Exception e){return e.toString();}});
+            assertNotNull(ready,()->output.toString(java.nio.charset.StandardCharsets.UTF_8));
             try(Wire a=ready;Wire b=new Wire();Wire b2=new Wire()){
                 a.login("nguyenvana");b.login("tranthib");b2.login("tranthib");
                 var p=new JsonObject();p.addProperty("targetId",3);
@@ -117,6 +131,6 @@ class ServerAppRealtimeTest extends PostgresTestSupport {
                 assertEquals(2,PostgresMessageSendTest.scalar("SELECT count(*) FROM message_receipts WHERE delivered_at IS NOT NULL AND read_at IS NOT NULL"));
             }
             System.out.println("Verified separate ServerApp JVM: offline -> automatic LOGIN sync without chat UI -> delivered -> explicit read -> sender receipt events; relogin/repeated ACK do not duplicate rows.");
-        }finally{ClientRuntime.disable();process.destroy();if(!process.waitFor(5,TimeUnit.SECONDS)){process.destroyForcibly();assertTrue(process.waitFor(5,TimeUnit.SECONDS));}}
+        }finally{ClientRuntime.disable();process.destroy();if(!process.waitFor(5,TimeUnit.SECONDS)){process.destroyForcibly();assertTrue(process.waitFor(5,TimeUnit.SECONDS));}outputPump.join(5000);assertFalse(outputPump.isAlive(),"Child output pump must stop before JUnit cleanup");}
     }
 }

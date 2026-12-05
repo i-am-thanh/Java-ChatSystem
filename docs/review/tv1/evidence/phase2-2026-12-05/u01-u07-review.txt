@@ -1,0 +1,39 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2AccountReviewTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.315 s -- in vn.chat.server.phase2.Phase2AccountReviewTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2PasswordResetTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 12.64 s -- in vn.chat.server.phase2.Phase2PasswordResetTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresUserAccountTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.158 s -- in vn.chat.server.phase1.PostgresUserAccountTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresRegistrationTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.711 s -- in vn.chat.server.phase1.PostgresRegistrationTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresProfileTest
+-------------------------------------------------------------------------------
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.545 s -- in vn.chat.server.phase1.PostgresProfileTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresPasswordTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.901 s -- in vn.chat.server.phase1.PostgresPasswordTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresFriendRequestTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.027 s -- in vn.chat.server.phase1.PostgresFriendRequestTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresFriendListTest
+-------------------------------------------------------------------------------
+Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.685 s -- in vn.chat.server.phase1.PostgresFriendListTest

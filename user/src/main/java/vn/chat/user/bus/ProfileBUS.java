@@ -22,6 +22,7 @@ public class ProfileBUS {
         public Result { errors = Map.copyOf(errors); }
     }
     private final Long userId;
+    private final Object session=ClientRuntime.sessionToken();
     private final AccountDAO accounts;
 
     public ProfileBUS(Long userId) { this(userId, new AccountDAO()); }
@@ -32,10 +33,10 @@ public class ProfileBUS {
 
     /** Snapshot hiển thị không chứa mật khẩu. */
     public ProfileInfo getProfile() {
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             // Constructor/cancel UI chỉ dùng snapshot login; refresh và ghi chạy trên worker.
-            if(!javax.swing.SwingUtilities.isEventDispatchThread())ClientRuntime.call("PROFILE_GET",ClientRuntime.data());
-            User user=ClientRuntime.currentUser();if(user==null)throw new IllegalStateException("Phiên đăng nhập không còn khả dụng.");
+            if(!javax.swing.SwingUtilities.isEventDispatchThread())ClientRuntime.callForSession(session,"PROFILE_GET",ClientRuntime.data());
+            User user=ClientRuntime.currentUserForSession(session);if(user==null)throw new IllegalStateException("Phiên đăng nhập không còn khả dụng.");
             return info(user);
         }
         return accounts.findById(userId).map(ProfileBUS::info)
@@ -56,7 +57,7 @@ public class ProfileBUS {
     public Result saveProfile(ProfileInput input) {
         Result validation = validateProfile(input);
         if (validation.status() != Status.SUCCESS) return validation;
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             var date=AccountBUS.parseBirthDate(input.birthDate());
             return remote("PROFILE_UPDATE",ClientRuntime.data("fullName",clean(input.fullName()),"email",clean(input.email()),"address",clean(input.address()),
                     "birthDate",date==null?null:date.toString(),"gender",input.gender()==null?"OTHER":input.gender().name()));
@@ -73,7 +74,7 @@ public class ProfileBUS {
         required(errors, Field.USERNAME, username, 50);
         if (currentPassword == null || currentPassword.isEmpty()) errors.put(Field.CURRENT_PASSWORD, "Vui lòng nhập mật khẩu hiện tại.");
         if (!errors.isEmpty()) return new Result(Status.INVALID_INPUT, errors, null);
-        if(ClientRuntime.enabled()){
+        if(session!=null){
             var payload=ClientRuntime.data("username",clean(username),"currentPassword",currentPassword);payload.addProperty("commit",commit);
             return remote("USERNAME_CHANGE",payload);
         }
@@ -86,11 +87,11 @@ public class ProfileBUS {
         if (!AccountBUS.isStrongPassword(newPassword)) errors.put(Field.NEW_PASSWORD, "Mật khẩu mới chưa đủ mạnh.");
         if (confirmation == null || confirmation.isEmpty() || !confirmation.equals(newPassword)) errors.put(Field.CONFIRM_PASSWORD, "Mật khẩu xác nhận chưa khớp.");
         if (!errors.isEmpty()) return new Result(Status.INVALID_INPUT, errors, null);
-        if(ClientRuntime.enabled())return remote("PASSWORD_CHANGE",ClientRuntime.data("currentPassword",currentPassword,"newPassword",newPassword,"confirmation",confirmation));
+        if(session!=null)return remote("PASSWORD_CHANGE",ClientRuntime.data("currentPassword",currentPassword,"newPassword",newPassword,"confirmation",confirmation));
         return result(accounts.changePassword(userId, currentPassword, newPassword));
     }
     private Result remote(String command,com.google.gson.JsonObject payload){
-        try{ClientRuntime.call(command,payload);return new Result(Status.SUCCESS,Map.of(),info(java.util.Objects.requireNonNull(ClientRuntime.currentUser())));}
+        try{ClientRuntime.callForSession(session,command,payload);return new Result(Status.SUCCESS,Map.of(),info(java.util.Objects.requireNonNull(ClientRuntime.currentUserForSession(session))));}
         catch(ClientRuntime.RemoteFailure error){return switch(error.code()){
             case "DUPLICATE_EMAIL"->new Result(Status.DUPLICATE_EMAIL,Map.of(Field.EMAIL,error.getMessage()),null);
             case "DUPLICATE_USERNAME"->new Result(Status.DUPLICATE_USERNAME,Map.of(Field.USERNAME,error.getMessage()),null);

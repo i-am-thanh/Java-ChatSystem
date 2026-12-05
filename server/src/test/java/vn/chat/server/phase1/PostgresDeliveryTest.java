@@ -23,7 +23,7 @@ class PostgresDeliveryTest extends PostgresServerSupport {
     static void await(java.util.function.BooleanSupplier condition) throws Exception {long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);while(!condition.getAsBoolean()&&System.nanoTime()<end)Thread.sleep(20);assertTrue(condition.getAsBoolean());}
     @Test void runtimeAutoSyncWithoutChatThenReadAndReloginDoNotDuplicate() throws Exception {
         try(var a=user("nguyenvana")){
-            long c=open(a),id=send(a,c,"offline before login");var events=new LinkedBlockingQueue<ServerConnection.Event>();a.addEventListener(events::add);
+            long c=open(a),id=send(a,c,"offline before login");var events=new LinkedBlockingQueue<ServerConnection.Event>();a.addEventListener(e->{if(e.name().equals("RECEIPT_UPDATED"))events.add(e);});
             ClientRuntime.enable(trustedContext,"localhost",server.port());
             ClientRuntime.call("LOGIN",data("username","tranthib","password","Pass@123"));
             await(()->ClientRuntime.chatMessages().size()==1);

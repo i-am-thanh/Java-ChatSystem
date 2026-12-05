@@ -1,0 +1,6 @@
+Clean Maven reactor verification, 05/12/2026 (UTC+7)
+common: tests=0 failures=0 errors=0 skipped=0
+user: tests=64 failures=0 errors=0 skipped=0
+admin: tests=40 failures=0 errors=0 skipped=0
+server: tests=138 failures=0 errors=0 skipped=0
+TOTAL: 242 passed, PostgreSQL integration: 105, failures=0 errors=0 skipped=0

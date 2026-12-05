@@ -107,6 +107,13 @@ public final class ClientRuntime {
         catch(Exception e){throw new IllegalStateException("Không kết nối được server. Vui lòng thử lại.",e);}
     }
     public static User currentUser(){State state=active;return state==null||state.user==null?null:JSON.fromJson(state.user,User.class);}
+    public static User currentUserForSession(Object token){
+        if(!isCurrentSession(token))throw new CancellationException("Phiên đăng nhập đã thay đổi.");
+        JsonObject snapshot=((State)token).user;
+        User user=snapshot==null?null:JSON.fromJson(snapshot,User.class);
+        if(!isCurrentSession(token))throw new CancellationException("Phiên đăng nhập đã thay đổi.");
+        return user;
+    }
     /** Ghép các trang đọc, không retry bất kỳ request ghi nào. */
     public static JsonObject pages(String command,JsonObject payload,String... arrays){
         return pagesForSession(active,command,payload,arrays);

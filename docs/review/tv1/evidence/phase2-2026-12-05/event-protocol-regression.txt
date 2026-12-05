@@ -1,0 +1,19 @@
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.PostgresDeliveryTest
+-------------------------------------------------------------------------------
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.17 s -- in vn.chat.server.phase1.PostgresDeliveryTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase1.ServerAppRealtimeTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.077 s -- in vn.chat.server.phase1.ServerAppRealtimeTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2PresenceTest
+-------------------------------------------------------------------------------
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.402 s -- in vn.chat.server.phase2.Phase2PresenceTest
+
+-------------------------------------------------------------------------------
+Test set: vn.chat.server.phase2.Phase2PresenceIdleTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.026 s -- in vn.chat.server.phase2.Phase2PresenceIdleTest

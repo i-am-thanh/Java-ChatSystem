@@ -1,0 +1,5 @@
+PASS: java -jar user standalone opens ChatMe login and closes cleanly.
+PASS: java -jar admin standalone opens ChatMe login and closes cleanly.
+PASS: standalone server starts with Hibernate/PostgreSQL and external configuration.
+PASS: sample client LOGIN -> WHOAMI -> LOGOUT through TLS using packaged JAR.
+PASS: server JAR excludes User/Admin test dependencies; client JARs exclude PostgreSQL driver.

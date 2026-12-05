@@ -83,6 +83,7 @@ public class ForgotPasswordDialog extends AuthDialog {
         header(form, "Quên mật khẩu?", "Nhập email đã đăng ký để nhận mật khẩu mới.");
         imageGap.setOpaque(false); row(form, imageGap, WIDTH, 6);
         alert.setName("recoveryAlert"); alert.setLayout(new BorderLayout(10, 0));
+        alertText.setName("recoveryAlertText");
         alert.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         alert.add(new JLabel(new LoginIcon(LoginIcon.Kind.WARNING, 18, AuthUi.ERROR)), BorderLayout.WEST);
         alert.add(alertText, BorderLayout.CENTER); row(form, alert, WIDTH, 44);
@@ -194,7 +195,7 @@ public class ForgotPasswordDialog extends AuthDialog {
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt(); showState(ForgotPasswordState.SEND_FAILED);
-                } catch (ExecutionException e) { showState(ForgotPasswordState.SEND_FAILED);
+                } catch (ExecutionException e) { showFailure(e.getCause());
                 } catch (CancellationException ignored) { /* Đã đóng cửa sổ. */ }
             }
         };
@@ -223,14 +224,24 @@ public class ForgotPasswordDialog extends AuthDialog {
                         case SEND_FAILED -> ForgotPasswordState.SEND_FAILED;
                     });
                     if(result.status()==PasswordResetBUS.ResetStatus.SEND_FAILED&&result.message()!=null)
-                        alertText.setText(result.message());
+                        failureMessage(result.message());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt(); showState(ForgotPasswordState.SEND_FAILED);
-                } catch (ExecutionException e) { showState(ForgotPasswordState.SEND_FAILED);
+                } catch (ExecutionException e) { showFailure(e.getCause());
                 } catch (CancellationException ignored) { /* Đã đóng cửa sổ. */ }
             }
         };
         worker.execute();
+    }
+
+    private void showFailure(Throwable cause){
+        showState(ForgotPasswordState.SEND_FAILED);
+        if(cause instanceof vn.chat.user.net.ClientRuntime.RemoteFailure)failureMessage(cause.getMessage());
+    }
+    private void failureMessage(String message){
+        String escaped=message.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        alertText.setText("<html><body style='width:270px'>"+escaped+"</body></html>");
+        alert.getAccessibleContext().setAccessibleName(message);
     }
 
     private static void gap(JPanel panel, int height) { panel.add(Box.createVerticalStrut(height)); }

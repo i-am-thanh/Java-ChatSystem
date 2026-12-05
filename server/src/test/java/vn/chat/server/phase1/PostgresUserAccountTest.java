@@ -44,6 +44,6 @@ class PostgresUserAccountTest extends PostgresServerSupport {
         ClientRuntime.logout();awaitOffline(2);
         assertEquals(AccountBUS.LoginStatus.INVALID_CREDENTIALS,new AccountBUS().authenticate("vy-renamed","Pass@123").status());
         assertEquals(AccountBUS.LoginStatus.SUCCESS,new AccountBUS().authenticate("vy-renamed","Changed@123").status());
-        assertThrows(IllegalStateException.class,()->new PasswordResetBUS().checkEmail("nguyenvana@gmail.com"));
+        assertEquals(PasswordResetBUS.CheckStatus.READY,new PasswordResetBUS().checkEmail("nguyenvana@gmail.com").status()); // U03 Phase 2 đã có handler kiểm tra readonly.
     }
 }
