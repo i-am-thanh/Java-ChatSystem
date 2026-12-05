@@ -3,6 +3,32 @@
 Người dùng yêu cầu ngày 05/12/2026: dùng Supabase làm database chung và chuyển **cả dữ liệu
 hiện có trên máy**, không nạp lại bộ seed. Người dùng tự tạo project Supabase của nhóm.
 
+## Trạng thái ngày 05/12/2026
+
+Đã chuyển dữ liệu ứng dụng lên project Supabase của người dùng qua Session pooler 5432,
+TLS `verify-full` với CA đã tải từ dashboard. PostgreSQL nguồn 16 → đích 17.
+Đích chưa có bảng trước import. Đã khôi phục và đối chiếu đủ **13 bảng, 3.290 dòng, 12 sequence,
+26 tài khoản**; dữ liệu tiếng Việt, BCrypt, FK/index được giữ.
+
+Đã chạy server standalone thật với hai `ServerConnection` qua TLS 1.3: đăng ký/đăng nhập,
+hồ sơ, lời mời/kết bạn, tin nhắn hai chiều, read receipt, tin offline sau đăng nhập lại,
+lịch sử và ghi audit vào Supabase đều đạt. Dữ liệu kiểm thử tạm đã dọn; SHA-256 nội dung
+cả 13 bảng sau dọn vẫn khớp snapshot nguồn. Sequence tăng do kiểm thử được giữ để tránh tái dùng ID.
+Các enum CHECK có cách hiển thị ép kiểu khác giữa PostgreSQL 16 và 17; đã đối chiếu tương đương,
+các index/PK/FK và CHECK khác khớp. RLS bật đủ 13 bảng, anon/authenticated không có quyền SELECT.
+
+`config.properties` trên máy hiện tại đã trỏ Supabase; chỉ thay khóa DB, giữ TLS/SMTP/LLM.
+Server chạy bằng lệnh `java -jar ...` mặc định đã khởi động và trả PING qua TLS 1.3.
+Server kiểm thử đã dừng; khi mở lại bằng cấu hình mặc định, ứng dụng dùng Supabase.
+Database local vẫn được giữ; cấu hình local cũ nằm tại
+`.local/config-before-supabase-20261205.properties`. Bản sao dữ liệu nằm trong
+`.local/supabase-transfer/20261205-cloud-cutover/`.
+
+Các file cấu hình/chứng chỉ/backup riêng được Git bỏ qua. Pull code không tự tạo cấu hình
+Supabase trên máy khác. Client của nhóm kết nối đến cùng một server Java đang chạy;
+không phát tán cấu hình database riêng của server cho các máy client.
+[Bằng chứng chuyển cloud](review/tv1/evidence/supabase-2026-12-05/cloud-cutover.txt).
+
 ## Kiến trúc và phạm vi
 
 Client User/Admin → cùng một server Java TLS → PostgreSQL Supabase.
@@ -58,6 +84,9 @@ PostgreSQL cục bộ vẫn phải chạy. Từ thư mục gốc dự án:
 Script build công cụ rồi xuất vào thư mục `.local/supabase-transfer/YYYYMMDD-HHMMSS`.
 Ghi lại đường dẫn bundle mà công cụ in ra. Lượt sau dùng `-SkipCompile` nếu code không đổi.
 Không ghi đè bundle cũ; có thể chỉ định tên thư mục mới bằng `-Bundle`.
+Sau lần chuyển cloud đã ghi ở trên, `config.properties` trỏ Supabase. Nếu cần xuất lại **DB local**,
+thêm `-Config '.local/config-before-supabase-20261205.properties'` để chọn đúng nguồn local.
+Công cụ Export này chỉ hỗ trợ nguồn local của dự án, không dùng để sao lưu database cloud đang hoạt động.
 
 Bundle có `database.dump`, `manifest.json` và log riêng. Manifest lưu SHA-256 archive, số dòng,
 SHA-256 toàn bộ nội dung từng bảng (sắp xếp theo khóa chính, timezone UTC), giá trị và is_called của sequence.
@@ -121,6 +150,6 @@ Các ca: giữ tất cả row/hash/sequence/FK; RLS chặn API role; không ghi 
 SQL restore lỗi rollback cả schema/data rồi retry; archive bị sửa; dữ liệu đích bị sửa;
 khóa cổng transaction pooler/TLS sai/đích ngoài Supabase; properties có ký tự đặc biệt.
 
-Chưa có project/kết nối cloud lúc chuẩn bị; chưa thể coi kiểm thử cục bộ là xác minh Supabase thật.
-Kết quả kiểm thử và đối chiếu bản sao dữ liệu ứng dụng:
+Lúc chuẩn bị công cụ chưa có project/kết nối cloud. Kết quả kiểm thử cục bộ và đối chiếu bản sao dữ liệu ứng dụng:
 [bằng chứng ngày 05/12/2026](review/tv1/evidence/supabase-2026-12-05/verification.txt).
+Lượt chuyển và kiểm thử cloud thật sau khi người dùng điền cấu hình/CA được ghi riêng ở mục trạng thái trên.

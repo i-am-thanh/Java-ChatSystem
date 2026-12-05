@@ -1,0 +1,45 @@
+Supabase cloud cutover — 2026-12-05 (UTC+7)
+
+Authorization: user requested a shared Supabase database with all existing local data,
+created the project and filled private connection settings/CA; confirmed ready to proceed.
+
+Preflight:
+PASS: target host/port/database guard and certificate file validation.
+PASS: PostgreSQL JDBC sslmode=verify-full connection to Session pooler on port 5432.
+Target PostgreSQL: 17.12. Source PostgreSQL: 16.16.
+Application tables in public before import: 0.
+
+Final export/import:
+Snapshot exported at 2026-12-05T10:29:47.532750900Z.
+PASS: fresh local snapshot exported without rewriting source application data.
+PASS: import committed schema/data/RLS/revokes in one transaction.
+PASS: explicit Verify before application startup matched all row counts, SHA-256 row hashes
+and sequence values/is_called states; archive checksum validated.
+Tables: 13; rows: 3290; users: 26; sequences: 12.
+
+Actual packaged application smoke checks (not a mock server):
+PASS: standalone ServerApp/Hibernate runs on Supabase; two production ServerConnection clients use TLSv1.3.
+PASS: REGISTER, BCrypt LOGIN, PROFILE_GET persist to Supabase.
+PASS: friend request/accept; A -> B realtime Unicode message; explicit read receipt returns to A.
+PASS: offline message delivered after relogin; B -> A realtime; history and three login/audit events verified in cloud SQL.
+PASS: temporary accounts, their conversation/messages/receipts/audit rows cleaned up.
+
+Post-smoke audit:
+PASS: all 13 table row hashes still match source snapshot; rows=3290; temporary records absent.
+PASS: index/constraint definitions match source after normalizing enum CHECK casts.
+PostgreSQL 17 prints casts on individual ANY-array elements where PostgreSQL 16 prints
+the array cast; the enum comparisons are equivalent. No schema rewrite was needed.
+PASS: RLS on all 13 tables; anon/authenticated cannot SELECT any application table.
+INFO: smoke checks advanced identity sequences; values intentionally not reset/reused.
+
+Configuration cutover:
+PASS: only db.url/db.username/db.password/db.poolSize/db.showSql replaced in root config.
+PASS: TLS/SMTP/LLM and all other existing non-DB properties preserved.
+PASS: previous local config backed up in ignored .local/; local application database retained.
+PASS: java -jar server (no --config override) starts against Supabase and answers PING over TLSv1.3.
+Test server processes stopped after checks; no background server left running by this work.
+
+Scope:
+No handler/DAO/protocol/POM/SQL 00–90 changes; no teammate Phase 2 features changed.
+Cloud credentials, raw records, archives and private server/SQL logs are not included in Git.
+User has not yet performed their own manual verification.
