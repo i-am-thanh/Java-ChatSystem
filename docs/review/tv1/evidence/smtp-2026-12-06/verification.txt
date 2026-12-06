@@ -1,0 +1,33 @@
+Gmail SMTP configuration repair — 2026-12-06 (UTC+7)
+
+Reported symptom: U03 displays MAIL_UNAVAILABLE during password recovery.
+Running server confirmed to use the default config.properties.
+
+Before correction, using the same Jakarta Mail STARTTLS/hostname verification settings:
+AuthenticationFailedException
+Provider SMTP status: 535 5.7.8
+Provider diagnosis: BadCredentials
+
+Configuration cause:
+- Sender username and From address were surrounded by quote characters.
+- App Password was surrounded by quote characters and contained display grouping spaces.
+- Java Properties preserves these characters in values.
+
+Correction:
+- Normalized only mail.smtp.username, mail.smtp.password and mail.from in ignored local configs.
+- Preserved the existing App Password; no new credential was needed.
+- Original private files backed up under ignored .local/.
+- Added formatting guidance to the configuration template and TV1 Phase 2 documentation.
+- No Java handler/DAO/protocol or teammate feature source was changed.
+
+Verification:
+PASS: Gmail SMTP STARTTLS and authentication with corrected config.
+The probe used AUTH then QUIT only; no MAIL/RCPT/DATA commands, email or ChatMe password reset.
+PASS: production server restarted and listens on 127.0.0.1:8443.
+PASS: restarted server answers PING through production ServerConnection via TLSv1.3.
+The server remains running so the user can retry recovery from a freshly opened client.
+
+Limit:
+No Inbox/Spam delivery claim; user confirmation of the actual recovery email is pending.
+No application logic changed, so no additional unit tests were introduced or rerun for this config repair.
+Credentials, recipient addresses and recovered passwords are not included in this evidence.

@@ -38,14 +38,29 @@ xem Inbox/Spam; đăng nhập bằng mật khẩu mới và
 đổi mật khẩu tại U04. Nếu gửi lỗi, giao diện báo lỗi và mật khẩu cũ vẫn dùng được
 (trừ tình huống commit mất kết nối sau SMTP chấp nhận được nêu dưới đây).
 
+Các giá trị trong Java `.properties` không dùng dấu ngoặc kép/ngoặc đơn bao quanh.
+`mail.smtp.username` và `mail.from` là địa chỉ Gmail gửi, ghi trực tiếp sau dấu `=`.
+`mail.smtp.password` là App Password 16 ký tự liền nhau, bỏ khoảng trắng phân nhóm khi sao chép;
+không đặt dấu nháy bao quanh. Những ký tự này được Java giữ nguyên và có thể khiến Gmail từ chối xác thực.
+
+Nếu nhận `MAIL_UNAVAILABLE`, cần kiểm tra SMTP phía server. Ngày 06/12/2026 đã xác minh một trường hợp
+Gmail trả `535 5.7.8 BadCredentials`: username/from có dấu ngoặc và App Password có ngoặc/khoảng trắng.
+Sửa định dạng trong cấu hình riêng, giữ nguyên App Password, xác thực Gmail STARTTLS thành công.
+Server phải khởi động lại để đọc cấu hình mới; đóng/mở lại client để tạo lại kết nối.
+Không bật debug SMTP hoặc ghi credential/mật khẩu cấp lại vào log. Nếu định dạng đúng mà Gmail
+vẫn từ chối, kiểm tra đúng tài khoản gửi, App Password còn hiệu lực và chính sách tài khoản.
+[Bằng chứng kiểm tra SMTP thực tế](review/tv1/evidence/smtp-2026-12-06/verification.txt).
+
 Gmail cần tài khoản có 2-Step Verification và App Password nếu dùng kiểu xác thực này;
 tùy chính sách tài khoản, tùy chọn App Password có thể không xuất hiện.
 [Hướng dẫn Google](https://support.google.com/mail/answer/185833?hl=en),
 [Gmail SMTP](https://developers.google.com/workspace/gmail/imap/imap-smtp).
 Các thuộc tính TLS/timeout theo [Angus Mail SMTP](https://eclipse-ee4j.github.io/angus-mail/docs/api/org.eclipse.angus.mail/org/eclipse/angus/mail/smtp/package-summary.html).
 
-Kiểm thử tự động dùng SMTP fixture STARTTLS cục bộ cùng Jakarta Mail thật. Chưa có cấu hình
-tài khoản Gmail và người nhận thử nên chưa gửi thư tới nhà cung cấp bên ngoài.
+Kiểm thử tự động dùng SMTP fixture STARTTLS cục bộ cùng Jakarta Mail thật. Khi triển khai Phase 2
+ban đầu chưa có cấu hình Gmail thật. Ngày 06/12 đã kiểm tra kết nối STARTTLS và đăng nhập Gmail thành công
+sau khi sửa định dạng cấu hình; phép kiểm tra chỉ AUTH/QUIT, không gửi thư hoặc đặt lại mật khẩu.
+Việc nhận thư khôi phục ở Inbox/Spam cần xác nhận bằng thao tác của người dùng trên giao diện.
 SMTP chấp nhận thư không bảo đảm thư đã vào Inbox; phải kiểm tra Spam và có thể yêu cầu cấp lại
 nếu DB mất kết nối đúng thời điểm commit sau khi SMTP đã chấp nhận.
 
