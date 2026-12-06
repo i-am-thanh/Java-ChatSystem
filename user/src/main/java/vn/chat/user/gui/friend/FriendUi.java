@@ -90,8 +90,8 @@ public final class FriendUi {
     public static Icon chibi() {
         try {
             var image = ImageIO.read(FriendUi.class.getResource("/vn/chat/user/images/chatme-chibi.png"));
-            // Giữ ảnh gốc độ phân giải cao, cắt theo khung nhân vật rồi vẽ trực tiếp
-            // với nội suy bicubic ở đúng UI scale. getScaledInstance làm mềm ảnh 60px.
+            // Vẽ toàn bộ ảnh gốc, giữ tỉ lệ và căn giữa để không xén nhân vật.
+            // Nội suy trực tiếp từ ảnh độ phân giải cao giữ nét ở các UI scale.
             return new Icon() {
                 public int getIconWidth() { return 60; }
                 public int getIconHeight() { return 56; }
@@ -99,10 +99,13 @@ public final class FriendUi {
                     Graphics2D g = (Graphics2D) graphics.create();
                     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                     g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                    int sourceHeight = image.getHeight();
-                    int sourceWidth = (int) Math.round(sourceHeight * 60.0 / 56.0);
-                    int sourceX = Math.max(0, Math.min(image.getWidth() - sourceWidth, (image.getWidth() - sourceWidth) / 2 + 70));
-                    g.drawImage(image, x, y, x + 60, y + 56, sourceX, 0, sourceX + sourceWidth, sourceHeight, null);
+                    double scale = Math.min(getIconWidth() / (double) image.getWidth(),
+                            getIconHeight() / (double) image.getHeight());
+                    AffineTransform transform = AffineTransform.getTranslateInstance(
+                            x + (getIconWidth() - image.getWidth() * scale) / 2,
+                            y + (getIconHeight() - image.getHeight() * scale) / 2);
+                    transform.scale(scale, scale);
+                    g.drawImage(image, transform, null);
                     g.dispose();
                 }
             };

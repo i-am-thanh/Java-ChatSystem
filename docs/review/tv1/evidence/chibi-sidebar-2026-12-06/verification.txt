@@ -1,0 +1,25 @@
+Sidebar chibi rendering fix — 2026-12-06 (UTC+7)
+
+Cause: FriendUi.chibi cropped the middle of a wide source image into a 60x56 icon, removing part of the left character.
+Correction: draw the entire original image using a uniform contain scale and centered AffineTransform; retain bicubic interpolation and the existing 60x56 layout box.
+Only the FriendUi chibi paint code changed. Source image, MainFrame layout, handlers and protocol remain unchanged.
+
+Validation:
+Maven: ./mvnw.cmd -B -pl user -am package -o
+[INFO] Tests run: 64, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+Actual MainFrame/FlatLaf preview from the rebuilt standalone user JAR on Swing EDT.
+Mock preview data only; no server/database interaction in the rendering check.
+Rendered all three window sizes at 100% and 150%; validated icon bounds and full ChatMe label fit:
+PASS: 960x640 scale=1.0; icon and full ChatMe label fit brand card
+PASS: 1280x800 scale=1.0; icon and full ChatMe label fit brand card
+PASS: 1920x1080 scale=1.0; icon and full ChatMe label fit brand card
+PASS: 960x640 scale=1.5; icon and full ChatMe label fit brand card
+PASS: 1280x800 scale=1.5; icon and full ChatMe label fit brand card
+PASS: 1920x1080 scale=1.5; icon and full ChatMe label fit brand card
+
+Visually compared the previous cropped logo and corrected full image, including the 150% render.
+Selected before/after brand images and a full MainFrame image are in this folder.
+Standalone user JAR rebuilt; close and reopen the client to load the new rendering.
+User has not yet manually verified the updated application.
