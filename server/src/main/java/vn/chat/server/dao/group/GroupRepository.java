@@ -41,8 +41,8 @@ public final class GroupRepository {
     }
     public JsonObject event(Connection c,long group,long actor,Long target,String type,String content) throws SQLException {
         long id;OffsetDateTime time;
-        try(var s=c.prepareStatement("INSERT INTO group_events(conversation_id,actor_id,target_id,event_type,content,created_at) VALUES (?,?,?,?,?,clock_timestamp()) RETURNING id,created_at")){
-            s.setLong(1,group);s.setLong(2,actor);s.setObject(3,target);s.setString(4,type);s.setString(5,content);
+        try(var s=c.prepareStatement("INSERT INTO group_events(conversation_id,actor_id,target_id,event_type,content,created_at) VALUES (?,?,?,?,?,greatest(clock_timestamp(),(SELECT max(cleared_before)+interval '1 microsecond' FROM conversation_members WHERE conversation_id=?))) RETURNING id,created_at")){
+            s.setLong(1,group);s.setLong(2,actor);s.setObject(3,target);s.setString(4,type);s.setString(5,content);s.setLong(6,group);
             try(var r=s.executeQuery()){r.next();id=r.getLong(1);time=r.getObject(2,OffsetDateTime.class);}
         }
         execute(c,"UPDATE conversations SET updated_at=greatest(updated_at,?) WHERE id=?",time,group);

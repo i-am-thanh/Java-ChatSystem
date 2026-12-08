@@ -511,6 +511,48 @@ hoặc không phải GROUP; CONFLICT cho cursor hết hạn hoặc metadata khô
 Không phát event mới. GUI refresh theo thao tác hiện có; mạng ngoài EDT, kết quả chỉ
 áp dụng cho request/màn hình/phiên hiện hành. V2 không fallback mock khi lỗi.
 
+## 11. TV2 Phase 2 — U10 xóa/thu hồi/lịch sử (08/12/2026)
+
+Chỉ registerAuthenticated; actor từ session, ACTIVE và membership hiện tại mỗi lần gọi.
+Group Admin không được thu hồi tin của người khác; không cần còn bạn/không block để xóa.
+
+| Command | Payload | Response | Event sau commit |
+|---|---|---|---|
+| MESSAGE_DELETE_FOR_ME | `{conversationId,messageIds:[1..20 ID khác nhau]}` | `{conversationId,messageIds}` | MESSAGES_DELETED cùng payload, chỉ các phiên actor |
+| MESSAGE_RECALL | `{conversationId,messageIds:[1..20 ID khác nhau]}` | `{conversationId,messageIds}` | MESSAGE_RECALLED cùng payload, các phiên thành viên hiện tại |
+| CONVERSATION_CLEAR_HISTORY | `{conversationId,operationId:UUID}` | `{conversationId,operationId,clearedBefore:ISO-offset}` | HISTORY_CLEARED cùng payload, chỉ các phiên actor |
+
+Mỗi batch atomic: xác thực tất cả ID thuộc hội thoại và quyền tác giả (recall) rồi mới ghi;
+một ID lỗi hoặc response/event vượt frame 8192 ký tự làm rollback toàn batch. Xóa riêng
+INSERT message_deletions ON CONFLICT DO NOTHING; recall giữ recalled_at/recalled_by đầu tiên.
+Cho phép xóa/recall lại tin đã bị actor ẩn để retry an toàn; recall không có giới hạn tuổi tin.
+Lỗi INVALID_REQUEST (kiểu/ID/batch/UUID), NOT_FOUND (hội thoại/tin không tồn tại trong scope),
+FORBIDDEN (không là thành viên/không là tác giả), LOCKED_ACCOUNT/UNAUTHENTICATED;
+CONFLICT khi cùng operationId được dùng cho hội thoại khác. Không tự retry mutation.
+
+Clear yêu cầu migration cộng thêm `script/07_chat_clear_operations.sql` trên DB đã có,
+không chạy lại seed hay 00–90. Biên nhận PK(actor_id,operation_id) giữ bền qua reconnect/restart;
+không tự hết hạn. Trong transaction: khóa actor, conversation, membership; kiểm biên nhận.
+Nếu đã có, trả nguyên cutoff đầu tiên; nếu chưa, ghi clock_timestamp() vào biên nhận và
+nâng cleared_before bằng greatest. Gọi lại cùng operationId tuyệt đối không nâng cutoff.
+Client giữ operationId của lần xác nhận bị timeout để nút thử lại dùng lại; một lần xóa mới
+sau khi đã biết thành công dùng UUID mới. Sau khi đóng app, muốn retry request cũ phải giữ
+UUID cũ; không coi một thao tác mới với UUID mới là retry của thao tác cũ.
+
+Gửi tin và ghi group_event dùng thời gian lớn hơn mọi cleared_before của hội thoại ít nhất
+1 microsecond, cùng khóa conversation, để tin/sự kiện được tạo sau clear không bị ẩn kể cả
+đồng hồ trả cùng timestamp. Thứ tự khóa users tăng dần → conversation → membership/messages.
+Clear chỉ ẩn message/group_events trước hoặc bằng cutoff của actor, giữ receipts/dữ liệu bên khác.
+
+Giữ content gốc trong DB: SpamRepository của Thành đang đọc content làm evidenceMessage.
+Không đổi nghiệp vụ/quyền spam. Ngoại lệ evidence Admin này không phải API lịch sử chat.
+Lịch sử/pending/preview dùng placeholder khi recalled_at khác null; event recall không có
+content. Packet đã đọc/ghi trước commit có thể đang trên đường truyền: client dùng event
+để hủy snapshot đang tải, xóa toàn bộ lịch sử RAM của scope và tải lại, không ghép trang cũ.
+Inbox runtime cũng loại tin bị xóa/clear và thay tin recall bằng placeholder; không tự đánh READ.
+Khi mất event, mở lại/refresh hội thoại phải đọc lại toàn bộ phần lịch sử đã tải, không chỉ trang mới nhất.
+U10 tìm kiếm chưa triển khai; đóng/vô hiệu kết quả UI cũ khi mutation, không giữ kết quả mẫu.
+
 ## TV1 Phase 2 — U03 và trạng thái online/offline (05/12/2026)
 
 Đặc tả trước khi triển khai; phạm vi Vy, không thay contract chat/nhóm/U12.

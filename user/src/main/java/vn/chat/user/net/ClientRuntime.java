@@ -39,7 +39,7 @@ public final class ClientRuntime {
             connection=connected;
             connection.addEventListener(event->{if(active==this&&!closed){
                 if(event.name().equals("ACCOUNT_LOCKED"))endSession(this,"ACCOUNT_LOCKED");
-                else if(event.name().equals("NEW_MESSAGE")||event.name().equals("RECEIPT_UPDATED"))delivery.event(event);
+                else if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name()))delivery.event(event);
                 else emitPacket(this,event); // Social/account events must not wait behind a backlog sweep.
             }});
             heartbeat=new ClientHeartbeat(connection,()->{

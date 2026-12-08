@@ -12,6 +12,27 @@ import java.util.*;
 public final class RemoteChatData {
     private final Object session=ClientRuntime.sessionToken();
     private volatile Map<Long,JsonObject> conversations=Map.of();
+    private final java.util.concurrent.ConcurrentMap<Long,String> clearOperations=new java.util.concurrent.ConcurrentHashMap<>();
+    public void observeMutation(JsonObject payload){
+        if(payload.has("operationId"))clearOperations.remove(payload.get("conversationId").getAsLong(),payload.get("operationId").getAsString());
+    }
+    public JsonObject mutate(String command,long conversation,long actor,Collection<Long> ids){
+        actor(actor);JsonObject p=data("conversationId",conversation);
+        if(command.equals("CONVERSATION_CLEAR_HISTORY"))p.addProperty("operationId",clearOperations.computeIfAbsent(conversation,k->UUID.randomUUID().toString()));
+        else{if(ids.isEmpty()||ids.size()>20)throw new IllegalArgumentException("Chọn từ 1 đến 20 tin.");JsonArray array=new JsonArray();ids.forEach(array::add);p.add("messageIds",array);}
+        JsonObject result=call(command,p);
+        if(command.equals("CONVERSATION_CLEAR_HISTORY"))clearOperations.remove(conversation,p.get("operationId").getAsString());
+        return result;
+    }
+    /** Authoritative reload of the entire window already loaded by the UI, not a merge with stale rows. */
+    public HistoryPage loadedHistory(long conversation,long actor,int count){
+        List<ThreadMessage> result=new ArrayList<>();String cursor=null;Set<String> seen=new HashSet<>();
+        do{var page=history(conversation,actor,cursor);result.addAll(page.messages());cursor=page.nextCursor();
+            if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor không tiến.");
+        }while(cursor!=null&&result.size()<count);
+        result.sort(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id));
+        return new HistoryPage(List.copyOf(result),cursor);
+    }
     public record HistoryPage(List<ThreadMessage> messages,String nextCursor) {}
     public record GroupSnapshot(GroupInfo info,List<GroupEvent> events) {}
     private JsonObject call(String command,JsonObject data){return ClientRuntime.callForSession(session,command,data);}

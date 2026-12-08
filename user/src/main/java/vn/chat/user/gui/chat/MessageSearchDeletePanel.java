@@ -415,11 +415,16 @@ public class MessageSearchDeletePanel {
 
     /** Hộp xác nhận chỉ có nút đóng/quay lại; nút xác nhận chưa gắn xử lý dữ liệu. */
     public void showConfirmation(Component anchor, Confirmation kind, String conversation, String excerpt) {
+        showConfirmation(anchor,kind,conversation,excerpt,null,()->{});
+    }
+    public void showConfirmation(Component anchor,Confirmation kind,String conversation,String excerpt,
+                                 java.util.function.Supplier<java.util.concurrent.CompletableFuture<com.google.gson.JsonObject>> mutation,Runnable success){
         Window owner = SwingUtilities.getWindowAncestor(anchor);
         boolean recall = kind == Confirmation.RECALL, clear = kind == Confirmation.CLEAR_HISTORY;
         String title = clear ? "Xóa toàn bộ lịch sử?" : recall ? "Thu hồi tin nhắn?" : "Xóa tin nhắn phía tôi?";
         String action = clear ? "Xóa toàn bộ" : recall ? "Thu hồi" : "Xóa phía tôi";
         JDialog dialog = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.getRootPane().putClientProperty("u10.mutation",true);
         dialog.setUndecorated(true); dialog.setBackground(new Color(0, 0, 0, 0));
         ChatStyles.RoundedPanel panel = new ChatStyles.RoundedPanel(new BorderLayout(0, 18), ChatStyles.WHITE, true, 28);
         panel.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
@@ -449,6 +454,14 @@ public class MessageSearchDeletePanel {
         JButton back = ChatStyles.button("Quay lại", false); back.setForeground(ChatStyles.TEXT);
         back.addActionListener(event -> dialog.dispose());
         JButton confirm = ChatStyles.button(action, true);
+        confirm.setEnabled(mutation!=null);
+        confirm.addActionListener(event->{
+            confirm.setEnabled(false);
+            try{mutation.get().whenComplete((result,error)->SwingUtilities.invokeLater(()->{
+                if(error==null){success.run();dialog.dispose();}
+                else if(dialog.isDisplayable()){Throwable cause=error;while(cause.getCause()!=null)cause=cause.getCause();description.setText(cause.getMessage());description.setForeground(ChatStyles.ERROR);confirm.setText("Thử lại");confirm.setEnabled(true);}
+            }));}catch(RuntimeException error){description.setText(error.getMessage());confirm.setEnabled(true);}
+        });
         if (!recall) { confirm.setBackground(ChatStyles.ERROR); confirm.setForeground(ChatStyles.WHITE); }
         GridBagConstraints constraints = new GridBagConstraints(); constraints.fill = GridBagConstraints.BOTH;
         constraints.weightx = 1; constraints.gridx = 0; constraints.insets = new Insets(0, 0, 0, 16); actions.add(back, constraints);

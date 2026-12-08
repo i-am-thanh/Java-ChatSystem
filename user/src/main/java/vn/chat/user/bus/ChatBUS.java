@@ -42,6 +42,11 @@ public class ChatBUS {
                                 boolean recalled, LocalDateTime createdAt, List<ReceiptDetail> receipts) {}
 
     public boolean isRemote(){return remote!=null;}
+    public void observeMutation(com.google.gson.JsonObject payload){if(remote!=null)remote.observeMutation(payload);}
+    public vn.chat.user.net.RemoteChatData.HistoryPage reloadWindow(long conversation,long viewer,int count){return remote.loadedHistory(conversation,viewer,count);}
+    public com.google.gson.JsonObject mutate(String command,long conversation,long viewer,java.util.Collection<Long> ids){
+        if(remote==null)throw new UnsupportedOperationException("Mutation U10 cần server V2.");return remote.mutate(command,conversation,viewer,ids);
+    }
     public vn.chat.user.net.RemoteChatData.HistoryPage getLatestPage(long conversation,long viewer,java.util.Set<Long> knownIds){return remote.latest(conversation,viewer,knownIds);}
     public vn.chat.user.net.RemoteChatData.HistoryPage getHistoryPage(long conversation,long viewer,String cursor){if(remote==null)throw new IllegalStateException("Chỉ dùng cho V2.");return remote.history(conversation,viewer,cursor);}
 

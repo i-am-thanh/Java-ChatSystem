@@ -18,6 +18,8 @@ public final class ChatDeliveryController implements AutoCloseable {
     private final Map<String,JsonObject> receipts=new LinkedHashMap<>();
     private volatile boolean closed,started,paused;
     private long userId;
+    private final Set<Long> deleted=new HashSet<>(),recalled=new HashSet<>();
+    private final Map<Long,java.time.Instant> cleared=new HashMap<>();
     private final Set<CompletableFuture<JsonObject>> operations=ConcurrentHashMap.newKeySet();
     public ChatDeliveryController(Exchange exchange,Consumer<ServerConnection.Event> notify){this.exchange=exchange;this.notify=notify;}
     public synchronized void start(long userId){
@@ -25,10 +27,25 @@ public final class ChatDeliveryController implements AutoCloseable {
         worker.scheduleWithFixedDelay(this::syncSafely,0,10,TimeUnit.SECONDS);
     }
     public void event(ServerConnection.Event event){
+        if(Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){
+            if(closed)return;
+            synchronized(inbox){
+                if(event.name().equals("HISTORY_CLEARED")){
+                    long conversation=event.payload().get("conversationId").getAsLong();
+                    var cutoff=java.time.OffsetDateTime.parse(event.payload().get("clearedBefore").getAsString()).toInstant();
+                    cleared.merge(conversation,cutoff,(a,b)->a.isAfter(b)?a:b);
+                    inbox.values().removeIf(m->hidden(m));
+                }else for(var v:event.payload().getAsJsonArray("messageIds")){
+                    long id=v.getAsLong();
+                    if(event.name().equals("MESSAGES_DELETED")){deleted.add(id);inbox.remove(id);}
+                    else{recalled.add(id);if(inbox.containsKey(id))redact(inbox.get(id));}
+                }
+            }
+            notify.accept(event);return;
+        }
         submit(()->{
             if(event.name().equals("NEW_MESSAGE")){
-                JsonObject message=event.payload().getAsJsonObject("message");accept(message);
-                if(started)ack(message);
+                JsonObject message=event.payload().getAsJsonObject("message");if(accept(message)&&started)ack(message);
             }else{
                 if(event.name().equals("RECEIPT_UPDATED"))rememberReceipts(event.payload());
                 notify.accept(event);
@@ -49,21 +66,31 @@ public final class ChatDeliveryController implements AutoCloseable {
                 if(cursor!=null)p.addProperty("cursor",cursor);
                 JsonObject page=exchange.call("MESSAGE_LIST",p);if(closed)return;
                 for(var item:page.getAsJsonArray("messages")){
-                    if(closed)return;JsonObject message=item.getAsJsonObject();accept(message);ack(message);
+                    if(closed)return;JsonObject message=item.getAsJsonObject();if(accept(message))ack(message);
                 }
                 var next=page.get("nextCursor");cursor=next==null||next.isJsonNull()?null:next.getAsString();
                 if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor đồng bộ không tiến triển.");
             }while(cursor!=null&&!closed);
         }
     }
-    private void accept(JsonObject message){
-        if(closed)return;long id=message.get("id").getAsLong();boolean fresh;
+    private boolean hidden(JsonObject m){
+        var cutoff=cleared.get(m.get("conversationId").getAsLong());
+        return deleted.contains(m.get("id").getAsLong())||cutoff!=null&&!java.time.OffsetDateTime.parse(m.get("createdAt").getAsString()).toInstant().isAfter(cutoff);
+    }
+    private static void redact(JsonObject m){m.addProperty("recalled",true);m.addProperty("content","Tin nhắn đã được thu hồi");}
+    private boolean accept(JsonObject source){
+        if(closed)return false;JsonObject message=source.deepCopy();long id=message.get("id").getAsLong();boolean fresh;
         synchronized(inbox){
+            if(hidden(message))return false;
+            if(message.has("recalled")&&message.get("recalled").getAsBoolean())recalled.add(id);
+            if(recalled.contains(id))redact(message);
             fresh=!inbox.containsKey(id);
             if(fresh&&inbox.size()>=10000){paused=true;throw new IllegalStateException("Inbox đầy; cần xử lý trước khi tiếp nhận thêm tin.");}
-            if(fresh)inbox.put(id,message.deepCopy());
+            inbox.put(id,message.deepCopy());
+            // Enqueue NEW_MESSAGE before a concurrent recall/delete can enqueue its tombstone.
+            if(fresh){JsonObject payload=new JsonObject();payload.add("message",message.deepCopy());notify.accept(new ServerConnection.Event("NEW_MESSAGE",payload));}
         }
-        if(fresh){JsonObject payload=new JsonObject();payload.add("message",message.deepCopy());notify.accept(new ServerConnection.Event("NEW_MESSAGE",payload));}
+        return true;
     }
     private void ack(JsonObject message){
         if(closed||!started||message.get("senderId").getAsLong()==userId)return;

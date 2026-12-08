@@ -14,8 +14,8 @@ public final class MessageRepository {
     public record Inserted(long id, OffsetDateTime createdAt) { }
     public Inserted insert(Connection c,long conversation,long sender,String content,List<Long> members) throws SQLException {
         Inserted message;
-        try(var s=c.prepareStatement("INSERT INTO messages(conversation_id,sender_id,content,created_at) VALUES (?,?,?,clock_timestamp()) RETURNING id,created_at")) {
-            s.setLong(1,conversation);s.setLong(2,sender);s.setString(3,content);
+        try(var s=c.prepareStatement("INSERT INTO messages(conversation_id,sender_id,content,created_at) VALUES (?,?,?,greatest(clock_timestamp(),(SELECT max(cleared_before)+interval '1 microsecond' FROM conversation_members WHERE conversation_id=?))) RETURNING id,created_at")) {
+            s.setLong(1,conversation);s.setLong(2,sender);s.setString(3,content);s.setLong(4,conversation);
             try(var r=s.executeQuery()){r.next();message=new Inserted(r.getLong(1),r.getObject(2,OffsetDateTime.class));}
         }
         try(var s=c.prepareStatement("INSERT INTO message_receipts(message_id,recipient_id) VALUES (?,?)")) {

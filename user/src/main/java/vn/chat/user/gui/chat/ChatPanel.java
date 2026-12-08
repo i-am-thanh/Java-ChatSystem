@@ -98,6 +98,8 @@ public class ChatPanel extends JPanel {
     private AutoCloseable packetSubscription, stateSubscription;
     private int lifecycle;
     private boolean refreshAgain, sending, loadingOlder;
+    private long contentRevision;
+    private int reloadCount=20;
     private boolean historyStarted;
     private String historyCursor;
     private final Map<Long,ThreadMessage> history = new HashMap<>();
@@ -410,7 +412,12 @@ public class ChatPanel extends JPanel {
                 .map(message -> (message.senderId() == viewerId ? "Bạn: " : message.senderName() + ": ") + message.content())
                 .collect(java.util.stream.Collectors.joining("\n"));
         doLayout();
-        searchUI.showConfirmation(content, kind, selected == null ? "" : selected.title(), excerpt);
+        if(remote){
+            if(selectedId==null)return;long id=selectedId;var ids=List.copyOf(selectedMessageIds);
+            String command=kind==MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY?"CONVERSATION_CLEAR_HISTORY":kind==MessageSearchDeletePanel.Confirmation.RECALL?"MESSAGE_RECALL":"MESSAGE_DELETE_FOR_ME";
+            searchUI.showConfirmation(content,kind,selected==null?"":selected.title(),excerpt,
+                    ()->java.util.concurrent.CompletableFuture.supplyAsync(()->chatBUS.mutate(command,id,viewerId,ids)),this::invalidateContent);
+        }else searchUI.showConfirmation(content, kind, selected == null ? "" : selected.title(), excerpt);
     }
 
     private void showDirectPicker() {
@@ -551,7 +558,7 @@ public class ChatPanel extends JPanel {
         }
         if (selectedId != null) drafts.put(selectedId, composer.getText());
         selectedId = id;
-        history.clear(); historyStarted=false; historyCursor=null; older.setVisible(false);
+        contentRevision++;reloadCount=20;loadingOlder=false;history.clear(); historyStarted=false; historyCursor=null; older.setVisible(false);
         sendError = "";
         displayedMessages = List.of();
         displayedEvents = List.of();
@@ -615,6 +622,14 @@ public class ChatPanel extends JPanel {
         }
     }
 
+    private void invalidateContent(){
+        contentRevision++;reloadCount=Math.max(reloadCount,history.size());history.clear();historyStarted=false;historyCursor=null;
+        displayedMessages=List.of();displayedEvents=List.of();loadingOlder=false;allItems=List.of();filterConversations();
+        closeSearchPanel();clearMessageSelection();renderMessages(List.of(),false);
+        for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&Boolean.TRUE.equals(dialog.getRootPane().getClientProperty("u10.mutation")))dialog.dispose();
+        refresh(true,false);
+    }
+
     private record RemoteView(List<ConversationItem> items,
                               vn.chat.user.net.RemoteChatData.HistoryPage page,
                               List<GroupEvent> events) {}
@@ -626,17 +641,19 @@ public class ChatPanel extends JPanel {
         int epoch = lifecycle;
         Long id = selectedId;
         boolean atEnd = isAtEnd();
-        Set<Long> knownIds = Set.copyOf(history.keySet());
+        long revision=contentRevision;
+        int count=Math.max(reloadCount,Math.max(20,history.size()));
         ChatTasks.run(() -> {
             var items = chatBUS.getConversationItems(viewerId);
             var chosen = items.stream().filter(c -> Objects.equals(c.id(), id)).findFirst().orElse(null);
-            var page = chosen == null ? null : chatBUS.getLatestPage(id, viewerId, knownIds);
+            var page = chosen == null ? null : chatBUS.reloadWindow(id, viewerId, count);
             var events = chosen != null && chosen.type() == ConversationType.GROUP
                     ? groupBUS.getGroupEvents(id, viewerId) : List.<GroupEvent>of();
             return new RemoteView(items, page, events);
         }, view -> {
             if (epoch != lifecycle) return;
             refreshing = false;
+            if(revision!=contentRevision){refreshAgain=true;finishRefresh();return;}
             serverError.setText("");
             serverError.setVisible(false);
             allItems = view.items();
@@ -663,7 +680,7 @@ public class ChatPanel extends JPanel {
             }
             ((CardLayout) content.getLayout()).show(content, "THREAD");
             if (!selected.equals(renderedHeader)) { renderHeader(selected); renderedHeader = selected; }
-            if (!historyStarted) { historyCursor = view.page().nextCursor(); historyStarted = true; }
+            history.clear();historyCursor=view.page().nextCursor();historyStarted=true;reloadCount=20;
             for (var message : view.page().messages()) history.put(message.id(), message);
             var receipts = vn.chat.user.net.ClientRuntime.chatReceipts();
             history.replaceAll((key, message) -> message.senderId() == viewerId
@@ -682,6 +699,7 @@ public class ChatPanel extends JPanel {
         }, error -> {
             if (epoch != lifecycle) return;
             refreshing = false;
+            if(revision!=contentRevision){refreshAgain=true;finishRefresh();return;}
             refreshAgain = false;
             if (error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure failure
                     && (failure.code().equals("FORBIDDEN") || failure.code().equals("NOT_FOUND"))) {
@@ -744,21 +762,25 @@ public class ChatPanel extends JPanel {
         if (loadingOlder || selectedId == null || historyCursor == null) return;
         long id = selectedId;
         String cursor = historyCursor;
+        long revision=contentRevision;
         int epoch = lifecycle;
         loadingOlder = true;
         older.setEnabled(false);
         ChatTasks.run(() -> chatBUS.getHistoryPage(id, viewerId, cursor), page -> {
             if (epoch != lifecycle) return;
+            if(revision!=contentRevision)return;
             loadingOlder = false;
             if (!Objects.equals(id, selectedId)) return;
             historyCursor = page.nextCursor();
             for (var message : page.messages()) history.put(message.id(), message);
+            contentRevision++;reloadCount=Math.max(reloadCount,history.size());
             displayedMessages = sortedHistory();
             older.setVisible(historyCursor != null);
             older.setEnabled(true);
             renderMessages(displayedMessages, false);
         }, error -> {
             if (epoch != lifecycle) return;
+            if(revision!=contentRevision)return;
             loadingOlder = false;
             older.setEnabled(true);
             // Cursor scope/expiry is a server error, never a reason to use local mock data.
@@ -857,6 +879,7 @@ public class ChatPanel extends JPanel {
                 JPopupMenu groupMenu = ChatStyles.groupPopup();
                 ChatStyles.groupMenuItem(groupMenu, "Quản lý nhóm", "u11-members", false,
                         () -> openGroupManagement(item.id()));
+                ChatStyles.groupMenuItem(groupMenu,"Xóa lịch sử phía tôi","u09-clear",false,()->showMessageConfirmation(MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY));
                 ChatStyles.groupMenuItem(groupMenu, "Làm mới", null, false, () -> refresh(true, false));
                 ChatStyles.showGroupPopup(groupMenu, more);
                 return;
@@ -867,12 +890,12 @@ public class ChatPanel extends JPanel {
             ChatStyles.groupMenuItem(menu, "Xóa lịch sử phía tôi", "u09-clear", false,
                     () -> {
                         closeSearchPanel(); doLayout();
-                        searchUI.showConfirmation(content, MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY, item.title(), "");
+                        showMessageConfirmation(MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY);
                     });
             unavailableItem(menu, "Hủy kết bạn", "u09-person", false);
             unavailableItem(menu, "Chặn", "u09-block", false);
             ChatStyles.groupMenuItem(menu, "Báo spam", "u09-spam", true, () -> openSpamForm(null));
-            if(remote)for(Component c:menu.getComponents())if(c instanceof JMenuItem i)i.setEnabled(false);
+            if(remote)for(Component c:menu.getComponents())if(c instanceof JMenuItem i&&!i.getText().equals("Xóa lịch sử phía tôi"))i.setEnabled(false);
             ChatStyles.showGroupPopup(menu, more);
         });
         actions.add(search);
@@ -1078,7 +1101,7 @@ public class ChatPanel extends JPanel {
         JMenuItem copy = ChatStyles.groupMenuItem(messageMenu, "Sao chép", null, false,
                 () -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message.content()), null));
         copy.setEnabled(!message.recalled());
-        if(remote)for(Component c:messageMenu.getComponents())if(c instanceof JMenuItem i && !java.util.Set.of("Thông tin tin nhắn","Sao chép").contains(i.getText()))i.setEnabled(false);
+        if(remote)for(Component c:messageMenu.getComponents())if(c instanceof JMenuItem i && !java.util.Set.of("Thông tin tin nhắn","Sao chép","Chọn tin nhắn","Xóa phía tôi","Thu hồi").contains(i.getText()))i.setEnabled(false);
         text.setComponentPopupMenu(messageMenu);
         bubble.setComponentPopupMenu(messageMenu);
         text.setSize(new Dimension(width - 24, Integer.MAX_VALUE));
@@ -1314,7 +1337,7 @@ public class ChatPanel extends JPanel {
     @Override public void addNotify() {
         super.addNotify();
         refreshTimer.start();
-        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
+        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
     }
 
     @Override public void removeNotify() {
