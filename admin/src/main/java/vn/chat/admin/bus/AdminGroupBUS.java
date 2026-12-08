@@ -93,6 +93,15 @@ public class AdminGroupBUS {
     private final AdminGroupDAO adminGroupDAO = new AdminGroupDAO();
     private final Collator collator = Collator.getInstance(new Locale("vi", "VN"));
 
+    public record Detail(GroupSummary group,List<GroupMember> members) {}
+    public boolean isRemote(){return adminGroupDAO.isRemote();}
+    public boolean currentSession(){return adminGroupDAO.currentSession();}
+    public Detail detail(long id,String query,boolean admins){
+        if(isRemote())return adminGroupDAO.detailRemote(id,query,admins);
+        var group=getGroup(id).orElseThrow(()->new IllegalArgumentException("Không tìm thấy nhóm."));
+        return new Detail(new GroupSummary(group,getMembers(id,"",false).size(),getMembers(id,"",true).size()),getMembers(id,query,admins));
+    }
+
     public List<Conversation> getAllGroups() {
         return adminGroupDAO.findAllGroups();
     }
@@ -103,6 +112,7 @@ public class AdminGroupBUS {
 
     /** ADM-03.01 - 03.02: lọc theo tên nhóm (không phân biệt dấu, hoa thường) và sắp xếp. */
     public List<GroupSummary> searchGroups(String nameKeyword, GroupSort sort) {
+        if(isRemote())return adminGroupDAO.searchRemote(nameKeyword,sort);
         String kw = AdminUi.normalize(nameKeyword);
         Comparator<GroupSummary> byName = (a, b) -> collator.compare(nullToEmpty(a.getGroup().getName()),
                 nullToEmpty(b.getGroup().getName()));
@@ -140,6 +150,7 @@ public class AdminGroupBUS {
      * Admin đứng trước, sau đó theo họ tên.
      */
     public List<GroupMember> getMembers(long groupId, String keyword, boolean adminsOnly) {
+        if(isRemote())return detail(groupId,keyword,adminsOnly).members();
         String kw = AdminUi.normalize(keyword);
         List<GroupMember> result = new ArrayList<>();
         for (ConversationMember m : adminGroupDAO.findActiveMembers(groupId)) {

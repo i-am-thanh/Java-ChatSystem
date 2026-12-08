@@ -474,6 +474,43 @@ Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` v
 ### U12 — Gợi ý tin nhắn AI (`LlmService`)
 - `LLM_REWRITE` *(Authenticated)*: `{draft, tone?: POLITE|FRIENDLY|CONCISE}` → `{suggestion, tone, mode: LIVE_API|FALLBACK_NO_API_KEY, provider}`. API key đọc từ `config.properties` (`llm.apiKey`).
 
+## 10. TV2 Phase 2 — A03 chỉ đọc (08/12/2026)
+
+Hai lệnh dưới đây chỉ đăng ký bằng `registerAdmin`; service kiểm tra lại tài khoản
+ACTIVE và vai trò hệ thống ADMIN trong PostgreSQL mỗi request. GroupRole.ADMIN không
+cấp quyền này. Không nhận actorId/role từ payload và không trả nội dung chat.
+
+| Command | Payload | Response |
+|---|---|---|
+| ADMIN_GROUP_LIST | `{query?:string,sort?:CREATED_NEWEST|CREATED_OLDEST|NAME_AZ|NAME_ZA,cursor?:string,limit?:number}` | `{groups:AG[],total:number,nextCursor:string|null}` |
+| ADMIN_GROUP_DETAIL | `{groupId:number,query?:string,adminsOnly?:boolean,cursor?:string,limit?:number}` | `{group:AG,members:AM[],total:number,nextCursor:string|null}` |
+
+AG = `{id,name,createdAt,encrypted,memberCount,adminCount}`; AM =
+`{id,fullName,username,role:ADMIN|MEMBER,status:ACTIVE|LOCKED}`. Ngày giờ ISO có múi giờ.
+Chỉ truy vấn GROUP; count lấy membership `left_at IS NULL`, kể cả account LOCKED.
+Count trong AG luôn là tổng hiện tại, không bị bộ lọc tên/tab thu hẹp; total là số
+kết quả sau lọc. A03 không có mutation hoặc quyền đọc tin nhắn.
+
+Query tối đa 200 ký tự, trim, tìm chuỗi con literal, bỏ dấu/hoa thường (đ/Đ thành d), tương thích GUI V1.
+Danh sách lọc/sắp xếp toàn bộ tại server trước phân trang: tên dùng Collator vi-VN;
+ngày tạo mặc định mới nhất hoặc cũ nhất; mọi kiểu đều dùng ID tăng dần làm tiêu chí phụ.
+Thành viên lọc theo fullName/username, tab adminsOnly chỉ ADMIN; ADMIN trước MEMBER,
+sau đó tên vi-VN và ID tăng dần. Không có bộ lọc hoặc kiểu sort mới ngoài GUI hiện có.
+
+Trang đầu tạo snapshot metadata trong transaction REPEATABLE READ; cursor opaque có
+TTL 5 phút, ràng buộc user/connection/command và toàn bộ query/sort/groupId/adminsOnly.
+Trang tiếp theo giữ bộ lọc, có thể đổi limit. Mỗi request vẫn kiểm tra lại System Admin.
+Refresh bắt đầu snapshot mới; snapshot cũ không biểu diễn thay đổi DB sau trang đầu.
+limit mặc định 15, từ 1 đến 50. Ngân sách tính cả envelope response 8192 ký tự: giảm số
+item khi cần, không cắt dữ liệu. Một item không vừa trả CONFLICT; không tạo trang rỗng
+còn cursor hoặc âm thầm bỏ item. Cursor hết hạn/bị thu hồi cache trả CONFLICT để tải lại.
+
+Lỗi: UNAUTHENTICATED/FORBIDDEN/LOCKED_ACCOUNT theo phiên và tài khoản; INVALID_REQUEST
+cho field sai kiểu/giới hạn/sort/cursor sai phạm vi; NOT_FOUND cho groupId không tồn tại
+hoặc không phải GROUP; CONFLICT cho cursor hết hạn hoặc metadata không vừa frame.
+Không phát event mới. GUI refresh theo thao tác hiện có; mạng ngoài EDT, kết quả chỉ
+áp dụng cho request/màn hình/phiên hiện hành. V2 không fallback mock khi lỗi.
+
 ## TV1 Phase 2 — U03 và trạng thái online/offline (05/12/2026)
 
 Đặc tả trước khi triển khai; phạm vi Vy, không thay contract chat/nhóm/U12.

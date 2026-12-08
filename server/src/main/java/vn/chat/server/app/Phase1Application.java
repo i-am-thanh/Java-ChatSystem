@@ -53,6 +53,7 @@ public final class Phase1Application {
         dispatcher.registerPublic(Commands.FORGOT_PASSWORD,safe((ctx,req)->Packet.ok(req.id(),passwordReset.reset(ctx,req.payload()))));
         // --- TV2: Hội thoại, lịch sử tin nhắn, gửi tin realtime, receipt nhận/đọc ---
         vn.chat.server.handler.chat.ChatReadService.register(dispatcher);
+        vn.chat.server.handler.group.AdminGroupService.register(dispatcher, login);
         var messages = new vn.chat.server.handler.chat.MessageSendService(chatEvents);
         dispatcher.registerAuthenticated(Commands.MESSAGE_SEND, messages::handle);
         var receipts = new vn.chat.server.handler.chat.ReceiptService(chatEvents);

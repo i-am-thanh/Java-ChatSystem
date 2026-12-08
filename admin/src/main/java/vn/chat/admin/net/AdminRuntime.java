@@ -220,7 +220,18 @@ public final class AdminRuntime {
 
     /** Gửi một request và chờ phản hồi; lỗi được đổi thành RemoteFailure kèm thông báo tiếng Việt của server. */
     public static JsonObject call(String command, JsonObject payload) {
-        ServerConnection conn = connection;
+        return call(connection,command,payload);
+    }
+
+    /** Pins multi-page A03 reads to the login that created the screen. */
+    public static Object sessionToken(){return connection;}
+    public static boolean isCurrentSession(Object token){return token!=null&&connection==token;}
+    public static JsonObject callForSession(Object token,String command,JsonObject payload){
+        if(javax.swing.SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Mạng A03 phải chạy ngoài EDT.");
+        if(!isCurrentSession(token))throw new RemoteFailure("NETWORK","Phiên đăng nhập đã thay đổi.");
+        return call((ServerConnection)token,command,payload);
+    }
+    private static JsonObject call(ServerConnection conn,String command,JsonObject payload){
         if (conn == null || !conn.isOpen()) {
             throw new RemoteFailure("NETWORK", "Mất kết nối tới server. Vui lòng đăng nhập lại.");
         }

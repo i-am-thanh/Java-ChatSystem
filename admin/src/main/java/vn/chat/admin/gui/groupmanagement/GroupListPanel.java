@@ -37,6 +37,7 @@ public class GroupListPanel extends JPanel {
 
     private final AdminGroupBUS groupBUS = new AdminGroupBUS();
     private final CardLayout pages = new CardLayout();
+    private long listRequest,memberRequest,lifecycle;
 
     // Trang danh sách
     private JTextField txtSearch;
@@ -174,7 +175,21 @@ public class GroupListPanel extends JPanel {
     /** ADM-03.01 - 03.02: đọc lại danh sách theo ô tìm kiếm và kiểu sắp xếp. */
     private void loadGroups() {
         if (cboSort == null) return;
+        if(groupBUS.isRemote()){
+            String query=txtSearch.getText();GroupSort sort=(GroupSort)cboSort.getSelectedItem();
+            long request=++listRequest,epoch=lifecycle;memberRequest++;
+            groups=List.of();groupModel.setRowCount(0);lblCount.setText("Đang tải nhóm…");lblCount.setToolTipText(null);
+            background(()->groupBUS.searchGroups(query,sort),result->{
+                if(request!=listRequest||epoch!=lifecycle||!isDisplayable()||!groupBUS.currentSession())return;
+                groups=result;renderGroups();
+            },error->{if(request==listRequest&&epoch==lifecycle&&isDisplayable()){lblCount.setText("Lỗi tải nhóm");lblCount.setToolTipText(error.getMessage());}});
+            return;
+        }
         groups = groupBUS.searchGroups(txtSearch.getText(), (GroupSort) cboSort.getSelectedItem());
+        renderGroups();
+    }
+
+    private void renderGroups(){
         groupModel.setRowCount(0);
         for (GroupSummary s : groups) {
             Conversation g = s.getGroup();
@@ -198,6 +213,7 @@ public class GroupListPanel extends JPanel {
         back.setIcon(new LineIcon(LineIcon.Kind.ARROW_LEFT, AdminUi.ACCENT, 16));
         back.setIconTextGap(8); back.setBorder(new EmptyBorder(0, 0, 0, 0));
         back.addActionListener(event -> {
+            currentGroup=null;
             loadGroups();
             pages.show(this, "LIST");
         });
@@ -260,7 +276,8 @@ public class GroupListPanel extends JPanel {
 
     /** Mở trang chi tiết của một nhóm (tab Thành viên). */
     private void openDetail(Conversation group) {
-        currentGroup = groupBUS.getGroup(group.getId()).orElse(group);
+        listRequest++;
+        currentGroup = groupBUS.isRemote()?group:groupBUS.getGroup(group.getId()).orElse(group);
         lblGroupName.setText(currentGroup.getName());
         LocalDateTime created = currentGroup.getCreatedAt();
         lblCreated.setText(created == null ? "Ngày tạo: -" : "Ngày tạo: " + created.format(DATE) + " · " + created.format(TIME));
@@ -274,12 +291,30 @@ public class GroupListPanel extends JPanel {
     private void loadMembers() {
         if (currentGroup == null) return;
         long id = currentGroup.getId();
+        if(groupBUS.isRemote()){
+            String query=txtMemberSearch.getText();boolean admins=detailTabs.getSelectedIndex()==1;
+            long request=++memberRequest,epoch=lifecycle;memberModel.setRowCount(0);lblMemberCount.setText("Đang tải…");
+            background(()->groupBUS.detail(id,query,admins),detail->{
+                if(request!=memberRequest||epoch!=lifecycle||currentGroup==null||currentGroup.getId()!=id||!isDisplayable()||!groupBUS.currentSession())return;
+                currentGroup=detail.group().getGroup();lblGroupName.setText(currentGroup.getName());
+                LocalDateTime created=currentGroup.getCreatedAt();lblCreated.setText(created==null?"Ngày tạo: -":"Ngày tạo: "+created.format(DATE)+" · "+created.format(TIME));
+                detailTabs.setLabel(0,"Thành viên ("+detail.group().getMemberCount()+")");
+                detailTabs.setLabel(1,"Admin ("+detail.group().getAdminCount()+")");
+                lblMemberCount.setText(detail.group().getMemberCount()+" thành viên");lblMemberCount.setToolTipText(null);
+                renderMembers(detail.members());
+            },error->{if(request==memberRequest&&epoch==lifecycle&&isDisplayable()){lblMemberCount.setText("Lỗi tải thành viên");lblMemberCount.setToolTipText(error.getMessage());}});
+            return;
+        }
         int memberCount = groupBUS.getMembers(id, "", false).size();
         int adminCount = groupBUS.getMembers(id, "", true).size();
         detailTabs.setLabel(0, "Thành viên (" + memberCount + ")");
         detailTabs.setLabel(1, "Admin (" + adminCount + ")");
         lblMemberCount.setText(memberCount + " thành viên");
         List<GroupMember> members = groupBUS.getMembers(id, txtMemberSearch.getText(), detailTabs.getSelectedIndex() == 1);
+        renderMembers(members);
+    }
+
+    private void renderMembers(List<GroupMember> members){
         memberModel.setRowCount(0);
         for (GroupMember m : members) {
             memberModel.addRow(new Object[]{m.getUser().getFullName(), m.getUser().getUsername(),
@@ -287,6 +322,15 @@ public class GroupListPanel extends JPanel {
         }
         showTableOrEmpty(memberScroll, memberTable, memberEmpty, members.isEmpty());
     }
+
+    private static <T> void background(java.util.concurrent.Callable<T> work,java.util.function.Consumer<T> success,java.util.function.Consumer<Throwable> failure){
+        new SwingWorker<T,Void>(){
+            protected T doInBackground()throws Exception{return work.call();}
+            protected void done(){try{success.accept(get());}catch(Exception e){failure.accept(e.getCause()==null?e:e.getCause());}}
+        }.execute();
+    }
+    @Override public void addNotify(){super.addNotify();if(groupBUS.isRemote()){if(currentGroup==null)loadGroups();else loadMembers();}}
+    @Override public void removeNotify(){lifecycle++;listRequest++;memberRequest++;super.removeNotify();}
 
     // ===================== Tiện ích =====================
 
