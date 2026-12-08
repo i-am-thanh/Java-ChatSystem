@@ -47,6 +47,8 @@ public final class Commands {
     public static final String CONVERSATION_CLEAR_HISTORY = "CONVERSATION_CLEAR_HISTORY";
     public static final String MESSAGE_SEARCH = "MESSAGE_SEARCH";
     public static final String MESSAGE_SEARCH_ALL = "MESSAGE_SEARCH_ALL";
+    public static final String MESSAGE_SEARCH_SENDERS = "MESSAGE_SEARCH_SENDERS";
+    public static final String MESSAGE_CONTEXT = "MESSAGE_CONTEXT";
     public static final String GROUP_CREATE = "GROUP_CREATE";
     public static final String GROUP_GET = "GROUP_GET";
     public static final String GROUP_RENAME = "GROUP_RENAME";

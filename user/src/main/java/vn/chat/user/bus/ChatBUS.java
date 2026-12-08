@@ -42,6 +42,11 @@ public class ChatBUS {
                                 boolean recalled, LocalDateTime createdAt, List<ReceiptDetail> receipts) {}
 
     public boolean isRemote(){return remote!=null;}
+    public com.google.gson.JsonObject searchPage(String command,long actor,com.google.gson.JsonObject criteria){
+        if(remote==null)throw new UnsupportedOperationException("Tìm kiếm cần server V2.");return remote.search(command,actor,criteria);
+    }
+    public vn.chat.user.net.RemoteChatData.ContextPage context(long conversation,long actor,long message,String before,String after,int limit){return remote.context(conversation,actor,message,before,after,limit);}
+    public vn.chat.user.net.RemoteChatData.ContextPage contextWindow(long conversation,long actor,long message,int count){return remote.contextWindow(conversation,actor,message,count);}
     public void observeMutation(com.google.gson.JsonObject payload){if(remote!=null)remote.observeMutation(payload);}
     public vn.chat.user.net.RemoteChatData.HistoryPage reloadWindow(long conversation,long viewer,int count){return remote.loadedHistory(conversation,viewer,count);}
     public com.google.gson.JsonObject mutate(String command,long conversation,long viewer,java.util.Collection<Long> ids){

@@ -553,6 +553,49 @@ Inbox runtime cũng loại tin bị xóa/clear và thay tin recall bằng placeh
 Khi mất event, mở lại/refresh hội thoại phải đọc lại toàn bộ phần lịch sử đã tải, không chỉ trang mới nhất.
 U10 tìm kiếm chưa triển khai; đóng/vô hiệu kết quả UI cũ khi mutation, không giữ kết quả mẫu.
 
+## 12. TV2 Phase 2 — tìm kiếm và nhảy tới tin (08/12/2026)
+
+Tất cả registerAuthenticated, actor ACTIVE từ session. Bộ lọc F =
+`{keyword?:string<=200,senderId?:positive,fromDate?:YYYY-MM-DD,toDate?:YYYY-MM-DD}`.
+Keyword trim, chuỗi con literal (%, _ không là wildcard), so khớp Unicode lower(Locale.ROOT)
+ở server Java để không phụ thuộc locale PostgreSQL (không tạo index nội dung), không phân biệt hoa thường,
+phân biệt dấu. Các tiêu chí AND; ngày Asia/Ho_Chi_Minh, đầu ngày fromDate bao gồm,
+đầu ngày sau toDate loại trừ. Sai ngày/from>to trả INVALID_REQUEST. Keyword trống
+được phép nếu có sender/date; mọi tiêu chí trống không gửi search, GUI hướng dẫn nhập/chọn.
+
+| Command | Payload | Response |
+|---|---|---|
+| MESSAGE_SEARCH | `{conversationId,...F,cursor?,limit?}` | `{messages:S[],nextCursor,encryptedExcluded:true}` |
+| MESSAGE_SEARCH_ALL | `{...F,cursor?,limit?}` (không conversationId) | như trên |
+| MESSAGE_SEARCH_SENDERS | `{conversationId?:positive,keyword?,fromDate?,toDate?,cursor?,limit?}` | `{senders:[{id,name,username,status}],nextCursor,encryptedExcluded:true}` |
+| MESSAGE_CONTEXT | `{conversationId,messageId,beforeCursor?,afterCursor?,limit?}` | `{messages:M[],focusId,beforeCursor,afterCursor}` |
+
+S là M (mục 8.1) cộng conversationTitle. Chỉ tìm tin actor hiện có quyền xem, không
+xóa riêng, không trước/bằng cleared_before, chưa recall; không yêu cầu còn bạn/không block.
+Sender facet dùng cùng keyword/date/scope nhưng không senderId; lấy tác giả có tin hợp lệ,
+kể cả tác giả đã rời hoặc LOCKED. Sender sắp ID tăng dần; search (created_at,id) giảm dần.
+Trang đầu chụp danh sách ID có thứ tự tại server; cursor opaque TTL 5 phút, ràng buộc
+phiên/actor/command/toàn bộ bộ lọc; trang sau không thêm ID mới và kiểm lại visibility mỗi ID.
+Không cache plaintext trong cursor. Refresh bắt đầu snapshot mới. Cursor hết hạn/thu hồi
+cache trả CONFLICT; sai scope/phiên trả INVALID_REQUEST. limit mặc định 20, từ 1 đến 50.
+
+Context kiểm lại focus mỗi request: bị xóa/clear/recall trả NOT_FOUND, mất membership
+FORBIDDEN. Lần đầu trả focus và vùng lân cận, messages ASC; hai cursor là lịch sử trước/sau
+vùng đã trả. Gửi tối đa một cursor mỗi request để mở rộng phía đó; trang mở rộng không bắt
+buộc chứa focus nhưng focus vẫn phải hợp lệ. Cursor gắn cả focusId và direction. Tin lân cận
+recall chỉ trả placeholder như lịch sử. GUI giữ chế độ context khi refresh, không thay bằng
+trang mới nhất; cuộn/highlight đúng focus, không tự nhảy tới một tin thay thế.
+
+Mỗi response <=8192 ký tự cả envelope/cursor/escape; bớt số item, không cắt nội dung,
+không bỏ qua một item quá lớn: CONFLICT kèm messageId. Không có trang rỗng còn cursor.
+NOT_FOUND/FORBIDDEN/LOCKED_ACCOUNT/UNAUTHENTICATED theo quyền; INVALID_REQUEST cho sai
+kiểu/limit/tiêu chí; không mutation/event/ACK tự động từ search/context.
+
+Đường này chỉ SERVER_PLAINTEXT: mọi nhóm encrypted bị loại khỏi search/facet, context
+encrypted bị FORBIDDEN, kể cả seed legacy đang chứa plaintext. Mốc E2EE sẽ có tìm client
+trên lịch sử đã giải mã, ghi rõ độ phủ; không tạo index plaintext hoặc gửi nội dung đã giải mã
+lên server. Một kết quả cũ không còn hợp lệ phải báo ngắn và refresh kết quả.
+
 ## TV1 Phase 2 — U03 và trạng thái online/offline (05/12/2026)
 
 Đặc tả trước khi triển khai; phạm vi Vy, không thay contract chat/nhóm/U12.

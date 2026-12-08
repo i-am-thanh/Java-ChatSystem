@@ -34,6 +34,27 @@ public final class RemoteChatData {
         return new HistoryPage(List.copyOf(result),cursor);
     }
     public record HistoryPage(List<ThreadMessage> messages,String nextCursor) {}
+    public record ContextPage(List<ThreadMessage> messages,String beforeCursor,String afterCursor) {}
+    public ContextPage contextWindow(long conversation,long actor,long message,int count){
+        var page=context(conversation,actor,message,null,null,20);Map<Long,ThreadMessage> rows=new HashMap<>();page.messages().forEach(m->rows.put(m.id(),m));
+        String before=page.beforeCursor(),after=page.afterCursor();Set<String> seen=new HashSet<>();boolean older=true;
+        while(rows.size()<count&&(before!=null||after!=null)){
+            boolean useBefore=before!=null&&(older||after==null);String token=useBefore?before:after;
+            if(!seen.add((useBefore?"b":"a")+token))throw new IllegalStateException("Cursor context không tiến.");
+            page=context(conversation,actor,message,useBefore?token:null,useBefore?null:token,20);
+            page.messages().forEach(m->rows.put(m.id(),m));if(useBefore)before=page.beforeCursor();else after=page.afterCursor();older=!older;
+        }
+        return new ContextPage(rows.values().stream().sorted(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id)).toList(),before,after);
+    }
+    public JsonObject search(String command,long actor,JsonObject criteria){actor(actor);return call(command,criteria);}
+    public ContextPage context(long conversation,long actor,long message,String before,String after,int limit){
+        actor(actor);JsonObject p=data("conversationId",conversation,"messageId",message,"limit",limit);
+        if(before!=null)p.addProperty("beforeCursor",before);if(after!=null)p.addProperty("afterCursor",after);
+        var page=call("MESSAGE_CONTEXT",p);List<ThreadMessage> rows=new ArrayList<>();
+        for(var e:page.getAsJsonArray("messages")){var m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();
+            rows.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),m.get("content").getAsString(),m.get("recalled").getAsBoolean(),time(m,"createdAt"),sender==actor?receipts(conversation,id,actor):List.of()));}
+        return new ContextPage(List.copyOf(rows),token(page,"beforeCursor"),token(page,"afterCursor"));
+    }
     public record GroupSnapshot(GroupInfo info,List<GroupEvent> events) {}
     private JsonObject call(String command,JsonObject data){return ClientRuntime.callForSession(session,command,data);}
     public void actor(long id){User user=ClientRuntime.currentUser();if(!ClientRuntime.isCurrentSession(session)||user==null||user.getId()!=id)throw new IllegalStateException("Phiên đăng nhập không còn hiệu lực.");}
