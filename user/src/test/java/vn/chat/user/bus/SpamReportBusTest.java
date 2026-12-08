@@ -60,10 +60,13 @@ class SpamReportBusTest {
     }
 
     @Test
-    @DisplayName("LLM giả lập: viết lại theo văn phong, từ chối bản nháp trống")
+    @DisplayName("LLM giả lập: viết lại theo văn phong, từ chối bản nháp trống hoặc quá 1500 ký tự")
     void llmRewrite() {
         LlmAssistBUS llm = new LlmAssistBUS();
-        assertTrue(llm.rewrite("Mai họp nhé", LlmAssistBUS.Tone.POLITE).contains("Mai họp nhé"));
+        LlmAssistBUS.RewriteResult res = llm.rewriteDetailed("Mai họp nhé", LlmAssistBUS.Tone.POLITE);
+        assertTrue(res.suggestion().contains("Mai họp nhé"));
+        assertEquals("MOCK", res.mode());
         assertThrows(IllegalArgumentException.class, () -> llm.rewrite(" ", LlmAssistBUS.Tone.CONCISE));
+        assertThrows(IllegalArgumentException.class, () -> llm.rewrite("a".repeat(1501), LlmAssistBUS.Tone.POLITE));
     }
 }

@@ -273,13 +273,13 @@ public class ChatPanel extends JPanel {
                 BorderFactory.createEmptyBorder(0, 16, 29, 16)));
         JPanel tools = ChatStyles.panel(new FlowLayout(FlowLayout.LEFT, 0, 0), ChatStyles.WHITE);
         tools.setBorder(BorderFactory.createEmptyBorder(5, 0, 0, 0));
-        // Giữ đường mở màn hình đã có; chưa tích hợp nghiệp vụ U10/U11/U12 ở mốc U09.
+        // U12: mở trợ lý AI lấy bản nháp hiện tại ở composer và chèn gợi ý lại khi người dùng đồng ý.
         JButton ai = ChatStyles.link("Gợi ý AI");
         ai.setIcon(UserDesignAssets.icon("ai"));
         ai.setIconTextGap(2);
         ai.setFont(AppFont.bold(10));
         ai.setBackground(ChatStyles.WHITE);
-        ai.addActionListener(event -> new LlmAssistDialog(ownerFrame()).setVisible(true));
+        ai.addActionListener(event -> openLlmAssist());
         tools.add(ai);
         footer.add(tools, BorderLayout.NORTH);
         JPanel input = ChatStyles.panel(new BorderLayout(12, 0), ChatStyles.WHITE);
@@ -351,14 +351,37 @@ public class ChatPanel extends JPanel {
         return item;
     }
 
-    /** U12: chỉ mở form với thông tin đang hiển thị, không tạo báo cáo hay sửa quan hệ xã hội. */
+    /** U12: mở trợ lý AI với bản nháp hiện tại; chỉ chèn vào ô soạn tin, không tự gửi. */
+    private void openLlmAssist() {
+        ConversationItem selected = selectedItem();
+        String recipient = selected == null ? "" : selected.title();
+        new LlmAssistDialog(ownerFrame(), recipient, composer.getText(), suggestion -> {
+            if (!composer.isEnabled()) return;
+            composer.setText(suggestion);
+            composer.requestFocusInWindow();
+            composer.setCaretPosition(suggestion.length());
+        }).setVisible(true);
+    }
+
+    /** U12: mở form báo cáo spam và gửi lệnh SPAM_REPORT_CREATE lên server (không tự động khóa tài khoản). */
     private void openSpamForm(ThreadMessage message) {
         ConversationItem selected = selectedItem();
         if (selected == null && message == null) return;
+        Long reportedUserId = message != null
+                ? message.senderId()
+                : (selected != null ? chatBUS.getDirectPeerId(selected.id(), viewerId) : null);
+        if (reportedUserId == null || viewerId <= 0 || reportedUserId == viewerId) return;
         String name = message == null ? selected.title() : message.senderName();
         String time = message == null || message.createdAt() == null ? ""
                 : TIME.format(message.createdAt());
-        new ReportSpamDialog(ownerFrame(), name, "", message == null ? null : message.content(), time).setVisible(true);
+        Long messageId = message == null ? null : message.id();
+        String content = message == null ? null : message.content();
+        new ReportSpamDialog(ownerFrame(), viewerId, reportedUserId, name, "", messageId, content, time,
+                report -> JOptionPane.showMessageDialog(ownerFrame(),
+                        "Đã gửi báo cáo spam (#" + report.getId() + ") đối với " + name
+                                + ".\nQuản trị viên sẽ xem xét báo cáo của bạn.",
+                        "Báo cáo spam", JOptionPane.INFORMATION_MESSAGE))
+                .setVisible(true);
     }
 
     /** Chỉ thay cách đặt giao diện U10, không tìm hoặc chọn lại hội thoại. */
@@ -939,7 +962,7 @@ public class ChatPanel extends JPanel {
             unavailableItem(menu, "Hủy kết bạn", "u09-person", false);
             unavailableItem(menu, "Chặn", "u09-block", false);
             ChatStyles.groupMenuItem(menu, "Báo spam", "u09-spam", true, () -> openSpamForm(null));
-            if(remote)for(Component c:menu.getComponents())if(c instanceof JMenuItem i&&!java.util.Set.of("Xóa lịch sử phía tôi","Tìm tin nhắn").contains(i.getText()))i.setEnabled(false);
+            if(remote)for(Component c:menu.getComponents())if(c instanceof JMenuItem i&&!java.util.Set.of("Xóa lịch sử phía tôi","Tìm tin nhắn","Báo spam").contains(i.getText()))i.setEnabled(false);
             ChatStyles.showGroupPopup(menu, more);
         });
         actions.add(search);
@@ -1149,7 +1172,7 @@ public class ChatPanel extends JPanel {
         JMenuItem copy = ChatStyles.groupMenuItem(messageMenu, "Sao chép", null, false,
                 () -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message.content()), null));
         copy.setEnabled(!message.recalled());
-        if(remote)for(Component c:messageMenu.getComponents())if(c instanceof JMenuItem i && !java.util.Set.of("Thông tin tin nhắn","Sao chép","Chọn tin nhắn","Xóa phía tôi","Thu hồi").contains(i.getText()))i.setEnabled(false);
+        if(remote)for(Component c:messageMenu.getComponents())if(c instanceof JMenuItem i && !java.util.Set.of("Thông tin tin nhắn","Sao chép","Chọn tin nhắn","Xóa phía tôi","Thu hồi","Báo spam").contains(i.getText()))i.setEnabled(false);
         text.setComponentPopupMenu(messageMenu);
         bubble.setComponentPopupMenu(messageMenu);
         text.setSize(new Dimension(width - 24, Integer.MAX_VALUE));

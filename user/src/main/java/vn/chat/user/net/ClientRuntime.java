@@ -90,8 +90,8 @@ public final class ClientRuntime {
     private static JsonObject call(State state,String command,JsonObject payload){
         if(active!=state||state.closed)throw new CancellationException();
         try{
-            boolean recovery=command.equals("FORGOT_PASSWORD");
-            var response=state.connection().request(command,payload,Duration.ofSeconds(recovery?30:10)).get(recovery?32:12,TimeUnit.SECONDS);
+            boolean slow=command.equals("FORGOT_PASSWORD")||command.equals("LLM_REWRITE");
+            var response=state.connection().request(command,payload,Duration.ofSeconds(slow?30:10)).get(slow?32:12,TimeUnit.SECONDS);
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();

@@ -185,6 +185,20 @@ public class ChatBUS {
         }
     }
 
+    /** Lấy userId của đối phương trong hội thoại 1-1 (phục vụ U12 báo cáo spam). */
+    public Long getDirectPeerId(long conversationId, long viewerId) {
+        if (remote != null) return remote.peerId(conversationId);
+        synchronized (WRITE_LOCK) {
+            Conversation conversation = chatDAO.findConversation(conversationId);
+            if (conversation == null || conversation.getType() != ConversationType.DIRECT
+                    || !canViewConversation(conversationId, viewerId)) return null;
+            return chatDAO.findCurrentMembers(conversationId).stream()
+                    .map(member -> member.getUserId())
+                    .filter(id -> id != null && id != viewerId)
+                    .findFirst().orElse(null);
+        }
+    }
+
     public List<ConversationItem> getConversationItems(long viewerId) {
         if(remote!=null)return remote.conversations(viewerId);
         synchronized (WRITE_LOCK) {
