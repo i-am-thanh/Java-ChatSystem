@@ -7,6 +7,7 @@ import vn.chat.server.entity.AccountEntity;
 import vn.chat.server.handler.auth.AccountJson;
 
 import java.text.Collator;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -25,6 +26,14 @@ public final class StatisticsRepository {
 
     // ===================== A05: Người dùng đăng ký mới =====================
 
+    /** Các kiểu sắp xếp A05 mà giao diện hỗ trợ (ADM-05.03). */
+    public static final Set<String> REGISTRATION_SORTS = Set.of("CREATED_NEWEST", "CREATED_OLDEST", "NAME_AZ", "NAME_ZA");
+
+    /**
+     * ADM-05.01..04. Khoảng ngày [from, to] tính theo giờ Việt Nam, lọc ở SQL bằng index created_at.
+     * Từ khóa tên lọc chuỗi con không phân biệt hoa thường và dấu tiếng Việt (đ/Đ = d) trên họ tên hoặc username;
+     * sắp xếp tên bằng Collator vi-VN; lọc và sắp xếp toàn bộ rồi mới phân trang để mọi trang nhất quán.
+     */
     public JsonObject newRegistrations(Session session, LocalDate fromDate, LocalDate toDate,
                                        String nameKeyword, String sort, int offset, int limit) {
         int safeOffset = Math.max(0, offset);
@@ -32,7 +41,6 @@ public final class StatisticsRepository {
 
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         Map<String, Object> params = new LinkedHashMap<>();
-
         if (fromDate != null) {
             where.append(" AND u.created_at >= :fromTime ");
             params.put("fromTime", fromDate.atStartOfDay(VN_ZONE).toInstant());
@@ -41,33 +49,24 @@ public final class StatisticsRepository {
             where.append(" AND u.created_at < :toTime ");
             params.put("toTime", toDate.plusDays(1).atStartOfDay(VN_ZONE).toInstant());
         }
-        if (nameKeyword != null && !nameKeyword.isBlank()) {
-            String escaped = "%" + nameKeyword.trim().toLowerCase(Locale.ROOT)
-                    .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-            where.append(" AND (lower(u.full_name) LIKE :kw ESCAPE '\\' OR lower(u.username) LIKE :kw ESCAPE '\\') ");
-            params.put("kw", escaped);
-        }
-
-        String orderBy = switch (sort == null ? "CREATED_NEWEST" : sort.trim().toUpperCase(Locale.ROOT)) {
-            case "CREATED_OLDEST" -> " ORDER BY u.created_at ASC, u.id ASC ";
-            case "NAME_AZ" -> " ORDER BY lower(u.full_name) ASC, u.id ASC ";
-            case "NAME_ZA" -> " ORDER BY lower(u.full_name) DESC, u.id DESC ";
-            default -> " ORDER BY u.created_at DESC, u.id DESC ";
-        };
-
-        var query = session.createNativeQuery("SELECT u.* FROM users u " + where + orderBy, AccountEntity.class);
+        var query = session.createNativeQuery("SELECT u.* FROM users u " + where, AccountEntity.class);
         params.forEach(query::setParameter);
-        List<AccountEntity> rows = query.setFirstResult(safeOffset).setMaxResults(safeLimit + 1).getResultList();
+        List<AccountEntity> inRange = query.getResultList();
 
-        boolean hasMore = rows.size() > safeLimit;
-        List<AccountEntity> page = hasMore ? rows.subList(0, safeLimit) : rows;
+        String keyword = fold(nameKeyword);
+        List<AccountEntity> matched = new ArrayList<>();
+        for (AccountEntity u : inRange) {
+            if (keyword.isEmpty() || fold(u.fullName).contains(keyword) || fold(u.username).contains(keyword)) {
+                matched.add(u);
+            }
+        }
+        matched.sort(registrationOrder(sort));
 
-        var countQuery = session.createNativeQuery("SELECT count(*) FROM users u " + where, Object.class);
-        params.forEach(countQuery::setParameter);
-        long total = ((Number) countQuery.getSingleResult()).longValue();
-
+        int total = matched.size();
+        int start = Math.min(safeOffset, total);
+        int end = Math.min(total, start + safeLimit);
         JsonArray items = new JsonArray();
-        for (AccountEntity entity : page) {
+        for (AccountEntity entity : matched.subList(start, end)) {
             items.add(AccountJson.user(entity));
         }
 
@@ -75,21 +74,48 @@ public final class StatisticsRepository {
         result.add("users", items);
         result.addProperty("total", total);
         result.addProperty("offset", safeOffset);
-        result.addProperty("nextOffset", hasMore ? safeOffset + safeLimit : -1);
+        result.addProperty("nextOffset", end < total ? end : -1);
         return result;
+    }
+
+    private static Comparator<AccountEntity> registrationOrder(String sort) {
+        Collator collator = Collator.getInstance(new Locale("vi", "VN"));
+        Comparator<AccountEntity> byCreated = Comparator.comparing((AccountEntity u) -> u.createdAt)
+                .thenComparingLong(u -> u.id);
+        Comparator<AccountEntity> byName = Comparator.comparing((AccountEntity u) -> u.fullName, collator);
+        return switch (sort == null ? "CREATED_NEWEST" : sort.trim().toUpperCase(Locale.ROOT)) {
+            case "CREATED_OLDEST" -> byCreated;
+            case "NAME_AZ" -> byName.thenComparingLong(u -> u.id);
+            case "NAME_ZA" -> byName.reversed().thenComparingLong(u -> u.id);
+            default -> byCreated.reversed();
+        };
+    }
+
+    /** Bỏ dấu tiếng Việt, đ/Đ thành d, chữ thường, trim (khớp cách lọc A03 và chế độ V1). */
+    static String fold(String s) {
+        if (s == null) {
+            return "";
+        }
+        String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return n.replace('đ', 'd').replace('Đ', 'D').toLowerCase(Locale.ROOT).trim();
     }
 
     // ===================== A06: Biểu đồ đăng ký theo năm =====================
 
+    /**
+     * ADM-06.01..02: số người đăng ký theo 12 tháng của năm (giờ Việt Nam), tháng không có ai vẫn bằng 0.
+     * Lọc năm bằng khoảng [01/01, 01/01 năm sau) để dùng index created_at; danh sách năm là dải liên tục
+     * từ năm đăng ký sớm nhất tới muộn nhất, luôn có năm hiện tại.
+     */
     public JsonObject monthlyRegistrations(Session session, int year) {
         int[] counts = new int[12];
         List<Object[]> rows = session.createNativeQuery(
                         "SELECT CAST(EXTRACT(MONTH FROM created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS INTEGER) AS m, count(*) "
-                                + "FROM users "
-                                + "WHERE EXTRACT(YEAR FROM created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = :yr "
+                                + "FROM users WHERE created_at >= :yearStart AND created_at < :yearEnd "
                                 + "GROUP BY m ORDER BY m",
                         Object[].class)
-                .setParameter("yr", year)
+                .setParameter("yearStart", LocalDate.of(year, 1, 1).atStartOfDay(VN_ZONE).toInstant())
+                .setParameter("yearEnd", LocalDate.of(year + 1, 1, 1).atStartOfDay(VN_ZONE).toInstant())
                 .getResultList();
         int total = 0;
         for (Object[] r : rows) {
@@ -101,25 +127,21 @@ public final class StatisticsRepository {
             }
         }
 
-        List<Object> yearRows = session.createNativeQuery(
-                        "SELECT DISTINCT CAST(EXTRACT(YEAR FROM created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') AS INTEGER) AS y "
-                                + "FROM users ORDER BY y",
-                        Object.class)
-                .getResultList();
+        Object[] bounds = session.createNativeQuery(
+                        "SELECT CAST(EXTRACT(YEAR FROM min(created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh') AS INTEGER), "
+                                + "CAST(EXTRACT(YEAR FROM max(created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh') AS INTEGER) FROM users",
+                        Object[].class)
+                .getSingleResult();
+        int thisYear = LocalDate.now(VN_ZONE).getYear();
+        int firstYear = bounds[0] instanceof Number n ? Math.min(n.intValue(), thisYear) : thisYear;
+        int lastYear = bounds[1] instanceof Number n ? Math.max(n.intValue(), thisYear) : thisYear;
 
         JsonArray months = new JsonArray();
         for (int c : counts) {
             months.add(c);
         }
         JsonArray years = new JsonArray();
-        Set<Integer> yearSet = new TreeSet<>();
-        yearSet.add(LocalDate.now(VN_ZONE).getYear());
-        for (Object y : yearRows) {
-            if (y instanceof Number n) {
-                yearSet.add(n.intValue());
-            }
-        }
-        for (Integer y : yearSet) {
+        for (int y = firstYear; y <= lastYear; y++) {
             years.add(y);
         }
 

@@ -465,8 +465,15 @@ Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` v
 - `ADMIN_SPAM_DISMISS`: `{reportId}` → `{reportId, status:"RESOLVED", userLocked:false}`.
 
 ### A05–A09 — Thống kê & Biểu đồ (`StatisticsService`)
-- `ADMIN_STATS_NEW_REGISTRATIONS`: `{fromDate?, toDate?, name?, sort?, offset?, limit?}` → `{users, total, offset, nextOffset}`.
+- `ADMIN_STATS_NEW_REGISTRATIONS`: `{fromDate?, toDate?, name?, sort?: CREATED_NEWEST|CREATED_OLDEST|NAME_AZ|NAME_ZA, offset?, limit?}` → `{users, total, offset, nextOffset}`.
+  Phase 2 (09/12/2026): `fromDate`/`toDate` dạng `yyyy-MM-dd`, tính trọn ngày theo giờ Việt Nam và lọc bằng index `created_at`.
+  `name` tối đa 200 ký tự, khớp chuỗi con literal trên họ tên hoặc username, bỏ dấu/hoa thường (đ/Đ thành d).
+  Lọc và sắp xếp toàn bộ trước khi phân trang (tên theo Collator vi-VN, ID làm tiêu chí phụ) nên `total` giống nhau ở mọi trang.
+  Sai `sort`, `name` quá dài, ngày sai định dạng hoặc `fromDate > toDate` trả `INVALID_REQUEST`.
 - `ADMIN_STATS_MONTHLY_REGISTRATIONS`: `{year?}` → `{year, months[12], total, availableYears}`.
+  Năm 2000–2100; tháng tính theo giờ Việt Nam bằng khoảng `[01/01, 01/01 năm sau)`, tháng không có ai trả 0.
+  `availableYears` là dải năm liên tục từ năm đăng ký sớm nhất tới muộn nhất, luôn có năm hiện tại.
+  App Admin gọi hai lệnh này ngoài EDT, khóa nút khi đang tải, chỉ áp dụng kết quả lần tải mới nhất và báo lỗi thay vì treo giao diện.
 - `ADMIN_STATS_FRIENDS`: `{name?, operator?: ALL|EQUAL|LESS|GREATER, value?, sort?, offset?, limit?}` → `{items:[{userId, username, fullName, createdAt, directFriends, friendsOfFriends}], total, offset, nextOffset}`.
 - `ADMIN_STATS_ACTIVITY`: `{fromDate?, toDate?, name?, operator?, value?, sort?, offset?, limit?}` → `{items:[{userId, username, fullName, createdAt, appOpens, directChatPartners, groupsChatted}], total, offset, nextOffset}`.
 - `ADMIN_STATS_MONTHLY_ACTIVITY`: `{year?}` → `{year, months[12], monthlyOpens[12], yearlyActiveUsers, availableYears}`.

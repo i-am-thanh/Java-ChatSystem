@@ -225,7 +225,8 @@ public class StatisticsBUS {
     // ===================== A05: Đăng ký mới =====================
 
     /**
-     * ADM-05.01 đến ADM-05.04: người dùng đăng ký trong khoảng [from, to], lọc theo họ tên, sắp xếp.
+     * ADM-05.01 đến ADM-05.04: người dùng đăng ký trong khoảng [from, to], lọc theo họ tên hoặc username
+     * (không phân biệt hoa thường, dấu), sắp xếp. Chế độ server cho cùng kết quả.
      *
      * @throws IllegalArgumentException khi from sau to
      */
@@ -237,7 +238,8 @@ public class StatisticsBUS {
         String kw = normalize(nameKeyword);
         return statisticsDAO.findAllUsers().stream()
                 .filter(u -> inRange(u.getCreatedAt(), from, to))
-                .filter(u -> kw.isEmpty() || normalize(u.getFullName()).contains(kw))
+                .filter(u -> kw.isEmpty() || normalize(u.getFullName()).contains(kw)
+                        || normalize(u.getUsername()).contains(kw))
                 .sorted(userComparator(sort == null ? UserSort.CREATED_NEWEST : sort))
                 .collect(Collectors.toList());
     }
