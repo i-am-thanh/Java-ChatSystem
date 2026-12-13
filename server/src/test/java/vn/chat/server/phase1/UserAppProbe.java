@@ -1,5 +1,7 @@
 package vn.chat.server.phase1;
 
+import java.util.Map;
+
 import com.google.gson.*;
 import vn.chat.user.app.UserApp;
 import vn.chat.user.bus.*;
@@ -79,7 +81,7 @@ public final class UserAppProbe {
                             geometry.addProperty("viewPosition",viewport.getViewPosition().toString());geometry.addProperty("extent",viewport.getExtentSize().toString());
                             geometry.addProperty("viewSize",viewport.getViewSize().toString());r.add("focusGeometry",geometry);
                         }
-                        JsonArray matches=new JsonArray();collectNames(chat,matches,"searchResult_");r.add("searchResults",matches);
+                        JsonArray matches=new JsonArray();collectNames(chat,matches,"searchResult_");r.add("searchResults",matches);JsonArray globalMatches=new JsonArray();collectNames(chat,globalMatches,"globalMessageConversation_");r.add("globalSearchResults",globalMatches);JsonObject globalCounts=new JsonObject();for(var entry:((Map<Long,JsonObject>)field(field(chat,"globalSearch"),"groups")).entrySet())globalCounts.addProperty(Long.toString(entry.getKey()),entry.getValue().get("matchCount").getAsLong());r.add("globalCounts",globalCounts);
                         r.addProperty("sendError",(String)field(chat,"sendError"));r.addProperty("composer",((JTextArea)field(chat,"composer")).getText());
                         JsonArray items=new JsonArray();for(var item:(List<ChatBUS.ConversationItem>)field(chat,"allItems")){JsonObject c=new JsonObject();c.addProperty("id",item.id());c.addProperty("title",item.title());c.addProperty("preview",item.preview());items.add(c);}r.add("items",items);
                         JsonArray rows=new JsonArray();for(var m:(List<ChatBUS.ThreadMessage>)field(chat,"displayedMessages")){JsonObject row=new JsonObject();row.addProperty("id",m.id());row.addProperty("content",m.content());JsonArray receipts=new JsonArray();for(var receipt:m.receipts())receipts.add(receipt.status().name());row.add("receipts",receipts);rows.add(row);}r.add("messages",rows);

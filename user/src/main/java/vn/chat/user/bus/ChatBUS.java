@@ -42,6 +42,7 @@ public class ChatBUS {
                                 boolean recalled, LocalDateTime createdAt, List<ReceiptDetail> receipts) {}
 
     public boolean isRemote(){return remote!=null;}
+    public List<ThreadMessage> loadReceipts(long conversation,long actor,List<ThreadMessage> messages){return remote.loadReceipts(conversation,actor,messages);}
     public com.google.gson.JsonObject searchPage(String command,long actor,com.google.gson.JsonObject criteria){
         if(remote==null)throw new UnsupportedOperationException("Tìm kiếm cần server V2.");return remote.search(command,actor,criteria);
     }
@@ -239,7 +240,7 @@ public class ChatBUS {
     }
 
     public List<ThreadMessage> getThread(long conversationId, long viewerId) {
-        if(remote!=null)return remote.history(conversationId,viewerId,null).messages();
+        if(remote!=null)return remote.loadReceipts(conversationId,viewerId,remote.history(conversationId,viewerId,null).messages());
         synchronized (WRITE_LOCK) {
             return getMessages(conversationId, viewerId).stream().map(message ->
                     new ThreadMessage(message.getId(), message.getSenderId(), nameOf(message.getSenderId()),

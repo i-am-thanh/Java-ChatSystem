@@ -66,7 +66,7 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
             assertTrue(collect(a,"MESSAGE_SEARCH",p("conversationId",direct,"keyword","needleold")).contains(old));
         }
     }
-    @Test void stablePagesRevalidateAndExcludeHiddenRecalledEncryptedAndOtherGroups()throws Exception{
+    @Test void stablePagesExcludeHiddenRecalledAndOtherGroupsButIncludeLegacyPlaintext()throws Exception{
         try(var a=actor();var a2=actor()){
             var query=p("keyword","match","limit",3);var first=ok(a,"MESSAGE_SEARCH_ALL",query);List<Long> ids=new ArrayList<>();for(var r:rows(first))ids.add(r.getAsJsonObject().get("id").getAsLong());
             message(direct,2,"match newly committed","2027-01-01T00:00:00Z");
@@ -74,12 +74,13 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
             var page=first;while(!page.get("nextCursor").isJsonNull()){
                 query.add("cursor",page.get("nextCursor"));page=ok(a,"MESSAGE_SEARCH_ALL",query);for(var r:rows(page))ids.add(r.getAsJsonObject().get("id").getAsLong());
             }
-            assertEquals(88,ids.size());assertEquals(ids.size(),new HashSet<>(ids).size());assertFalse(ids.contains(old));assertFalse(ids.contains(deleted));assertFalse(ids.contains(recalled));assertFalse(ids.contains(cutoffHidden));
+            assertEquals(89,ids.size());assertEquals(ids.size(),new HashSet<>(ids).size());assertFalse(ids.contains(old));assertFalse(ids.contains(deleted));assertFalse(ids.contains(recalled));assertFalse(ids.contains(cutoffHidden));
             assertEquals("INVALID_REQUEST",request(a2,"MESSAGE_SEARCH_ALL",p("keyword","match","cursor",first.get("nextCursor").getAsString())).error().code());
             assertEquals("INVALID_REQUEST",request(a,"MESSAGE_SEARCH_ALL",p("keyword","different","cursor",first.get("nextCursor").getAsString())).error().code());
             assertEquals("FORBIDDEN",request(a,"MESSAGE_SEARCH",p("conversationId",hidden,"keyword","match")).error().code());
-            assertTrue(rows(ok(a,"MESSAGE_SEARCH",p("conversationId",encrypted,"keyword","match"))).isEmpty());
-            assertEquals("FORBIDDEN",request(a,"MESSAGE_CONTEXT",p("conversationId",encrypted,"messageId",old)).error().code());
+            var legacy=rows(ok(a,"MESSAGE_SEARCH",p("conversationId",encrypted,"keyword","match")));assertEquals(1,legacy.size());assertEquals("match legacy plaintext",legacy.get(0).getAsJsonObject().get("content").getAsString());
+            assertEquals(1,rows(ok(a,"MESSAGE_CONTEXT",p("conversationId",encrypted,"messageId",legacy.get(0).getAsJsonObject().get("id").getAsLong()))).size());
+            assertEquals("NOT_FOUND",request(a,"MESSAGE_CONTEXT",p("conversationId",encrypted,"messageId",old)).error().code());
             for(int i=0;i<6;i++)message(direct,2,"bulk "+"\\\"".repeat(1400),"2026-01-05T00:00:00Z");
             var large=ok(a,"MESSAGE_SEARCH",p("conversationId",direct,"keyword","bulk","limit",50));assertTrue(rows(large).size()<6);assertEquals(6,collect(a,"MESSAGE_SEARCH",p("conversationId",direct,"keyword","bulk","limit",50)).size());
         }
@@ -104,6 +105,7 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
         }
     }
     @Test void guiSearchPagesJumpHighlightAndRefreshStaleResult()throws Exception{
+        vn.chat.common.ui.AppTheme.setup();
         assertFalse(GraphicsEnvironment.isHeadless());ClientRuntime.enable(trustedContext,"localhost",server.port());ClientRuntime.call("LOGIN",ClientRuntime.data("username","search_1","password","Pass@123"));
         ChatPanel panel=edt(()->{var p=new ChatPanel(ClientRuntime.currentUser());var f=new JFrame("U10 search");f.setContentPane(p);f.setSize(1280,820);f.setVisible(true);p.openDirectChat(2);return p;});
         waitUi(()->thread(panel).size()==20);
@@ -115,18 +117,25 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
         edt(()->{((JTextField)find(panel,"searchKeyword")).setText("needleold");((JTextField)find(panel,"searchKeyword")).postActionEvent();return null;});
         waitUi(()->find(panel,"searchResult_"+old)!=null);edt(()->{((JButton)find(panel,"searchResult_"+old)).doClick();return null;});
         waitUi(()->Objects.equals(field(panel,"highlightedMessage"),old)&&find(panel,"focusedMessage_"+old)!=null);
-        edt(()->{var row=find(panel,"focusedMessage_"+old);var scroll=(JScrollPane)field(panel,"messageScroll");assertTrue(row.getBounds().intersects(scroll.getViewport().getViewRect()));capture(panel,"old-target");invoke(panel,"refresh",new Class[]{boolean.class,boolean.class},true,false);return null;});
+        edt(()->{var row=find(panel,"focusedMessage_"+old);var scroll=(JScrollPane)field(panel,"messageScroll");assertTrue(row.getBounds().intersects(scroll.getViewport().getViewRect()),"Focused row must be in viewport: "+row.getBounds()+" / "+scroll.getViewport().getViewRect());capture(panel,"old-target");invoke(panel,"refresh",new Class[]{boolean.class,boolean.class},true,false);return null;});
         Thread.sleep(1800);assertEquals(old,edt(()->field(panel,"contextFocus")));
-        edt(()->{((JTextField)find(panel,"searchKeyword")).setText("");((JTextField)find(panel,"searchFrom")).setText("2026-01-02");((JTextField)find(panel,"searchTo")).setText("2026-01-02");((JButton)find(panel,"searchSubmit")).doClick();return null;});
+        edt(()->{
+            ((JButton)find(panel,"searchDateFilter")).doClick();((JTextField)findAny(panel,"searchFrom")).setText("2025-01-01");
+            invoke(field(panel,"searchUI"),"hideFilters");assertEquals("",field(field(panel,"searchUI"),"appliedFrom"));assertNotNull(find(panel,"searchResult_"+old));
+            ((JButton)find(panel,"searchDateFilter")).doClick();assertEquals("",((JTextField)findAny(panel,"searchFrom")).getText());invoke(field(panel,"searchUI"),"hideFilters");return null;
+        });
+        edt(()->{((JTextField)find(panel,"searchKeyword")).setText("");((JButton)find(panel,"searchDateFilter")).doClick();((JTextField)findAny(panel,"searchFrom")).setText("2026-01-02");((JTextField)findAny(panel,"searchTo")).setText("2026-01-02");capture(panel,"date-filter-popover");((JButton)findAny(panel,"searchFromCalendar")).doClick();capture(panel,"date-calendar-popover");assertTrue(findAny(panel,"searchCalendarDone").getHeight()>=28,"Calendar action must not be clipped");((JButton)findAny(panel,"searchCalendarDone")).doClick();((JButton)findAny(panel,"searchDateSuggestions")).doClick();capture(panel,"date-suggestions-popover");((JButton)findAny(panel,"searchDateRange")).doClick();((JButton)findAny(panel,"searchDateApply")).doClick();return null;});
         waitUi(()->find(panel,"searchResult_"+dayEnd)!=null&&find(panel,"searchResult_"+dayNext)==null);
-        edt(()->{((JTextField)find(panel,"searchFrom")).setText("");((JTextField)find(panel,"searchTo")).setText("");return null;});
+        edt(()->{((JButton)find(panel,"searchDateFilter")).doClick();((JButton)findAny(panel,"searchDateClear")).doClick();return null;});
         // Fetch the sender facet for the broader scope, then search using only that filter.
         edt(()->{((JTextField)find(panel,"searchKeyword")).setText("match");((JButton)find(panel,"searchSubmit")).doClick();return null;});
-        waitUi(()->((JComboBox<?>)find(panel,"searchSender")).getItemCount()>=3);
-        edt(()->{var combo=(JComboBox<?>)find(panel,"searchSender");for(int i=0;i<combo.getItemCount();i++)if(combo.getItemAt(i).toString().contains("@search_2"))combo.setSelectedIndex(i);((JTextField)find(panel,"searchKeyword")).setText("");((JButton)find(panel,"searchSubmit")).doClick();return null;});
+        waitUi(()->((DefaultComboBoxModel<?>)field(field(panel,"searchUI"),"sender")).getSize()>=3);
+        edt(()->{((JButton)find(panel,"searchSender")).doClick();capture(panel,"sender-filter-all");var input=(JTextField)findAny(panel,"searchSenderFind");input.setText("search_2");assertEquals(1,((JList<?>)findAny(panel,"searchSenderChoices")).getModel().getSize());capture(panel,"sender-filter-popover");input.postActionEvent();((JTextField)find(panel,"searchKeyword")).setText("");((JButton)find(panel,"searchSubmit")).doClick();return null;});
         waitUi(()->((JLabel)field(field(panel,"searchUI"),"resultCount")).getText().contains("20"));
-        edt(()->{((JComboBox<?>)find(panel,"searchSender")).setSelectedIndex(0);return null;});
-        edt(()->{((JComboBox<?>)find(panel,"searchScope")).setSelectedIndex(1);((JTextField)find(panel,"searchKeyword")).setText("onlygroup");((JTextField)find(panel,"searchKeyword")).postActionEvent();return null;});
+        edt(()->{((JButton)find(panel,"searchSender")).doClick();((JButton)findAny(panel,"searchAllSenders")).doClick();return null;});
+        edt(()->{assertNull(find(panel,"searchScope"));invoke(panel,"closeSearchPanel");((JTextField)find(panel,"conversationSearch")).setText("onlygroup");((JButton)find(panel,"globalTabMessages")).doClick();return null;});
+        waitUi(()->find(panel,"globalMessageConversation_"+group)!=null);
+        edt(()->{((JButton)find(panel,"globalMessageConversation_"+group)).doClick();return null;});
         waitUi(()->find(panel,"searchResult_"+groupHit)!=null);
         edt(()->{((JButton)find(panel,"searchResult_"+groupHit)).doClick();return null;});
         waitUi(()->Objects.equals(field(panel,"selectedId"),group)&&Objects.equals(field(panel,"highlightedMessage"),groupHit));
@@ -136,13 +145,62 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
         edt(()->{((JButton)find(panel,"searchResult_"+groupHit)).doClick();return null;});
         waitUi(()->find(panel,"searchResult_"+groupHit)==null&&((JTextArea)field(field(panel,"searchUI"),"notice")).getText().contains("không còn"));
     }
+    @Test void globalNamesAndMessagesAreSeparateFromFixedConversationPanel()throws Exception{
+        sql("UPDATE conversations SET name='Người 2 nhóm' WHERE id="+group);
+        ClientRuntime.enable(trustedContext,"localhost",server.port());ClientRuntime.call("LOGIN",ClientRuntime.data("username","search_1","password","Pass@123"));
+        var delegate=new vn.chat.server.net.Dispatcher();vn.chat.server.handler.chat.MessageSearchService.register(delegate);
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        application.dispatcher().registerAuthenticated("MESSAGE_SEARCH_ALL",(ctx,request)->{calls.incrementAndGet();return delegate.dispatch(ctx,request);});
+        ChatPanel panel=edt(()->{var p=new ChatPanel(ClientRuntime.currentUser());var f=new JFrame("Search four tabs");f.setContentPane(p);f.setSize(1500,860);f.setVisible(true);p.openDirectChat(2);return p;});
+        waitUi(()->thread(panel).size()==20);
+        edt(()->{var input=(JTextField)find(panel,"conversationSearch");assertEquals("Tìm người, nhóm, tin nhắn",input.getClientProperty("JTextField.placeholderText"));input.setText("Người 2");return null;});
+        waitUi(()->find(panel,"globalConversation_"+direct)!=null&&find(panel,"globalConversation_"+group)!=null);
+        assertEquals(0,calls.get(),"Default name search must not call message search");
+        edt(()->{assertEquals(0,field(field(panel,"globalSearch"),"tab"));capture(panel,"style-all");((JButton)find(panel,"globalTabPeople")).doClick();assertNotNull(find(panel,"globalConversation_"+direct));assertNull(find(panel,"globalConversation_"+group));capture(panel,"style-people");((JButton)find(panel,"globalTabGroups")).doClick();assertNull(find(panel,"globalConversation_"+direct));assertNotNull(find(panel,"globalConversation_"+group));capture(panel,"style-groups");((JButton)find(panel,"globalTabAll")).doClick();return null;});
+        assertEquals(0,calls.get());
+        edt(()->{((JTextField)find(panel,"conversationSearch")).setText("onlygroup");((JButton)find(panel,"globalTabMessages")).doClick();return null;});
+        waitUi(()->find(panel,"globalMessageConversation_"+group)!=null);
+        assertEquals(1,calls.get());
+        edt(()->{var row=(JButton)find(panel,"globalMessageConversation_"+group);assertTrue(row.getText().contains("1 tin nhắn trùng khớp"));assertNull(find(panel,"searchResult_"+groupHit));row.doClick();return null;});
+        waitUi(()->find(panel,"searchResult_"+groupHit)!=null&&find(panel,"messageSearch").getWidth()>=300);
+        edt(()->{assertEquals(group,field(panel,"selectedId"));assertEquals("onlygroup",((JTextField)find(panel,"searchKeyword")).getText());assertNull(find(panel,"searchScope"));assertTrue(((JPanel)field(panel,"conversationPane")).isShowing());((JButton)find(panel,"searchResult_"+groupHit)).doClick();return null;});
+        waitUi(()->Objects.equals(field(panel,"highlightedMessage"),groupHit));
+        edt(()->{invoke(panel,"closeSearchPanel");assertEquals(group,field(panel,"selectedId"));assertEquals(groupHit,field(panel,"highlightedMessage"));((JTextField)find(panel,"conversationSearch")).setText("onlygroup");((JTextField)find(panel,"conversationSearch")).setText("needleold");return null;});
+        waitUi(()->find(panel,"globalMessageConversation_"+direct)!=null);
+        assertNull(edt(()->find(panel,"globalMessageConversation_"+group)));
+        edt(()->{((JButton)find(panel,"globalMessageConversation_"+direct)).doClick();return null;});
+        waitUi(()->find(panel,"searchResult_"+old)!=null);
+        edt(()->{((JButton)find(panel,"searchResult_"+old)).doClick();return null;});
+        waitUi(()->Objects.equals(field(panel,"highlightedMessage"),old)&&find(panel,"focusedMessage_"+old)!=null);
+        edt(()->{var row=find(panel,"focusedMessage_"+old);var scroll=(JScrollPane)field(panel,"messageScroll");assertTrue(row.getBounds().intersects(scroll.getViewport().getViewRect()),"Focused row must be in viewport: "+row.getBounds()+" / "+scroll.getViewport().getViewRect());assertTrue(((JPanel)field(panel,"content")).getWidth()>300,"Chat area must retain width");capture(panel,"four-tabs-counts-details");assertTrue(((JTextArea)field(field(panel,"searchUI"),"notice")).getWidth()<=find(panel,"messageSearch").getWidth()-20,"Notice must fit search panel");((JButton)find(panel,"searchClear")).doClick();assertEquals("",((JTextField)find(panel,"searchKeyword")).getText());invoke(panel,"closeSearchPanel");assertEquals(direct,field(panel,"selectedId"));assertEquals(old,field(panel,"highlightedMessage"));return null;});
+    }
+    @Test void groupedCountsUseAuthorizedSnapshotAndRevalidateWithoutIncludingNewMessages()throws Exception{
+        try(var a=actor();var other=actor()){
+            var q=p("keyword","match","groupByConversation",true,"limit",1);
+            var first=ok(a,"MESSAGE_SEARCH_ALL",q);var directRow=first.getAsJsonArray("conversations").get(0).getAsJsonObject();
+            assertEquals(direct,directRow.get("conversationId").getAsLong());assertEquals(63,directRow.get("matchCount").getAsLong());
+            String cursor=first.get("nextCursor").getAsString();
+            assertEquals("INVALID_REQUEST",request(other,"MESSAGE_SEARCH_ALL",p("keyword","match","groupByConversation",true,"cursor",cursor)).error().code());
+            assertEquals("INVALID_REQUEST",request(a,"MESSAGE_SEARCH_ALL",p("keyword","different","groupByConversation",true,"cursor",cursor)).error().code());
+            message(group,2,"match new must not increase snapshot count","2027-01-01T00:00:00Z");
+            sql("UPDATE messages SET recalled_at=now() WHERE id="+groupHit);
+            q.addProperty("cursor",cursor);var second=ok(a,"MESSAGE_SEARCH_ALL",q);var groupRow=second.getAsJsonArray("conversations").get(0).getAsJsonObject();
+            assertEquals(group,groupRow.get("conversationId").getAsLong());assertEquals(25,groupRow.get("matchCount").getAsLong());
+            q.add("cursor",second.get("nextCursor"));sql("UPDATE conversation_members SET left_at=now() WHERE user_id=1 AND conversation_id="+encrypted);
+            var last=ok(a,"MESSAGE_SEARCH_ALL",q);assertTrue(last.getAsJsonArray("conversations").isEmpty());assertTrue(last.get("nextCursor").isJsonNull());
+            assertEquals("INVALID_REQUEST",request(a,"MESSAGE_SEARCH",p("conversationId",direct,"keyword","match","groupByConversation",true)).error().code());
+        }
+    }
     private List<Long> collect(ServerConnection c,String command,JsonObject p)throws Exception{List<Long> ids=new ArrayList<>();JsonObject page;do{page=ok(c,command,p);for(var row:rows(page))ids.add(row.getAsJsonObject().get("id").getAsLong());p.add("cursor",page.get("nextCursor"));}while(!page.get("nextCursor").isJsonNull());return ids;}
     private static Object field(Object o,String name){try{var f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}catch(Exception e){throw new IllegalStateException(e);}}
     private static List<ChatBUS.ThreadMessage> thread(ChatPanel p){return (List<ChatBUS.ThreadMessage>)field(p,"displayedMessages");}
+    private static Component findAny(Component panel,String name){var result=find(panel,name);if(result!=null)return result;for(Window window:Window.getWindows())if(window.isShowing()){result=find(window,name);if(result!=null)return result;}return null;}
     private static Component find(Component c,String name){if(name.equals(c.getName()))return c;if(c instanceof Container p)for(var child:p.getComponents()){var v=find(child,name);if(v!=null)return v;}return null;}
     private static void invoke(Object o,String name){invoke(o,name,new Class[]{});}
     private static void invoke(Object o,String name,Class<?>[] args,Object... values){try{var m=o.getClass().getDeclaredMethod(name,args);m.setAccessible(true);m.invoke(o,values);}catch(Exception e){throw new IllegalStateException(e);}}
     private static <T>T edt(Callable<T> work)throws Exception{var f=new FutureTask<T>(work);SwingUtilities.invokeAndWait(f);return f.get(2,TimeUnit.SECONDS);}
     private static void waitUi(BooleanSupplier condition)throws Exception{long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(12);while(System.nanoTime()<end){if(edt(condition::getAsBoolean))return;Thread.sleep(30);}fail("Search Swing timeout");}
-    private static void capture(JPanel p,String name)throws Exception{Path dir=Path.of("target/search-ui");Files.createDirectories(dir);var image=new BufferedImage(p.getWidth(),p.getHeight(),BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();p.printAll(g);g.dispose();javax.imageio.ImageIO.write(image,"png",dir.resolve(name+".png").toFile());}
+    private static void layoutTree(Container parent){parent.doLayout();for(Component child:parent.getComponents())if(child instanceof Container nested)layoutTree(nested);}
+    private static void simpleViewports(Component component,Map<JViewport,Integer> modes){if(component instanceof JViewport view){modes.put(view,view.getScrollMode());view.setScrollMode(JViewport.SIMPLE_SCROLL_MODE);}if(component instanceof Container parent)for(var child:parent.getComponents())simpleViewports(child,modes);}
+    private static void capture(JPanel p,String name)throws Exception{Path dir=Path.of("target/search-ui");Files.createDirectories(dir);SwingUtilities.getWindowAncestor(p).validate();JRootPane root=SwingUtilities.getRootPane(p);layoutTree(root);var image=new BufferedImage(root.getWidth(),root.getHeight(),BufferedImage.TYPE_INT_RGB);var g=image.createGraphics();Map<JViewport,Integer> modes=new IdentityHashMap<>();simpleViewports(root,modes);try{root.printAll(g);}finally{modes.forEach(JViewport::setScrollMode);g.dispose();}for(String popupName:List.of("senderPopup","datePopup")){Object value=field(field(p,"searchUI"),popupName);if(value instanceof JPopupMenu popup&&popup.isShowing()){layoutTree(popup);Point origin=popup.getLocationOnScreen(),base=root.getLocationOnScreen();var overlay=image.createGraphics();Map<JViewport,Integer> popupModes=new IdentityHashMap<>();simpleViewports(popup,popupModes);try{overlay.translate(origin.x-base.x,origin.y-base.y);popup.printAll(overlay);}finally{popupModes.forEach(JViewport::setScrollMode);overlay.dispose();}}}javax.imageio.ImageIO.write(image,"png",dir.resolve(name+".png").toFile());}
 }

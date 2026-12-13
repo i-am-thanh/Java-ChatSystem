@@ -116,7 +116,9 @@ public final class ClientRuntime {
         if(active!=state||state.closed)throw new CancellationException();
         try{
             boolean slow=command.equals("FORGOT_PASSWORD")||command.equals("LLM_REWRITE");
-            var response=state.connection().request(command,payload,Duration.ofSeconds(slow?30:10)).get(slow?32:12,TimeUnit.SECONDS);
+            boolean search=command.startsWith("MESSAGE_SEARCH")||command.equals("MESSAGE_CONTEXT");
+            int timeout=slow?30:search?20:10;
+            var response=state.connection().request(command,payload,Duration.ofSeconds(timeout)).get(timeout+2,TimeUnit.SECONDS);
             if(active!=state||state.closed)throw new CancellationException();
             if(!response.successful()){
                 String code=response.error().code();
@@ -129,7 +131,11 @@ public final class ClientRuntime {
             return response.payload();
         }catch(RemoteFailure e){throw e;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException("Đã hủy thao tác.",e);}
-        catch(Exception e){throw new IllegalStateException("Không kết nối được server. Vui lòng thử lại.",e);}
+        catch(Exception e){
+            Throwable cause=e;while((cause instanceof ExecutionException||cause instanceof CompletionException)&&cause.getCause()!=null)cause=cause.getCause();
+            if(cause instanceof TimeoutException)throw new IllegalStateException("Yêu cầu quá thời gian chờ. Kết nối có thể vẫn hoạt động; vui lòng thử lại.",cause);
+            throw new IllegalStateException("Không kết nối được server. Vui lòng thử lại.",e);
+        }
     }
     public static User currentUser(){State state=active;return state==null||state.user==null?null:JSON.fromJson(state.user,User.class);}
     public static User currentUserForSession(Object token){

@@ -7,6 +7,22 @@ import java.util.*;
 
 /** Read-only U10 projections. No plaintext indexes, no queries against encrypted groups. */
 public final class MessageSearchRepository {
+    private final boolean epochTables;
+    private MessageSearchRepository(boolean epochTables){this.epochTables=epochTables;}
+    public static MessageSearchRepository forConnection(Connection c)throws SQLException{
+        try(var s=c.createStatement();var r=s.executeQuery("SELECT to_regclass('e2ee_groups') IS NOT NULL")){
+            r.next();return new MessageSearchRepository(r.getBoolean(1));
+        }
+    }
+    public boolean encrypted(Connection c,long conversation)throws SQLException{
+        if(!epochTables)return false;
+        try(var s=c.prepareStatement("SELECT 1 FROM e2ee_groups WHERE conversation_id=?")){
+            s.setLong(1,conversation);try(var r=s.executeQuery()){return r.next();}
+        }
+    }
+    private String visible(){
+        return VISIBLE.replace("AND NOT c.is_encrypted",epochTables?"AND NOT EXISTS (SELECT 1 FROM e2ee_groups eg WHERE eg.conversation_id=c.id)":"");
+    }
     public record Filters(long conversation,String keyword,long sender,LocalDate from,LocalDate to) {}
     private static final ZoneId VN=ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String VISIBLE="""
@@ -37,14 +53,14 @@ public final class MessageSearchRepository {
         var s=c.prepareStatement(sql);for(int i=0;i<args.size();i++)s.setObject(i+1,args.get(i));return s;
     }
     public List<Long> ids(Connection c,long actor,Filters f,boolean senders)throws SQLException{
-        var args=new ArrayList<Object>();args.add(actor);String where=VISIBLE+filter(f,args);
+        var args=new ArrayList<Object>();args.add(actor);String where=visible()+filter(f,args);
         // DB locales (notably Windows/C) differ on Vietnamese upper/lower. Fold in Java;
         // only authorized plaintext rows are scanned and only IDs enter the cursor cache.
         String sql=senders?"SELECT m.sender_id,m.content "+where+" ORDER BY m.sender_id":"SELECT m.id,m.content "+where+" ORDER BY m.created_at DESC,m.id DESC";
         Set<Long> ids=new LinkedHashSet<>();try(var s=statement(c,sql,args);var r=s.executeQuery()){while(r.next())if(matches(r.getString(2),f.keyword))ids.add(r.getLong(1));}return List.copyOf(ids);
     }
     public JsonObject searchItem(Connection c,long actor,Filters f,long id,boolean sender)throws SQLException{
-        var args=new ArrayList<Object>();args.add(actor);String where=VISIBLE+filter(f,args)+(sender?" AND m.sender_id=?":" AND m.id=?");args.add(id);
+        var args=new ArrayList<Object>();args.add(actor);String where=visible()+filter(f,args)+(sender?" AND m.sender_id=?":" AND m.id=?");args.add(id);
         String sql=sender?"SELECT u.id,coalesce(nullif(u.full_name,''),u.username),u.username,u.status,m.content "+where:SELECT+where;
         try(var s=statement(c,sql,args);var r=s.executeQuery()){
             while(r.next()){
@@ -54,13 +70,32 @@ public final class MessageSearchRepository {
             }return null;
         }
     }
+    /** One round trip for a search snapshot or a whole page, never one query per hit. */
+    public List<JsonObject> searchRows(Connection c,long actor,Filters f,List<Long> ids,boolean senders)throws SQLException{
+        if(ids!=null&&ids.isEmpty())return List.of();
+        var args=new ArrayList<Object>();args.add(actor);String where=visible()+filter(f,args);
+        if(ids!=null){where+=" AND "+(senders?"m.sender_id":"m.id")+"=ANY(?::bigint[])";
+            args.add("{"+String.join(",",ids.stream().map(String::valueOf).toList())+"}");}
+        String sql=senders?"SELECT u.id,coalesce(nullif(u.full_name,''),u.username),u.username,u.status,m.content "+where+" ORDER BY u.id":SELECT+where+" ORDER BY m.created_at DESC,m.id DESC";
+        Map<Long,JsonObject> rows=new LinkedHashMap<>();
+        try(var s=statement(c,sql,args);var r=s.executeQuery()){
+            while(r.next()){
+                if(!matches(r.getString(5),f.keyword))continue;
+                JsonObject row;
+                if(senders){row=new JsonObject();row.addProperty("id",r.getLong(1));row.addProperty("name",r.getString(2));row.addProperty("username",r.getString(3));row.addProperty("status",r.getString(4));}
+                else row=message(r,true);
+                rows.putIfAbsent(r.getLong(1),row);
+            }
+        }
+        return List.copyOf(rows.values());
+    }
     private static boolean matches(String content,String keyword){return keyword.isEmpty()||content.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT));}
     public JsonObject focus(Connection c,long actor,long conversation,long id)throws SQLException{
         return searchItem(c,actor,new Filters(conversation,"",0,null,null),id,false);
     }
     public List<JsonObject> around(Connection c,long actor,long conversation,OffsetDateTime time,long id,boolean after,int limit)throws SQLException{
         var args=new ArrayList<Object>(List.of(actor,conversation,time,id,limit));
-        String sql=SELECT+VISIBLE+" AND c.id=? AND (m.created_at,m.id)"+(after?">":"<")+"(?,?) ORDER BY m.created_at "+(after?"ASC":"DESC")+",m.id "+(after?"ASC":"DESC")+" LIMIT ?";
+        String sql=SELECT+visible()+" AND c.id=? AND (m.created_at,m.id)"+(after?">":"<")+"(?,?) ORDER BY m.created_at "+(after?"ASC":"DESC")+",m.id "+(after?"ASC":"DESC")+" LIMIT ?";
         List<JsonObject> result=new ArrayList<>();try(var s=statement(c,sql,args);var r=s.executeQuery()){while(r.next())result.add(message(r,false));}return result;
     }
     private JsonObject message(ResultSet r,boolean title)throws SQLException{

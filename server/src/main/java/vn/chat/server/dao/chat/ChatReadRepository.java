@@ -91,6 +91,18 @@ public final class ChatReadRepository {
     public boolean visibleOwnMessage(Connection c,long actor,long conversation,long message)throws SQLException {
         return count(c,"SELECT count(*) "+VISIBLE+" AND m.id=? AND m.sender_id=?",actor,conversation,message,actor)>0;
     }
+    /** One query for the visible sender-owned messages in a GUI window. */
+    public List<com.google.gson.JsonObject> receiptBatch(Connection c,long actor,long conversation,List<Long> ids,long afterMessage,long afterRecipient,int limit)throws SQLException {
+        String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
+        List<Object> args=new ArrayList<>(List.of(actor,conversation,actor));args.addAll(ids);
+        args.add(afterMessage);args.add(afterRecipient);args.add(limit);
+        return query(c,"SELECT m.id,r.recipient_id,r.delivered_at,r.read_at "+VISIBLE.replace("WHERE cm.user_id", "JOIN message_receipts r ON r.message_id=m.id WHERE cm.user_id")+
+                " AND m.sender_id=? AND m.id IN ("+placeholders+") AND (m.id,r.recipient_id)>(?,?) ORDER BY m.id,r.recipient_id LIMIT ?",r->{
+            var row=new com.google.gson.JsonObject();row.addProperty("messageId",r.getLong(1));row.addProperty("recipientId",r.getLong(2));
+            for(int i=3;i<=4;i++){var time=r.getObject(i,OffsetDateTime.class);if(time==null)row.add(i==3?"deliveredAt":"readAt",com.google.gson.JsonNull.INSTANCE);else row.addProperty(i==3?"deliveredAt":"readAt",time.toString());}
+            return row;
+        },args.toArray());
+    }
     public List<com.google.gson.JsonObject> receipts(Connection c,long message,long after,int limit)throws SQLException {
         return query(c,"SELECT recipient_id,delivered_at,read_at FROM message_receipts WHERE message_id=? AND recipient_id>? ORDER BY recipient_id LIMIT ?",r->{
             var row=new com.google.gson.JsonObject();row.addProperty("messageId",message);row.addProperty("recipientId",r.getLong(1));

@@ -50,12 +50,14 @@ public final class RemoteChatData {
         return new ContextPage(rows.values().stream().sorted(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id)).toList(),before,after);
     }
     public JsonObject search(String command,long actor,JsonObject criteria){actor(actor);
-        conversations(actor);boolean local=criteria.has("localE2ee")&&criteria.get("localE2ee").getAsBoolean()||criteria.has("conversationId")&&isEpoch(criteria.get("conversationId").getAsLong());
+        boolean explicitlyLocal=criteria.has("localE2ee")&&criteria.get("localE2ee").getAsBoolean();
+        if(explicitlyLocal&&!criteria.has("cursor")||criteria.has("conversationId")&&!conversations.containsKey(criteria.get("conversationId").getAsLong()))conversations(actor);
+        boolean local=explicitlyLocal||criteria.has("conversationId")&&isEpoch(criteria.get("conversationId").getAsLong());
         if(local)return localSearch(command,actor,criteria);return call(command,criteria);
     }
     private boolean isEpoch(long id){return epochScopes.contains(id);}
     private synchronized JsonObject localSearch(String command,long actor,JsonObject p){
-        JsonObject binding=p.deepCopy();binding.remove("cursor");String key=command+binding;boolean facet=command.equals("MESSAGE_SEARCH_SENDERS");List<JsonObject> hits;int start=0;
+        JsonObject binding=p.deepCopy();binding.remove("cursor");String key=command+binding;boolean facet=command.equals("MESSAGE_SEARCH_SENDERS"),grouped=p.has("groupByConversation")&&p.get("groupByConversation").getAsBoolean();List<JsonObject> hits;int start=0;
         if(p.has("cursor")){LocalPage cursor=localPages.get(p.get("cursor").getAsString());if(cursor==null||cursor.expires<System.currentTimeMillis()||!cursor.binding.equals(key))throw new IllegalStateException("Trang tìm cục bộ hết hạn; tìm lại.");hits=cursor.rows;start=cursor.position;}
         else{
             String keyword=p.has("keyword")?p.get("keyword").getAsString().toLowerCase(Locale.ROOT):"";
@@ -77,8 +79,9 @@ public final class RemoteChatData {
             }
             hits.sort(Comparator.<JsonObject,Instant>comparing(m->OffsetDateTime.parse(m.get("createdAt").getAsString()).toInstant()).thenComparingLong(m->m.get("id").getAsLong()).reversed());
             if(facet){Map<Long,JsonObject> senders=new TreeMap<>();for(var h:hits){long id=h.get("senderId").getAsLong();senders.put(id,data("id",id,"username",Long.toString(id),"name",h.get("senderName").getAsString(),"status","UNKNOWN"));}hits=new ArrayList<>(senders.values());}
+            else if(grouped){Map<Long,JsonObject> groups=new LinkedHashMap<>();for(var hit:hits){long id=hit.get("conversationId").getAsLong();var group=groups.computeIfAbsent(id,k->data("conversationId",id,"conversationTitle",hit.get("conversationTitle").getAsString(),"matchCount",0,"lastMatchAt",hit.get("createdAt").getAsString(),"lastMessageId",hit.get("id").getAsLong()));group.addProperty("matchCount",group.get("matchCount").getAsLong()+1);}hits=new ArrayList<>(groups.values());}
         }
-        JsonObject result=new JsonObject();var rows=new JsonArray();int end=Math.min(start+20,hits.size());for(int i=start;i<end;i++)rows.add(hits.get(i));result.add(facet?"senders":"messages",rows);result.addProperty("localE2ee",true);
+        JsonObject result=new JsonObject();var rows=new JsonArray();int end=Math.min(start+20,hits.size());for(int i=start;i<end;i++)rows.add(hits.get(i));result.add(facet?"senders":grouped?"conversations":"messages",rows);result.addProperty("localE2ee",true);
         if(end<hits.size()){String cursor=UUID.randomUUID().toString();while(localPages.size()>=32)localPages.remove(localPages.keySet().iterator().next());localPages.put(cursor,new LocalPage(key,System.currentTimeMillis()+180000,List.copyOf(hits),end,facet));result.addProperty("nextCursor",cursor);}else result.add("nextCursor",JsonNull.INSTANCE);return result;
     }
     public ContextPage context(long conversation,long actor,long message,String before,String after,int limit){
@@ -93,7 +96,7 @@ public final class RemoteChatData {
         if(before!=null)p.addProperty("beforeCursor",before);if(after!=null)p.addProperty("afterCursor",after);
         var page=call("MESSAGE_CONTEXT",p);List<ThreadMessage> rows=new ArrayList<>();
         for(var e:page.getAsJsonArray("messages")){var m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();
-            rows.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),m.get("content").getAsString(),m.get("recalled").getAsBoolean(),time(m,"createdAt"),sender==actor?receipts(conversation,id,actor):List.of()));}
+            rows.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),m.get("content").getAsString(),m.get("recalled").getAsBoolean(),time(m,"createdAt"),List.of()));}
         return new ContextPage(List.copyOf(rows),token(page,"beforeCursor"),token(page,"afterCursor"));
     }
     public record GroupSnapshot(GroupInfo info,List<GroupEvent> events) {}
@@ -130,7 +133,7 @@ public final class RemoteChatData {
     }
     private HistoryPage history(long conversation,long actor,String cursor,int limit){
         actor(actor);JsonObject page=call("MESSAGE_LIST",data("conversationId",conversation,"beforeCursor",cursor,"limit",limit));List<ThreadMessage> messages=new ArrayList<>();
-        for(JsonElement e:page.getAsJsonArray("messages")){JsonObject m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();messages.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),content(m),m.get("recalled").getAsBoolean(),time(m,"createdAt"),sender==actor?receipts(conversation,id,actor):List.of()));}
+        for(JsonElement e:page.getAsJsonArray("messages")){JsonObject m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();messages.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),content(m),m.get("recalled").getAsBoolean(),time(m,"createdAt"),List.of()));}
         messages.sort(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id));return new HistoryPage(List.copyOf(messages),token(page,"nextCursor"));
     }
     /** Catch up until the last rendered message, so a burst larger than one frame has no gap. */
@@ -158,6 +161,20 @@ public final class RemoteChatData {
     public List<ReceiptDetail> receipts(long conversation,long message,long actor){
         actor(actor);List<ReceiptDetail> result=new ArrayList<>();String cursor=null;Set<String> seen=new HashSet<>();
         do{var p=call("MESSAGE_LIST",data("conversationId",conversation,"receiptsMessageId",message,"receiptsCursor",cursor,"limit",50));for(var e:p.getAsJsonArray("receipts")){var r=e.getAsJsonObject();long recipient=r.get("recipientId").getAsLong();LocalDateTime delivered=time(r,"deliveredAt"),read=time(r,"readAt");JsonObject c=conversations.get(conversation);String name=c!=null&&!c.get("peerId").isJsonNull()&&c.get("peerId").getAsLong()==recipient?c.get("title").getAsString():"Người dùng #"+recipient;result.add(new ReceiptDetail(recipient,name,read!=null?MessageStatus.READ:delivered!=null?MessageStatus.DELIVERED:MessageStatus.SENT,delivered,read));}cursor=token(p,"receiptsNextCursor");if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor receipt không tiến.");}while(cursor!=null);return List.copyOf(result);
+    }
+    public List<ThreadMessage> loadReceipts(long conversation,long actor,List<ThreadMessage> messages){
+        actor(actor);List<JsonObject> updates=new ArrayList<>();
+        List<Long> ids=messages.stream().filter(m->m.senderId()==actor).map(ThreadMessage::id).distinct().toList();
+        for(int start=0;start<ids.size();start+=20){
+            JsonArray batch=new JsonArray();ids.subList(start,Math.min(start+20,ids.size())).forEach(batch::add);
+            String cursor=null;Set<String> seen=new HashSet<>();
+            do{
+                JsonObject payload=data("conversationId",conversation,"limit",50,"receiptsCursor",cursor);payload.add("receiptsMessageIds",batch);
+                var page=call("MESSAGE_LIST",payload);page.getAsJsonArray("receipts").forEach(row->updates.add(row.getAsJsonObject()));
+                cursor=token(page,"receiptsNextCursor");if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor receipt không tiến.");
+            }while(cursor!=null);
+        }
+        return messages.stream().map(m->withLiveReceipts(m,updates)).toList();
     }
     public List<Participant> contacts(long actor){actor(actor);return people("FRIEND_LIST",data(),"friends").stream().map(p->new Participant(p.get("id").getAsLong(),p.get("username").getAsString(),p.get("name").getAsString(),p.get("online").getAsBoolean(),AccountStatus.ACTIVE)).toList();}
     private List<JsonObject> people(String command,JsonObject payload,String array){List<JsonObject> result=new ArrayList<>();int offset=0;do{payload.addProperty("offset",offset);var page=call(command,payload);for(var e:page.getAsJsonArray(array))result.add(e.getAsJsonObject());int next=page.get("nextOffset").getAsInt();if(next!=-1&&next<=offset)throw new IllegalStateException("Phân trang không tiến.");offset=next;}while(offset>=0);return result;}

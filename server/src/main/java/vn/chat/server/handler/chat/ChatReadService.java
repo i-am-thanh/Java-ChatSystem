@@ -17,6 +17,8 @@ public final class ChatReadService {
     private final Gson gson=new GsonBuilder().serializeNulls().create();
     private final Map<String,Cursor> cursors=new LinkedHashMap<>();
     private static final long TTL=Duration.ofMinutes(5).toNanos();
+    private record ReceiptCursor(long actor,UUID connection,long conversation,List<Long> ids,long message,long recipient,long expires) {}
+    private final Map<String,ReceiptCursor> receiptCursors=new LinkedHashMap<>();
     private record Cursor(long actor,UUID connection,long conversation,List<Long> ids,int position,
                           OffsetDateTime before,long beforeId,long expires) { }
 
@@ -78,11 +80,49 @@ public final class ChatReadService {
             pending=mode.getAsBoolean();
         }
         if(pending){
-            for(String field:List.of("conversationId","beforeCursor","receiptsMessageId","receiptsCursor"))
+            for(String field:List.of("conversationId","beforeCursor","receiptsMessageId","receiptsMessageIds","receiptsCursor"))
                 if(payload.has(field))throw error("INVALID_REQUEST","Không trộn pending với lịch sử.");
             return pending(c,context,request,payload);
         }
+        if(payload.has("receiptsMessageIds"))return receiptBatch(c,context,request,payload);
         return payload.has("receiptsMessageId")?receipts(c,context,request,payload):history(c,context,request,payload);
+    }
+    private Packet receiptBatch(Connection c,RequestContext context,Packet request,JsonObject payload)throws SQLException {
+        for(String field:List.of("cursor","beforeCursor","receiptsMessageId","pendingDelivery"))
+            if(payload.has(field))throw error("INVALID_REQUEST","Không trộn chế độ receipt batch.");
+        long conversation=positive(payload,"conversationId"),actor=context.userId();requireMember(c,conversation,actor);
+        if(!payload.get("receiptsMessageIds").isJsonArray())throw error("INVALID_REQUEST","receiptsMessageIds phải là mảng.");
+        List<Long> ids=new ArrayList<>();
+        for(var value:payload.getAsJsonArray("receiptsMessageIds")){
+            JsonObject id=new JsonObject();id.add("id",value);ids.add(positive(id,"id"));
+        }
+        if(ids.isEmpty()||ids.size()>20||new HashSet<>(ids).size()!=ids.size())throw error("INVALID_REQUEST","Chọn 1–20 ID khác nhau.");
+        ids.sort(Long::compare);
+        ReceiptCursor after=null;
+        if(payload.has("receiptsCursor")&&!payload.get("receiptsCursor").isJsonNull()){
+            synchronized(receiptCursors){after=receiptCursors.get(payload.get("receiptsCursor").getAsString());}
+            if(after==null||System.nanoTime()-after.expires>=0)throw error("CONFLICT","Cursor hết hạn.");
+            if(after.actor!=actor||!after.connection.equals(context.connectionId())||after.conversation!=conversation||!after.ids.equals(ids))throw error("INVALID_REQUEST","Cursor sai phiên/phạm vi.");
+        }
+        var rows=repository.receiptBatch(c,actor,conversation,ids,after==null?0:after.message,after==null?0:after.recipient,limit(payload)+1);
+        JsonObject result=new JsonObject();result.add("messages",new JsonArray());result.add("nextCursor",JsonNull.INSTANCE);
+        JsonArray receipts=new JsonArray();result.add("receipts",receipts);result.add("receiptsNextCursor",JsonNull.INSTANCE);
+        String next=UUID.randomUUID().toString();int taken=0;
+        for(var row:rows){
+            if(taken==limit(payload))break;
+            receipts.add(row);result.addProperty("receiptsNextCursor",next);
+            if(!fits(request.id(),result)){receipts.remove(receipts.size()-1);if(taken==0)throw error("CONFLICT","RECEIPT_TOO_LARGE");break;}
+            taken++;
+        }
+        if(taken<rows.size()){
+            var last=rows.get(taken-1);
+            synchronized(receiptCursors){
+                receiptCursors.values().removeIf(item->System.nanoTime()-item.expires>=0);
+                while(receiptCursors.size()>=1024)receiptCursors.remove(receiptCursors.keySet().iterator().next());
+                receiptCursors.put(next,new ReceiptCursor(actor,context.connectionId(),conversation,List.copyOf(ids),last.get("messageId").getAsLong(),last.get("recipientId").getAsLong(),expiry()));
+            }
+        }else result.add("receiptsNextCursor",JsonNull.INSTANCE);
+        return checked(request.id(),result);
     }
     /** Sender-only receipt pages, including SENT, survive client restarts. */
     private Packet receipts(Connection c,RequestContext context,Packet request,JsonObject payload)throws SQLException {
