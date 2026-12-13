@@ -12,6 +12,9 @@ import java.util.*;
 public final class RemoteChatData {
     private final Object session=ClientRuntime.sessionToken();
     private volatile Map<Long,JsonObject> conversations=Map.of();
+    private final Set<Long> epochScopes=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private record LocalPage(String binding,long expires,List<JsonObject> rows,int position,boolean senders){}
+    private final Map<String,LocalPage> localPages=new LinkedHashMap<>();
     private final java.util.concurrent.ConcurrentMap<Long,String> clearOperations=new java.util.concurrent.ConcurrentHashMap<>();
     public void observeMutation(JsonObject payload){
         if(payload.has("operationId"))clearOperations.remove(payload.get("conversationId").getAsLong(),payload.get("operationId").getAsString());
@@ -27,7 +30,7 @@ public final class RemoteChatData {
     /** Authoritative reload of the entire window already loaded by the UI, not a merge with stale rows. */
     public HistoryPage loadedHistory(long conversation,long actor,int count){
         List<ThreadMessage> result=new ArrayList<>();String cursor=null;Set<String> seen=new HashSet<>();
-        do{var page=history(conversation,actor,cursor);result.addAll(page.messages());cursor=page.nextCursor();
+        do{var page=history(conversation,actor,cursor,Math.max(1,Math.min(20,count-result.size())));result.addAll(page.messages());cursor=page.nextCursor();
             if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor không tiến.");
         }while(cursor!=null&&result.size()<count);
         result.sort(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id));
@@ -46,9 +49,47 @@ public final class RemoteChatData {
         }
         return new ContextPage(rows.values().stream().sorted(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id)).toList(),before,after);
     }
-    public JsonObject search(String command,long actor,JsonObject criteria){actor(actor);return call(command,criteria);}
+    public JsonObject search(String command,long actor,JsonObject criteria){actor(actor);
+        conversations(actor);boolean local=criteria.has("localE2ee")&&criteria.get("localE2ee").getAsBoolean()||criteria.has("conversationId")&&isEpoch(criteria.get("conversationId").getAsLong());
+        if(local)return localSearch(command,actor,criteria);return call(command,criteria);
+    }
+    private boolean isEpoch(long id){return epochScopes.contains(id);}
+    private synchronized JsonObject localSearch(String command,long actor,JsonObject p){
+        JsonObject binding=p.deepCopy();binding.remove("cursor");String key=command+binding;boolean facet=command.equals("MESSAGE_SEARCH_SENDERS");List<JsonObject> hits;int start=0;
+        if(p.has("cursor")){LocalPage cursor=localPages.get(p.get("cursor").getAsString());if(cursor==null||cursor.expires<System.currentTimeMillis()||!cursor.binding.equals(key))throw new IllegalStateException("Trang tìm cục bộ hết hạn; tìm lại.");hits=cursor.rows;start=cursor.position;}
+        else{
+            String keyword=p.has("keyword")?p.get("keyword").getAsString().toLowerCase(Locale.ROOT):"";
+            LocalDate from=p.has("fromDate")?LocalDate.parse(p.get("fromDate").getAsString()):null,to=p.has("toDate")?LocalDate.parse(p.get("toDate").getAsString()):null;
+            if(from!=null&&to!=null&&to.isBefore(from))throw new IllegalArgumentException("Khoảng ngày không hợp lệ.");
+            if(!facet&&keyword.isBlank()&&!p.has("senderId")&&from==null&&to==null)throw new IllegalArgumentException("Nhập từ khóa hoặc chọn bộ lọc.");
+            var cached=ClientRuntime.groupKeysForSession(session).decryptedMessages();Set<Long> cachedIds=new HashSet<>();cached.forEach(m->cachedIds.add(m.get("id").getAsLong()));hits=new ArrayList<>();
+            for(var entry:conversations.entrySet()){
+                long conversation=entry.getKey();if(!isEpoch(conversation)||p.has("conversationId")&&p.get("conversationId").getAsLong()!=conversation)continue;
+                String cursor=null;Set<String> seen=new HashSet<>();do{
+                    JsonObject page=call("MESSAGE_LIST",data("conversationId",conversation,"limit",50,"beforeCursor",cursor));
+                    for(var value:page.getAsJsonArray("messages")){JsonObject m=value.getAsJsonObject();if(!cachedIds.contains(m.get("id").getAsLong())||m.get("recalled").getAsBoolean())continue;
+                        String text=content(m);if(text.startsWith("[E2EE: "))continue;LocalDate date=OffsetDateTime.parse(m.get("createdAt").getAsString()).atZoneSameInstant(ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate();
+                        if(!text.toLowerCase(Locale.ROOT).contains(keyword)||from!=null&&date.isBefore(from)||to!=null&&date.isAfter(to)||!facet&&p.has("senderId")&&m.get("senderId").getAsLong()!=p.get("senderId").getAsLong())continue;
+                        JsonObject hit=m.deepCopy();hit.addProperty("content",text);hit.addProperty("conversationTitle",entry.getValue().get("title").getAsString());hits.add(hit);
+                    }
+                    cursor=token(page,"nextCursor");if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor không tiến.");
+                }while(cursor!=null);
+            }
+            hits.sort(Comparator.<JsonObject,Instant>comparing(m->OffsetDateTime.parse(m.get("createdAt").getAsString()).toInstant()).thenComparingLong(m->m.get("id").getAsLong()).reversed());
+            if(facet){Map<Long,JsonObject> senders=new TreeMap<>();for(var h:hits){long id=h.get("senderId").getAsLong();senders.put(id,data("id",id,"username",Long.toString(id),"name",h.get("senderName").getAsString(),"status","UNKNOWN"));}hits=new ArrayList<>(senders.values());}
+        }
+        JsonObject result=new JsonObject();var rows=new JsonArray();int end=Math.min(start+20,hits.size());for(int i=start;i<end;i++)rows.add(hits.get(i));result.add(facet?"senders":"messages",rows);result.addProperty("localE2ee",true);
+        if(end<hits.size()){String cursor=UUID.randomUUID().toString();while(localPages.size()>=32)localPages.remove(localPages.keySet().iterator().next());localPages.put(cursor,new LocalPage(key,System.currentTimeMillis()+180000,List.copyOf(hits),end,facet));result.addProperty("nextCursor",cursor);}else result.add("nextCursor",JsonNull.INSTANCE);return result;
+    }
     public ContextPage context(long conversation,long actor,long message,String before,String after,int limit){
         actor(actor);JsonObject p=data("conversationId",conversation,"messageId",message,"limit",limit);
+        if(isEpoch(conversation)){
+            List<ThreadMessage> loaded=new ArrayList<>();String cursor=null;Set<String> seen=new HashSet<>();boolean found=false;HistoryPage page;
+            do{page=history(conversation,actor,cursor);loaded.addAll(page.messages());found=page.messages().stream().anyMatch(m->m.id()==message&&!m.recalled()&&!m.content().startsWith("[E2EE: "));cursor=page.nextCursor();if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor không tiến.");if(loaded.size()>10000)throw new IllegalStateException("Vùng lịch sử vượt giới hạn cục bộ.");}while(!found&&cursor!=null);
+            if(!found)throw new IllegalStateException("Tin không còn hiển thị hoặc chưa được cấp khóa.");
+            if(before!=null){page=history(conversation,actor,before);return new ContextPage(page.messages(),page.nextCursor(),null);}
+            return new ContextPage(List.copyOf(loaded),cursor,null);
+        }
         if(before!=null)p.addProperty("beforeCursor",before);if(after!=null)p.addProperty("afterCursor",after);
         var page=call("MESSAGE_CONTEXT",p);List<ThreadMessage> rows=new ArrayList<>();
         for(var e:page.getAsJsonArray("messages")){var m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();
@@ -64,19 +105,32 @@ public final class RemoteChatData {
     public List<ConversationItem> conversations(long actor){
         actor(actor);Map<Long,JsonObject> next=new LinkedHashMap<>();Set<String> seen=new HashSet<>();String cursor=null;
         do{JsonObject page=call("CONVERSATION_LIST",data("limit",50,"cursor",cursor));for(JsonElement e:page.getAsJsonArray("items")){JsonObject item=e.getAsJsonObject();next.put(item.get("id").getAsLong(),item);}cursor=token(page,"nextCursor");if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Cursor hội thoại không tiến.");}while(cursor!=null);
-        conversations=Map.copyOf(next);return next.values().stream().map(RemoteChatData::item).toList();
+        next.forEach((id,c)->{if(c.has("cryptoGroupId"))epochScopes.add(id);});conversations=Map.copyOf(next);return next.values().stream().map(RemoteChatData::item).toList();
     }
-    private static ConversationItem item(JsonObject c){return new ConversationItem(c.get("id").getAsLong(),ConversationType.valueOf(c.get("type").getAsString()),c.get("title").getAsString(),c.get("online").getAsBoolean(),c.get("encrypted").getAsBoolean(),c.get("memberCount").getAsInt(),c.get("preview").getAsString(),time(c,"lastActivity"),c.get("unreadCount").getAsInt());}
+    private static boolean epochGroup(JsonObject c){return c.has("cryptoMode")&&c.get("cryptoMode").getAsString().equals("GROUP_EPOCH_V1");}
+    private static ConversationItem item(JsonObject c){return new ConversationItem(c.get("id").getAsLong(),ConversationType.valueOf(c.get("type").getAsString()),c.get("title").getAsString(),c.get("online").getAsBoolean(),epochGroup(c),c.get("memberCount").getAsInt(),c.get("preview").getAsString(),time(c,"lastActivity"),c.get("unreadCount").getAsInt());}
     public SendPermission permission(long conversation,long actor){actor(actor);JsonObject c=conversations.get(conversation);if(c==null)return new SendPermission(false,"Bạn không còn quyền xem hội thoại.");JsonObject p=c.getAsJsonObject("sendPermission");return new SendPermission(p.get("allowed").getAsBoolean(),p.get("reason").getAsString());}
     public boolean contains(long conversation,long actor){actor(actor);return conversations.containsKey(conversation);}
     public Long peerId(long conversation){JsonObject c=conversations.get(conversation);return c==null||!c.has("peerId")||c.get("peerId").isJsonNull()?null:c.get("peerId").getAsLong();}
     public DirectState directState(long conversation,long actor){return permission(conversation,actor).allowed()?DirectState.READY:DirectState.UNAVAILABLE;}
     public static Conversation conversation(JsonObject c){String name=c.has("title")?c.get("title").getAsString():c.get("name").getAsString();return new Conversation(c.get("id").getAsLong(),name,c.has("type")?ConversationType.valueOf(c.get("type").getAsString()):ConversationType.GROUP,c.get("encrypted").getAsBoolean());}
     public Conversation open(long actor,long target){actor(actor);return conversation(call("CONVERSATION_OPEN_DIRECT",data("targetId",target)).getAsJsonObject("conversation"));}
-    public void send(long conversation,long actor,String content){actor(actor);call("MESSAGE_SEND",data("conversationId",conversation,"content",content));}
+    public void send(long conversation,long actor,String content){actor(actor);JsonObject c=conversations.get(conversation);
+        // A newly opened DIRECT or a fresh BUS has no snapshot yet. Resolve its mode through
+        // the authenticated server before choosing the wire command; lookup failure is fatal.
+        if(c==null){conversations(actor);c=conversations.get(conversation);}
+        if(c==null)throw new IllegalStateException("Hội thoại chưa có metadata hiện tại hoặc bạn đã mất quyền xem; tải lại trước khi gửi.");
+        if(isEpoch(conversation)||epochGroup(c)){if(!c.has("cryptoGroupId"))throw new IllegalStateException("Thiếu định danh E2EE; không gửi plaintext.");String cryptoId=c.get("cryptoGroupId").getAsString();crypto(()->ClientRuntime.groupKeysForSession(session).send(cryptoId,content));return;}
+        call("MESSAGE_SEND",data("conversationId",conversation,"content",content));}
+    private static <T>T crypto(java.util.concurrent.Callable<T> operation){try{return operation.call();}catch(RuntimeException e){throw e;}catch(Exception e){throw new IllegalStateException("E2EE: "+e.getMessage()+". Không gửi plaintext.",e);}}
+    private String content(JsonObject message){String text=message.get("content").getAsString();if(!text.startsWith(vn.chat.common.crypto.EpochCrypto.PREFIX))return text;
+        try{return ClientRuntime.groupKeysForSession(session).accept(message);}catch(ClientRuntime.RemoteFailure e){if(e.code().equals("KEY_NOT_FOUND"))return "[E2EE: chưa được cấp khóa phiên bản này]";throw e;}catch(RuntimeException e){throw e;}catch(Exception e){throw new IllegalStateException("E2EE: khóa thiếu, đổi fingerprint hoặc xung đột; mở Khóa nhóm E2EE. Không dùng plaintext.",e);}}
     public HistoryPage history(long conversation,long actor,String cursor){
-        actor(actor);JsonObject page=call("MESSAGE_LIST",data("conversationId",conversation,"beforeCursor",cursor,"limit",20));List<ThreadMessage> messages=new ArrayList<>();
-        for(JsonElement e:page.getAsJsonArray("messages")){JsonObject m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();messages.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),m.get("content").getAsString(),m.get("recalled").getAsBoolean(),time(m,"createdAt"),sender==actor?receipts(conversation,id,actor):List.of()));}
+        return history(conversation,actor,cursor,20);
+    }
+    private HistoryPage history(long conversation,long actor,String cursor,int limit){
+        actor(actor);JsonObject page=call("MESSAGE_LIST",data("conversationId",conversation,"beforeCursor",cursor,"limit",limit));List<ThreadMessage> messages=new ArrayList<>();
+        for(JsonElement e:page.getAsJsonArray("messages")){JsonObject m=e.getAsJsonObject();long id=m.get("id").getAsLong(),sender=m.get("senderId").getAsLong();messages.add(new ThreadMessage(id,sender,m.get("senderName").getAsString(),content(m),m.get("recalled").getAsBoolean(),time(m,"createdAt"),sender==actor?receipts(conversation,id,actor):List.of()));}
         messages.sort(Comparator.comparing(ThreadMessage::createdAt).thenComparingLong(ThreadMessage::id));return new HistoryPage(List.copyOf(messages),token(page,"nextCursor"));
     }
     /** Catch up until the last rendered message, so a burst larger than one frame has no gap. */
@@ -109,14 +163,18 @@ public final class RemoteChatData {
     private List<JsonObject> people(String command,JsonObject payload,String array){List<JsonObject> result=new ArrayList<>();int offset=0;do{payload.addProperty("offset",offset);var page=call(command,payload);for(var e:page.getAsJsonArray(array))result.add(e.getAsJsonObject());int next=page.get("nextOffset").getAsInt();if(next!=-1&&next<=offset)throw new IllegalStateException("Phân trang không tiến.");offset=next;}while(offset>=0);return result;}
     public Candidate candidate(long actor,String username){actor(actor);if(username==null||username.isBlank())throw new IllegalArgumentException("Vui lòng nhập username.");for(var r:people("USER_SEARCH",data("keyword",username.trim()),"results")){var p=r.getAsJsonObject("person");if(p.get("username").getAsString().equalsIgnoreCase(username.trim()))return new Candidate(p.get("id").getAsLong(),p.get("username").getAsString(),p.get("name").getAsString());}throw new IllegalArgumentException("Không tìm thấy username này.");}
     public Candidate creator(long actor){actor(actor);User u=ClientRuntime.currentUser();return new Candidate(actor,u.getUsername(),u.getFullName());}
-    public Conversation create(long actor,String name,List<Long> ids,boolean encrypted){actor(actor);if(encrypted)throw new IllegalArgumentException("E2EE thuộc Phase 2.");JsonObject p=data("name",name);JsonArray members=new JsonArray();ids.forEach(members::add);p.add("memberIds",members);return conversation(call("GROUP_CREATE",p).getAsJsonObject("group"));}
-    public void mutate(String command,long group,long actor,Object... extra){actor(actor);JsonObject p=data(extra);p.addProperty("conversationId",group);call(command,p);}
+    public Conversation create(long actor,String name,List<Long> ids,boolean encrypted){actor(actor);if(encrypted){if(!ClientRuntime.e2eeGuiEnabled())throw new IllegalStateException("E2EE GUI chưa bật trong cấu hình.");JsonObject result=crypto(()->ClientRuntime.groupKeysForSession(session).create(name,ids));return new Conversation(result.get("conversationId").getAsLong(),name,ConversationType.GROUP,true);}JsonObject p=data("name",name);JsonArray members=new JsonArray();ids.forEach(members::add);p.add("memberIds",members);return conversation(call("GROUP_CREATE",p).getAsJsonObject("group"));}
+    public void mutate(String command,long group,long actor,Object... extra){actor(actor);JsonObject p=data(extra);p.addProperty("conversationId",group);conversations(actor);
+        if(isEpoch(group)){if(!conversations.containsKey(group))throw new IllegalStateException("Bạn không còn là thành viên nhóm.");String id=conversations.get(group).get("cryptoGroupId").getAsString();
+            if(command.equals("GROUP_ADD_MEMBER")||command.equals("GROUP_REMOVE_MEMBER")){crypto(()->ClientRuntime.groupKeysForSession(session).rotate(id,command.equals("GROUP_ADD_MEMBER")?"ADD":"REMOVE",p.get("targetId").getAsLong()));return;}
+            if(command.equals("GROUP_LEAVE")){crypto(()->ClientRuntime.groupKeysForSession(session).requestLeave(id,p.has("successorId")?p.get("successorId").getAsLong():null));throw new IllegalStateException("Đã gửi yêu cầu rời; bạn vẫn là thành viên tới khi người còn lại duyệt trong Khóa nhóm E2EE và đổi khóa.");}
+        }call(command,p);}
     public GroupSnapshot group(long group,long actor){
         actor(actor);List<Member> members=new ArrayList<>();List<GroupEvent> events=new ArrayList<>();JsonObject request=data("conversationId",group,"limit",50),g=null;Set<String> seen=new HashSet<>();
         while(true){JsonObject p=call("GROUP_GET",request);g=p.getAsJsonObject("group");for(var e:p.getAsJsonArray("members")){var m=e.getAsJsonObject();members.add(new Member(m.get("id").getAsLong(),m.get("username").getAsString(),m.get("name").getAsString(),GroupRole.valueOf(m.get("role").getAsString()),AccountStatus.valueOf(m.get("status").getAsString())));}
             for(var e:p.getAsJsonArray("events")){var v=e.getAsJsonObject();events.add(new GroupEvent(v.get("id").getAsLong(),group,v.get("actorId").isJsonNull()?null:v.get("actorId").getAsLong(),v.get("targetId").isJsonNull()?null:v.get("targetId").getAsLong(),GroupEvent.Type.valueOf(v.get("eventType").getAsString()),v.get("content").getAsString(),time(v,"createdAt")));}
             String mc=token(p,"membersNextCursor"),ec=token(p,"eventsNextCursor");if(mc==null&&ec==null)break;if(!seen.add(mc+"/"+ec))throw new IllegalStateException("Cursor nhóm không tiến.");request=data("conversationId",group,"limit",50,"membersCursor",mc,"eventsCursor",ec);
         }
-        members.sort(Comparator.comparing(Member::name,String.CASE_INSENSITIVE_ORDER).thenComparingLong(Member::id));events.sort(Comparator.comparing(GroupEvent::getCreatedAt).thenComparing(GroupEvent::getId));return new GroupSnapshot(new GroupInfo(group,g.get("name").getAsString(),g.get("encrypted").getAsBoolean(),time(g,"createdAt"),g.get("myRole").getAsString().equals("ADMIN"),g.get("adminCount").getAsInt(),List.copyOf(members)),List.copyOf(events));
+        members.sort(Comparator.comparing(Member::name,String.CASE_INSENSITIVE_ORDER).thenComparingLong(Member::id));events.sort(Comparator.comparing(GroupEvent::getCreatedAt).thenComparing(GroupEvent::getId));return new GroupSnapshot(new GroupInfo(group,g.get("name").getAsString(),epochGroup(g),time(g,"createdAt"),g.get("myRole").getAsString().equals("ADMIN"),g.get("adminCount").getAsInt(),List.copyOf(members)),List.copyOf(events));
     }
 }

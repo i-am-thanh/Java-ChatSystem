@@ -176,3 +176,20 @@ GUI dùng trạng thái thành viên hiện tại; BUS/DAO lọc theo trạng th
 - GUI có thể gọi `hasPendingReport(...)` để báo sớm, nhưng vẫn phải xử lý lỗi từ `report(...)`.
 - Chỉ hiện thành công/PENDING khi BUS trả thành công. Khi lỗi, giữ lý do đã nhập; tránh gửi lặp khi đang xử lý.
 - GUI gọi qua BUS, không gọi DAO trực tiếp; không thêm thao tác block/khóa và không thay đổi nghiệp vụ BUS/DAO/model của TV3.
+
+## 14. Ngoại lệ lịch sử cho GROUP_EPOCH_V1 (TV2, 09/12/2026)
+
+- Chỉ nhóm mới có e2ee_groups/manifest hợp lệ dùng GROUP_EPOCH_V1; encrypted=true
+  của seed/legacy không đủ để gắn nhãn E2EE. Không chuyển đổi hoặc xóa plaintext cũ.
+- Quy tắc mục 9.2 giữ nguyên cho plaintext. Với E2EE, thêm/thêm lại chỉ cấp khóa
+  epoch mới, không cấp epoch vắng mặt hoặc lịch sử trước lần đầu được cấp khóa.
+  Các khóa cũ mà thiết bị đã giữ không thể bị thu hồi từ xa.
+- Mỗi tài khoản một thiết bị có fingerprint được đối chiếu ngoài ứng dụng; không
+  khôi phục tự động trên máy khác/mất kho khóa. ADD/REMOVE phải đổi khóa và cập nhật
+  membership nguyên tử; LEAVE E2EE chờ thiết bị còn lại duyệt và tạo khóa mới, người
+  rời không sinh/nhận khóa mới. Nếu là Admin cuối, chuyển quyền trong transaction đó.
+- Server/DB giữ ciphertext, wrapped keys và metadata; không giữ khóa giải mã.
+  Preview là placeholder; client không gửi draft/plaintext E2EE tới LLM/spam.
+  Tìm nội dung chỉ ở client trên lịch sử đã giải mã, không index plaintext server.
+- Giao tin chỉ ACK sau khi client đã kiểm tra/giải mã/lưu kho; lỗi khóa hoặc lưu
+  kho không fallback plaintext/mock. Contract chi tiết ở PROTOCOL_V2 mục 14.

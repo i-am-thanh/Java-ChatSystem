@@ -40,7 +40,7 @@ public class MessageSearchDeletePanel {
         heading.add(ChatStyles.label("Tìm kiếm tin nhắn",16,true,ChatStyles.TEXT));JButton close=ChatStyles.iconButton("close",22,24,"Đóng tìm kiếm",ChatStyles.WHITE);close.addActionListener(e->onClose.run());heading.add(close,BorderLayout.EAST);dock.add(heading,BorderLayout.NORTH);
         JPanel body=ChatStyles.panel(new BorderLayout(0,10),ChatStyles.WHITE);body.setBorder(BorderFactory.createEmptyBorder(12,14,12,14));JPanel controls=vertical();
         keyword=new JTextField();keyword.setName("searchKeyword");keyword.putClientProperty("JTextField.placeholderText","Từ khóa (phân biệt dấu)");controls.add(fixed(keyword,34));controls.add(Box.createVerticalStrut(8));
-        scope=new JComboBox<>(new String[]{"Hội thoại này","Mọi cuộc trò chuyện"});scope.setName("searchScope");if(conversation==null||conversation.get()==null)scope.setSelectedIndex(1);controls.add(fixed(scope,32));
+        scope=new JComboBox<>(new String[]{"Hội thoại này","Mọi chat plaintext (server)","Mọi nhóm E2EE đã giải mã (máy này)"});scope.setName("searchScope");if(conversation==null||conversation.get()==null)scope.setSelectedIndex(1);controls.add(fixed(scope,32));
         controls.add(Box.createVerticalStrut(8));controls.add(ChatStyles.label("Người gửi",11,false,ChatStyles.MUTED));
         sender=new JComboBox<>();sender.setName("searchSender");sender.addItem(new Sender(null,"Tất cả người gửi"));controls.add(fixed(sender,32));
         moreSenders=ChatStyles.link("Tải thêm người gửi");moreSenders.setName("searchMoreSenders");moreSenders.setVisible(false);moreSenders.addActionListener(e->loadSenders(false));controls.add(fixed(moreSenders,22));
@@ -58,11 +58,14 @@ public class MessageSearchDeletePanel {
     private void changed(){if(!open||results==null)return;generation++;senderGeneration++;senderCursor=null;moreSenders.setVisible(false);nextCursor=null;more.setVisible(false);results.removeAll();boolean empty=keyword.getText().isBlank()&&fromDate.getText().isBlank()&&toDate.getText().isBlank()&&(!(sender.getSelectedItem() instanceof Sender person)||person.id()==null);resultCount.setText(empty?"Nhập từ khóa hoặc chọn bộ lọc.":"Nhấn Tìm để áp dụng bộ lọc.");results.revalidate();results.repaint();}
     private com.google.gson.JsonObject criteria(boolean facet){
         var p=new com.google.gson.JsonObject();if(scope.getSelectedIndex()==0){Long id=conversation.get();if(id==null)throw new IllegalArgumentException("Chọn hội thoại hoặc tìm mọi cuộc trò chuyện.");p.addProperty("conversationId",id);}
+        if(scope.getSelectedIndex()==2)p.addProperty("localE2ee",true);
         p.addProperty("keyword",keyword.getText().trim());
         if(!fromDate.getText().isBlank())p.addProperty("fromDate",fromDate.getText().trim());if(!toDate.getText().isBlank())p.addProperty("toDate",toDate.getText().trim());
         Sender selected=(Sender)sender.getSelectedItem();if(!facet&&selected!=null&&selected.id()!=null)p.addProperty("senderId",selected.id());p.addProperty("limit",20);return p;
     }
     public void refresh(){if(open)submit(true);}
+    /** A background context reload can discover a stale hit before its click callback returns. */
+    public void refreshUnavailable(){if(open){notice.setText("Tin không còn hiển thị hoặc quyền đã đổi. Đã làm mới kết quả.");submit(true);}}
     private void submit(boolean keepNotice){
         if(!open)return;if(!keepNotice)notice.setText("Không tìm nội dung nhóm E2EE trên server.");
         try{activeCriteria=criteria(false);activeCommand=scope.getSelectedIndex()==0?"MESSAGE_SEARCH":"MESSAGE_SEARCH_ALL";
@@ -84,6 +87,7 @@ public class MessageSearchDeletePanel {
                 row.addActionListener(event->{if(jump!=null)jump.accept(hit,error->{if(!open)return;notice.setText("Tin không còn hiển thị hoặc quyền đã đổi. Đã làm mới kết quả.");submit(true);});});results.add(row);results.add(Box.createVerticalStrut(6));
             }
             nextCursor=token(page,"nextCursor");more.setVisible(nextCursor!=null);more.setEnabled(true);resultCount.setText("Đã tải "+(results.getComponentCount()/2)+" tin");results.revalidate();results.repaint();
+            if(page.has("localE2ee"))notice.setText("Tìm tại máy: chỉ lịch sử đã giải mã. Từ khóa không được gửi tới server; nhảy tới tin sẽ kiểm tra lại khả năng hiển thị.");
         },error->{if(open&&request==generation){notice.setText(ChatTasks.message(error));resultCount.setText("Không tải được kết quả");more.setEnabled(true);}});
     }
     private void loadSenders(boolean first){

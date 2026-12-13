@@ -89,6 +89,7 @@ public class MainFrame extends JFrame {
             @Override public void windowClosing(java.awt.event.WindowEvent event){vn.chat.user.net.ClientRuntime.logout();}
             @Override public void windowClosed(java.awt.event.WindowEvent event){if(runtimeSubscription!=null)try{runtimeSubscription.close();}catch(Exception ignored){}}
         });
+        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())SwingUtilities.invokeLater(()->{if(isDisplayable())vn.chat.user.gui.group.E2eeKeysDialog.open(this);});
     }
 
     private JPanel buildSidebar() {

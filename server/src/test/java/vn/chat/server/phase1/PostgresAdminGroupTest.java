@@ -65,7 +65,14 @@ class PostgresAdminGroupTest extends PostgresServerSupport {
                 assertEquals("FORBIDDEN",request(member,cmd,p("groupId",group,"role","ADMIN","actorId",1)).error().code());
             var detail=ok(admin,Commands.ADMIN_GROUP_DETAIL,p("groupId",group));
             var g=detail.getAsJsonObject("group");assertEquals(2,g.get("memberCount").getAsInt());assertEquals(2,g.get("adminCount").getAsInt());
-            assertEquals(Set.of("id","name","createdAt","encrypted","memberCount","adminCount"),g.keySet());
+            assertEquals(Set.of("id","name","createdAt","encrypted","cryptoMode","memberCount","adminCount"),g.keySet());
+            assertEquals("PLAINTEXT",g.get("cryptoMode").getAsString());
+            assertFalse(g.get("encrypted").getAsBoolean());
+            sql("UPDATE conversations SET is_encrypted=true WHERE id="+group);
+            var legacy=ok(admin,Commands.ADMIN_GROUP_DETAIL,p("groupId",group)).getAsJsonObject("group");
+            assertEquals(g.keySet(),legacy.keySet()); // Metadata only, even for legacy encrypted=true.
+            assertEquals("LEGACY_PLAINTEXT",legacy.get("cryptoMode").getAsString());
+            assertTrue(legacy.get("encrypted").getAsBoolean());
             var members=detail.getAsJsonArray("members");assertEquals(2,members.size());assertEquals("LOCKED",members.get(1).getAsJsonObject().get("status").getAsString());
             assertEquals(Set.of("id","fullName","username","role","status"),members.get(0).getAsJsonObject().keySet());
             assertEquals("NOT_FOUND",request(admin,Commands.ADMIN_GROUP_DETAIL,p("groupId",direct)).error().code());

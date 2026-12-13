@@ -79,6 +79,8 @@ public final class ChatDeliveryController implements AutoCloseable {
     }
     private static void redact(JsonObject m){m.addProperty("recalled",true);m.addProperty("content","Tin nhắn đã được thu hồi");}
     private boolean accept(JsonObject source){
+        // Ciphertext belongs to the opt-in durable E2EE inbox, never ACK it from this plaintext path.
+        if(source.has("content")&&source.get("content").getAsString().startsWith(vn.chat.common.crypto.EpochCrypto.PREFIX))return false;
         if(closed)return false;JsonObject message=source.deepCopy();long id=message.get("id").getAsLong();boolean fresh;
         synchronized(inbox){
             if(hidden(message))return false;

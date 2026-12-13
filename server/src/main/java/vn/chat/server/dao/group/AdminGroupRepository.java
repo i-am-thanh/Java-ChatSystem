@@ -21,6 +21,8 @@ public final class AdminGroupRepository {
                 g.addProperty("id", rows.getLong(1));g.addProperty("name", rows.getString(2));
                 g.addProperty("createdAt", rows.getObject(3, OffsetDateTime.class).toString());
                 g.addProperty("encrypted", rows.getBoolean(4));
+                boolean epoch=rows.getBoolean(4)&&vn.chat.server.handler.group.EpochGroupService.isEpochGroup(c,rows.getLong(1));
+                g.addProperty("cryptoMode",epoch?"GROUP_EPOCH_V1":rows.getBoolean(4)?"LEGACY_PLAINTEXT":"PLAINTEXT");
                 g.addProperty("memberCount", rows.getLong(5));g.addProperty("adminCount", rows.getLong(6));
                 result.add(g);
             }

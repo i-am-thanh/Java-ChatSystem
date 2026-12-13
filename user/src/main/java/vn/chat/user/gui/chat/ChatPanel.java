@@ -341,6 +341,7 @@ public class ChatPanel extends JPanel {
             if (currentUser != null) openGroupCreation();
         });
         ChatStyles.groupMenuItem(menu,"Tìm tin nhắn","search",false,this::openSearchPanel);
+        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())ChatStyles.groupMenuItem(menu,"Khóa nhóm E2EE",null,false,()->vn.chat.user.gui.group.E2eeKeysDialog.open(this));
         ChatStyles.showGroupPopup(menu, source);
     }
 
@@ -354,6 +355,9 @@ public class ChatPanel extends JPanel {
     /** U12: mở trợ lý AI với bản nháp hiện tại; chỉ chèn vào ô soạn tin, không tự gửi. */
     private void openLlmAssist() {
         ConversationItem selected = selectedItem();
+        if(remote&&selected!=null&&selected.encrypted()){
+            JOptionPane.showMessageDialog(this,"Không gửi bản nháp nhóm mã hóa tới LLM.","Nhóm mã hóa",JOptionPane.WARNING_MESSAGE);return;
+        }
         String recipient = selected == null ? "" : selected.title();
         new LlmAssistDialog(ownerFrame(), recipient, composer.getText(), suggestion -> {
             if (!composer.isEnabled()) return;
@@ -366,6 +370,9 @@ public class ChatPanel extends JPanel {
     /** U12: mở form báo cáo spam và gửi lệnh SPAM_REPORT_CREATE lên server (không tự động khóa tài khoản). */
     private void openSpamForm(ThreadMessage message) {
         ConversationItem selected = selectedItem();
+        if(remote&&selected!=null&&selected.encrypted()){
+            JOptionPane.showMessageDialog(this,"Chưa hỗ trợ tiết lộ bằng chứng nội dung nhóm mã hóa để báo spam.","Nhóm mã hóa",JOptionPane.WARNING_MESSAGE);return;
+        }
         if (selected == null && message == null) return;
         Long reportedUserId = message != null
                 ? message.senderId()
@@ -765,7 +772,7 @@ public class ChatPanel extends JPanel {
             refreshAgain = false;
             if(contextFocus!=null&&error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure changed&&changed.code().equals("NOT_FOUND")){
                 contextFocus=null;highlightedMessage=null;contextAfter=null;newer.setVisible(false);history.clear();refreshAgain=true;
-                if(searchDock!=null)searchUI.refresh();finishRefresh();return;
+                if(searchDock!=null)searchUI.refreshUnavailable();finishRefresh();return;
             }
             if (error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure failure
                     && (failure.code().equals("FORBIDDEN") || failure.code().equals("NOT_FOUND"))) {
@@ -868,7 +875,7 @@ public class ChatPanel extends JPanel {
                     || !row.getBounds().intersects(visible)) continue;
             var message = displayedMessages.stream().filter(m -> m.id() == id && m.senderId() != viewerId)
                     .findFirst().orElse(null);
-            if (message == null || readConfirmed.contains(id) || !reading.add(id)) continue;
+            if (message == null || message.content().startsWith("[E2EE: ") || readConfirmed.contains(id) || !reading.add(id)) continue;
             vn.chat.user.net.ClientRuntime.markMessagesReadForSession(runtimeSession, conversation, List.of(id))
                     .whenComplete((result, error) -> SwingUtilities.invokeLater(() -> {
                         if (epoch != lifecycle) return;
@@ -1409,7 +1416,7 @@ public class ChatPanel extends JPanel {
         super.addNotify();
         if(searchDock!=null)searchUI.resume();
         refreshTimer.start();
-        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
+        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(event.name().equals("CHAT_SYNC_ERROR")){serverFailure(new IllegalStateException(event.payload().get("message").getAsString()));return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name()))refresh(true,false);});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
     }
 
     @Override public void removeNotify() {

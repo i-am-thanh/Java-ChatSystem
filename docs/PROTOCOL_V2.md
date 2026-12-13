@@ -613,3 +613,140 @@ lên server. Một kết quả cũ không còn hợp lệ phải báo ngắn và
   khi mở phiên đầu tiên hoặc đóng phiên cuối cùng (logout, mất kết nối/heartbeat, thu hồi phiên).
   Người nhận là bạn bè hoặc peer DIRECT còn membership; loại cặp block hai chiều. Client refresh snapshot
   trên worker, không thực hiện mạng trên EDT; nhiều phiên cùng tài khoản không làm offline sớm.
+
+## 14. TV2 — E2EE giới hạn GROUP_EPOCH_V1 (09/12/2026)
+
+Đây không phải MLS, không có forward secrecy/PCS. Chỉ nhóm tạo mới qua API dưới đây;
+không đổi nhãn/migrate nhóm legacy. Tối đa 6 tài khoản, một thiết bị/tài khoản;
+không tự khôi phục khi mất kho khóa hoặc đăng nhập máy khác. Mặc định tắt điểm nối
+server (`-Dchat.e2ee.enabled=true` chỉ dùng ở DB nghiệm thu cho tới khi đạt đủ tiêu chí).
+Không dùng boolean `encrypted` làm bằng chứng nghiệm thu.
+
+### 14.1. Thiết bị, trust và kho cục bộ
+
+Device = `{userId,deviceId,signKey,wrapKey}`: UUID canonical; Ed25519 X.509 SPKI và
+RSA-3072 X.509 SPKI dạng Base64 chuẩn. Fingerprint SHA-256 của encoding có domain
+và độ dài cố định (EpochCrypto.deviceBytes). Client đối chiếu fingerprint đầy đủ
+ngoài ứng dụng, lưu pin trước khi trao/nhận khóa; không tự tin khóa do server trả.
+Thay khóa/thiết bị trả KEY_CHANGED, không tự thay pin. Đăng ký lặp cùng bộ khóa an toàn;
+không có API thay khóa trong V2. Actor luôn lấy từ session ACTIVE.
+
+Kho client: JSON chỉ tồn tại trong RAM, trên đĩa là AES-256-GCM; password kho độc lập
+tối thiểu 12 ký tự, PBKDF2-HMAC-SHA256 600000 vòng, salt 16 byte, nonce 12 byte mới
+mỗi lần save. File có version, salt, nonce, ciphertext/tag; ghi temp cùng thư mục,
+force rồi ATOMIC_MOVE. Khóa file ngăn hai process mở cùng kho. Lỗi unlock/save làm
+client dừng; không tái tạo kho khi file hỏng. Không lưu password/khóa ở config/log/DB.
+Chống đọc file không chống được malware/admin, swap/crash dump hoặc rollback toàn bộ
+backup hợp lệ. Không hỗ trợ phục hồi tự động từ backup cũ để tiếp tục gửi.
+
+### 14.2. Manifest và ciphertext
+
+Manifest = `{groupId,epoch,previousHash,actorId,action,targetId,members,signature}`;
+groupId UUID client sinh, CREATE epoch=1/previousHash rỗng; epoch sau tăng đúng 1,
+previousHash là SHA-256 encoding manifest trước gồm chữ ký. action CREATE/ADD/REMOVE;
+members tăng dần userId, mỗi phần tử `{userId,deviceId,fingerprint,wrappedKey}`.
+CREATE cần 2–6 người; sau rời/xóa có thể còn một người, không được rời về 0.
+wrappedKey là RSA-OAEP SHA-256/MGF1-SHA256 của khóa AES-256 ngẫu nhiên mới.
+Client ký Ed25519 toàn manifest theo encoding domain/length-prefix EpochCrypto.
+Action bổ sung LEAVE: actor là thiết bị CÒN LẠI, targetId là người xin rời.
+Server kiểm chữ ký actor, registry snapshot, roster, quyền Admin và expected epoch.
+Client kiểm chữ ký, fingerprint đã pin của các thiết bị và liên kết manifest trước
+(thành viên mới bắt đầu từ manifest đầu tiên được cấp). Không cấp khóa epoch cũ hồi tố.
+
+Cipher = `{v:1,groupId,epoch,messageId,senderId,deviceId,nonce,ciphertext,signature}`.
+messageId UUID idempotency bền vững, nonce SecureRandom 12 byte; AES-256-GCM tag 128 bit.
+AAD là encoding header domain/length-prefix; chữ ký Ed25519 bao trùm header, nonce và
+ciphertext/tag. Giới hạn 100000 tin/epoch, plaintext UTF-8 tối đa 2048 byte; trước hết
+phải đo packet JSON thực tế. Không tự cắt nội dung. Server lưu `E2EE1:` + JSON cipher
+trong messages.content, chỉ xác minh header/chữ ký; không nhận plaintext hoặc khóa nhóm.
+Retry cùng messageId phải gửi đúng cipher đã lưu; khác bytes trả CONFLICT.
+
+Khi chạm 100000 tin/epoch, V2 **chặn gửi an toàn**, không tự xoay khóa giữ nguyên
+roster (chưa có action đó), không tăng giới hạn và không gửi plaintext. Counter
+client được lưu cùng kho; server kiểm count bền vững trước insert và trả
+EPOCH_CONFLICT khi epoch đã đầy. Draft/outbox không bị tự mã hóa/gửi lại bằng khóa
+mới. Đối chiếu candidate không xóa/reset giới hạn. Chỉ tiếp tục sau một thay đổi
+membership hợp lệ có rotation theo contract, hoặc tạo nhóm mới theo quyết định
+của người dùng/Admin; không tự thêm/xóa người để lách giới hạn.
+
+### 14.3. Lệnh và transaction
+
+| Lệnh | Payload | Response |
+|---|---|---|
+| E2EE_DEVICE_REGISTER | `{device,proof}` (proof Ed25519 trên deviceBytes) | `{device}` |
+| E2EE_DEVICE_GET | `{userId}` | `{device}` |
+| E2EE_GROUP_CREATE | `{name,manifest}` | `{conversationId,manifest}` |
+| E2EE_GROUP_GET | `{groupId,epoch?}` | `{conversationId,manifest}` |
+| E2EE_GROUP_ROTATE | `{manifest}` | `{conversationId,manifest}` |
+| E2EE_MESSAGE_SEND | `{cipher}` | `{message:M}` (content là E2EE1 envelope) |
+
+CREATE/ROTATE/SEND khóa users theo ID tăng dần trước conversation; PostgreSQL transaction
+lưu membership + manifest + key capsules + group_events nguyên tử. Concurrent epoch dùng
+row lock và UNIQUE(group,epoch); GROUP_ADD/REMOVE/LEAVE thường không được sửa membership
+nhóm E2EE. Khi REMOVE: không xóa bản thân/Admin khác. GROUP_LEAVE của adapter GUI
+chuyển thành yêu cầu E2EE_GROUP_LEAVE; không dùng GROUP_LEAVE thường để bỏ qua rotation.
+Vẫn bảo vệ Admin cuối, xem luồng hai bước bên dưới.
+UUID groupId unique giúp CREATE retry cùng manifest; khác nội dung trả CONFLICT.
+Event sau commit: NEW_MESSAGE như hiện có nhưng chỉ chứa ciphertext;
+E2EE_GROUP_UPDATED chỉ `{groupId,conversationId}` tới roster cũ/mới, kể cả người bị xóa.
+GET yêu cầu current membership và actor có capsule của epoch được hỏi. Người mất quyền
+không được lấy manifest/history mới; không thể xóa khóa/tin họ đã giữ trước đó.
+
+MESSAGE_LIST history/pending giữ phân trang hiện có, trả envelope thay plaintext. Sau
+LOGIN và unlock kho, E2EE client tự sync pending trên worker, kiểm chữ ký/giải mã/lưu
+durable inbox trước ACK delivered; thiếu khóa/KEY_CHANGED/INVALID_CIPHERTEXT/KEYSTORE_ERROR
+không ACK, không hiện plaintext thay thế. Inbox durable theo messageId khử trùng lặp
+live/backlog. ACK read chỉ sau hiển thị. Client thường phải bỏ qua E2EE1, không ACK hộ.
+
+### 14.4. Frame, U10, legacy và lỗi
+
+Toàn request/response/event <=8192 Java chars sau serialize, kể cả Base64/envelope;
+server kiểm cả SEND response/event/history/pending trước commit. Một item không vừa
+trả lỗi FRAME_TOO_LARGE, không trả trang rỗng mãi hoặc bỏ qua item. Tối đa 6 capsule
+trong một manifest; vượt giới hạn bị từ chối, V2 không có chunking khóa.
+Preview server của nhóm E2EE là placeholder; client giải mã ở máy. U10 server tiếp tục
+loại encrypted; tìm E2EE cục bộ chỉ trên history đã giải mã, hiển thị phạm vi đã tải,
+không gửi plaintext/index lên server. Recall/delete/clear phải xóa cache/index client.
+Không tự gửi plaintext tới spam/LLM; chưa hỗ trợ bằng chứng nội dung E2EE của TV3.
+
+Lỗi thêm: KEY_CHANGED, KEY_NOT_FOUND, EPOCH_CONFLICT, E2EE_ROTATION_REQUIRED,
+INVALID_CIPHERTEXT, FRAME_TOO_LARGE; kho client có KEYSTORE_ERROR/KEY_MISSING.
+Không retry mutation bằng cipher/khóa mới khi timeout. Không fallback plaintext/mock.
+Legacy encrypted=true vẫn là LEGACY_PLAINTEXT, không cấp E2EE1 manifest/khóa; chỉ
+nhóm có record e2ee_groups mới mang cryptoMode GROUP_EPOCH_V1. Hạn chế lịch sử E2EE
+ở đây ưu tiên quy tắc thêm lại của V1: chỉ những epoch thực sự được cấp khóa mới đọc được.
+
+### 14.5. GUI, LEAVE và candidate (hoàn thiện 09/12/2026)
+
+- Client opt-in bằng `e2ee.gui.enabled=true`; server vẫn mặc định không đăng ký
+  API, cần `-Dchat.e2ee.enabled=true`. Không tự ghi flag vào cấu hình dùng chung.
+- Sau LOGIN, MainFrame mở màn kho. Người dùng chọn path, password và chỉ chọn
+  khởi tạo khi provision thiết bị đầu tiên. Unlock thành công mới tự sync pending;
+  không cần mở chat. Nhập fingerprint qua kênh độc lập, không có nút tự tin khóa GET.
+- `E2EE_GROUP_LEAVE {groupId,successorId?}` → `{pending:true,groupId,leavingId,approverId}`.
+  Admin cuối phải chọn successor ACTIVE khác mình. Người thường/non-last-admin
+  được chỉ định một Admin ACTIVE còn lại. Lưu e2ee_leave_requests; membership CHƯA đổi.
+  Event E2EE_LEAVE_REQUESTED tới approver, không chứa khóa hoặc nội dung tin.
+- `E2EE_LEAVE_LIST {cursor?}` → `{requests:[{groupId,leavingId,epoch,name}],nextCursor}`:
+  chỉ approver/current member xem được, keyset (leavingId,groupId), tối đa 5 item/frame.
+  Cursor opaque, null là hết; không dựa riêng leavingId vì một người có thể xin rời nhiều nhóm.
+- Approver xác nhận trên GUI, tạo khóa mới và gửi E2EE_GROUP_ROTATE với action LEAVE,
+  actorId=approver, targetId=leavingId, roster không có người rời. Server khóa users
+  tăng dần → advisory group → conversation → request; kiểm request còn đúng epoch.
+  Cùng transaction: chuyển Admin nếu người rời là Admin cuối, ghi left_at, epoch,
+  manifest, group_events, xóa request. Chỉ sau commit mới phát refresh tới roster cũ/mới.
+  Leaver không sinh/nhận khóa mới. Pending stale trả EPOCH_CONFLICT, phải yêu cầu lại;
+  offline approver không làm mất request. Script 09 chỉ thêm bảng, không sửa legacy.
+- EpochClient lưu candidate=true trước mutation; manifest đã xác nhận thành candidate=false.
+  Mismatch chặn gửi. Nút đối chiếu chỉ thay candidate CHƯA commit sau khi kiểm chữ ký,
+  fingerprint, previousHash và unwrap thành công; archive candidate/outbox thua trong
+  cùng kho mã hóa, không tự gửi lại chúng. Không thay pin hoặc epoch đã commit bị fork.
+- U10 có phạm vi riêng “Mọi nhóm E2EE đã giải mã (máy này)”. Scope E2EE hiện tại
+  và scope local-all không gửi keyword/sender/date lên server. Chỉ revalidate ciphertext
+  qua MESSAGE_LIST, lọc AND cục bộ, timezone Asia/Ho_Chi_Minh; snapshot trang trong RAM
+  tối đa 3 phút, 20 kết quả/trang. Facet gồm người có tin hợp lệ đã giải mã, kể cả đã rời/LOCKED.
+  Scope “Mọi chat plaintext (server)” là đường tìm server tách biệt, không trộn query E2EE.
+  Bấm kết quả tải lại history, kiểm quyền/deletion/clear/recall/key rồi cuộn/đánh dấu ID;
+  tin mất quyền hoặc thiếu khóa không được nhảy/ACK read. Placeholder không thay plaintext.
+- DTO A03/C/G có cryptoMode: nhóm legacy giữ nguyên DB flag nhưng GUI không gắn nhãn
+  E2EE đang bật. Không có migration tự đổi plaintext thành ciphertext.

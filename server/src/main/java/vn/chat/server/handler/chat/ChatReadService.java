@@ -205,7 +205,12 @@ public final class ChatReadService {
         if(peerId==null)result.add("peerId",JsonNull.INSTANCE);else result.addProperty("peerId",peerId);
         result.addProperty("online",direct&&peer!=null&&peer.online()&&peer.status().equals("ACTIVE"));
         result.addProperty("encrypted",conversation.encrypted());result.addProperty("memberCount",members.size());
-        result.addProperty("preview",activity.preview());result.addProperty("lastActivity",activity.time().toString());
+        boolean epochGroup=conversation.encrypted()&&vn.chat.server.handler.group.EpochGroupService.isEpochGroup(c,id);
+        result.addProperty("cryptoMode",epochGroup?"GROUP_EPOCH_V1":conversation.encrypted()?"LEGACY_PLAINTEXT":"PLAINTEXT");
+        if(epochGroup)try(var s=c.prepareStatement("SELECT group_id::text FROM e2ee_groups WHERE conversation_id=?")){
+            s.setLong(1,id);try(var row=s.executeQuery()){row.next();result.addProperty("cryptoGroupId",row.getString(1));}
+        }
+        result.addProperty("preview",activity.preview().startsWith(vn.chat.common.crypto.EpochCrypto.PREFIX)?"Tin nhắn mã hóa":activity.preview());result.addProperty("lastActivity",activity.time().toString());
         result.addProperty("unreadCount",repository.unread(c,actor,id));
         JsonObject permission=new JsonObject();permission.addProperty("allowed",allowed);
         permission.addProperty("reason",allowed?"":"Không thể gửi: tài khoản/quan hệ bạn bè/chặn hoặc membership DIRECT không hợp lệ.");

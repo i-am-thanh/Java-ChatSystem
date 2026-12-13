@@ -71,13 +71,15 @@ public class GroupDialog extends JDialog {
         private Candidate creator;
         private int lifecycle;
         private boolean fetching,creating;
+        private boolean renderPending;
+        private String pendingStatus="";
         private int candidateGeneration;
         private record Mutation(Supplier<Runnable> capture,Runnable success) implements Runnable {public void run(){capture.get().run();success.run();}}
         private Runnable change(Supplier<Runnable> capture,Runnable success){return new Mutation(capture,success);}
         @Override public void removeNotify(){lifecycle++;fetching=false;super.removeNotify();}
 
         private Page(User user, Long groupId, Runnable back, LongConsumer created, Runnable changed) {
-            setName("U11Content");groupName.setName("groupName");username.setName("groupUsername");create.setName("groupCreate");encrypted.setEnabled(!bus.isRemote());
+            setName("U11Content");groupName.setName("groupName");username.setName("groupUsername");create.setName("groupCreate");encrypted.setName("groupEncrypted");encrypted.setEnabled(!bus.isRemote()||vn.chat.user.net.ClientRuntime.e2eeGuiEnabled());
             actorId = user == null || user.getId() == null ? -1 : user.getId();
             this.groupId = groupId;
             this.back = back;
@@ -185,14 +187,14 @@ public class GroupDialog extends JDialog {
             security.add(encrypted, BorderLayout.EAST);
             security.add(indentedDescription("Chọn cấu hình cho nhóm trước khi tạo."), BorderLayout.SOUTH);
             addBlock(security, 16);
-            body.add(ChatStyles.label(bus.isRemote()?"Mã hóa đầu cuối thuộc Phase 2.":"V1 lưu cờ cấu hình mẫu, chưa thực hiện mã hóa đầu cuối.", 11, false, ChatStyles.MUTED));
+            body.add(ChatStyles.label(bus.isRemote()?"E2EE mới: mở kho, xác minh khóa các thành viên; tối đa 6 người.":"V1 chỉ có cờ mẫu, không phải E2EE.", 11, false, ChatStyles.MUTED));
             JPanel buttons = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 12, 0), ChatStyles.WHITE);
             JButton cancel = button("Hủy", false);
             cancel.setPreferredSize(new Dimension(110, 36));
             cancel.addActionListener(event -> back.run());
             create.setPreferredSize(new Dimension(170, 36));
             create.addActionListener(event -> {
-                if(bus.isRemote()){String name=groupName.getText();List<Long> ids=List.copyOf(selected.keySet());creating=true;updateCreateState();int epoch=lifecycle;ChatTasks.run(()->bus.createGroup(name,actorId,ids,false).getId(),id->{if(epoch!=lifecycle)return;creating=false;created.accept(id);},error->{if(epoch!=lifecycle)return;creating=false;updateCreateState();nameError.setText(ChatTasks.message(error));});return;}
+                if(bus.isRemote()){String name=groupName.getText();List<Long> ids=List.copyOf(selected.keySet());boolean secure=encrypted.isSelected();creating=true;updateCreateState();int epoch=lifecycle;ChatTasks.run(()->bus.createGroup(name,actorId,ids,secure).getId(),id->{if(epoch!=lifecycle)return;creating=false;created.accept(id);},error->{if(epoch!=lifecycle)return;creating=false;updateCreateState();nameError.setText(ChatTasks.message(error));});return;}
                 try {
                     long id = bus.createGroup(groupName.getText(), actorId, List.copyOf(selected.keySet()), encrypted.isSelected()).getId();
                     created.accept(id);
@@ -440,6 +442,7 @@ public class GroupDialog extends JDialog {
                 if (member.role() == GroupRole.ADMIN) actions.add(centered(badge("Admin", ChatStyles.SOFT, 70)), BorderLayout.WEST);
                 if (info.admin()) {
                     JButton more = ChatStyles.iconButton("u11-more", 34, 34, "Tùy chọn " + member.name(), ChatStyles.WHITE);
+                    more.setName("groupMemberMore_"+member.id());
                     more.putClientProperty("chat.flat", false);
                     more.putClientProperty("chat.disabledFill", ChatStyles.WHITE);
                     if (member.id() != actorId && member.role() == GroupRole.ADMIN) {
@@ -527,7 +530,7 @@ public class GroupDialog extends JDialog {
             title.setIcon(UserDesignAssets.icon(info.encrypted() ? "u11-shield-on" : "u11-shield-off")); title.setIconTextGap(12);
             card.add(title, BorderLayout.CENTER);
             card.add(badge(info.encrypted() ? "Đang bật" : "Đang tắt", info.encrypted() ? new Color(0xEFF7F2) : ChatStyles.SOFT, 104), BorderLayout.EAST);
-            card.add(ChatStyles.text("Cấu hình đã chọn khi tạo nhóm.\nCờ này chỉ đọc đối với nhóm hiện tại.\nV1 chưa thực hiện mã hóa đầu cuối.", ChatStyles.MUTED), BorderLayout.SOUTH);
+            card.add(ChatStyles.text(info.encrypted()?"GROUP_EPOCH_V1: khóa thay khi membership đổi.\nKhông cấp khóa lịch sử trước khi gia nhập.":"Plaintext hoặc legacy: cờ cấu hình không chứng minh E2EE.\nKhông chuyển nhóm này thành E2EE bằng đổi nhãn.", ChatStyles.MUTED), BorderLayout.SOUTH);
             addBlock(card, 28);
             addBlock(ChatStyles.label("Quyền quản lý", 14, true, ChatStyles.TEXT), 16);
             addBlock(ChatStyles.text("Chỉ admin được đổi tên, thêm người, gán quyền và xóa thành viên.\nMột nhóm có tối đa 3 quản trị viên. Admin cuối phải chuyển quyền trước khi rời nhóm.", ChatStyles.MUTED), 36);
@@ -596,6 +599,7 @@ public class GroupDialog extends JDialog {
                 Map<Long, JRadioButton> radios = new LinkedHashMap<>();
                 for (Member member : candidates) {
                     JRadioButton radio = successorChoice(member, !leaving);
+                    radio.setName("groupSuccessor_"+member.id());
                     radio.addActionListener(event -> target[0] = member.id());
                     choice.add(radio); radios.put(member.id(), radio);
                 }
@@ -634,13 +638,14 @@ public class GroupDialog extends JDialog {
         }
 
         private void refreshRemote(String status,boolean force){
-            if (fetching) return;
+            if (fetching) {if(force){renderPending=true;pendingStatus=status;}return;}
             fetching = true;
             int epoch = lifecycle;
             ChatTasks.run(() -> bus.getGroup(groupId, actorId), latest -> {
                 if (epoch != lifecycle) return;
                 fetching = false;
-                if (force || !latest.equals(info)) { info = latest; renderView(status); }
+                boolean redraw=force||renderPending||!latest.equals(info);String message=renderPending?pendingStatus:status;renderPending=false;
+                if (redraw) { info = latest; renderView(message); }
             }, error -> {
                 if (epoch != lifecycle) return;
                 fetching = false;

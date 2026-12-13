@@ -38,7 +38,7 @@ public class AdminGroupDAO {
         result.add(array,items);return result;
     }
     private static Conversation group(JsonObject g){
-        var value=new Conversation(g.get("id").getAsLong(),g.get("name").getAsString(),ConversationType.GROUP,g.get("encrypted").getAsBoolean());
+        var value=new Conversation(g.get("id").getAsLong(),g.get("name").getAsString(),ConversationType.GROUP,g.has("cryptoMode")&&g.get("cryptoMode").getAsString().equals("GROUP_EPOCH_V1"));
         value.setCreatedAt(AdminRuntime.parseDateTime(g.get("createdAt").getAsString()));return value;
     }
     private static AdminGroupBUS.GroupSummary summary(JsonObject g){return new AdminGroupBUS.GroupSummary(group(g),g.get("memberCount").getAsInt(),g.get("adminCount").getAsInt());}

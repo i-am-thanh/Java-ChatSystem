@@ -63,6 +63,9 @@ public final class Phase1Application {
         dispatcher.registerAuthenticated(Commands.MESSAGE_MARK_READ, receipts::handle);
 
         vn.chat.server.handler.group.GroupService.register(dispatcher, chatEvents);
+        // TV2: deliberately opt-in until isolated E2EE acceptance gates all pass.
+        if (Boolean.getBoolean("chat.e2ee.enabled"))
+            vn.chat.server.handler.group.EpochGroupService.register(dispatcher, chatEvents);
 
         // --- TV1: Tài khoản, Hồ sơ, Bạn bè, Lời mời, Chặn ---
         RegistrationService registration = new RegistrationService();

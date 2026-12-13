@@ -21,12 +21,13 @@ public final class ClientRuntime {
     private static final CopyOnWriteArrayList<Consumer<String>> listeners=new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<Consumer<ServerConnection.Event>> packetListeners=new CopyOnWriteArrayList<>();
     private ClientRuntime(){}
-    private record Settings(String host,int port,Callable<SSLContext> tls){}
+    private record Settings(String host,int port,Callable<SSLContext> tls,boolean e2eeGui){}
     private static final class State {
         final Settings settings;
         volatile ServerConnection connection;
         volatile ClientHeartbeat heartbeat;
         volatile JsonObject user;
+        volatile vn.chat.user.e2ee.EpochClient epochClient;
         volatile boolean closed;
         final java.util.concurrent.atomic.AtomicBoolean invalidated=new java.util.concurrent.atomic.AtomicBoolean();
         final ChatDeliveryController delivery;
@@ -58,7 +59,9 @@ public final class ClientRuntime {
         return call((State)token,command,payload);
     }
     /** Test/nhúng ứng dụng có thể cung cấp SSLContext đã tin cậy. Không tắt kiểm tra hostname. */
-    public static void enable(SSLContext tls,String host,int port){replace(new Settings(host,port,()->tls));}
+    public static void enable(SSLContext tls,String host,int port){replace(new Settings(host,port,()->tls,false));}
+    public static boolean e2eeGuiEnabled(){State s=active;return s!=null&&s.settings.e2eeGui;}
+    public static boolean groupKeysUnlocked(){State s=active;return s!=null&&!s.closed&&s.epochClient!=null;}
     public static void enable(Path path)throws Exception{
         Properties p=new Properties();try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)){p.load(reader);}
         String host=setting(p,"server.host","CHAT_SERVER_HOST","localhost");
@@ -66,7 +69,7 @@ public final class ClientRuntime {
         Path trust=Path.of(setting(p,"tls.truststore","CHAT_TLS_TRUSTSTORE",".tls/client-truststore.p12"));
         String password=setting(p,"tls.storePassword","CHAT_TLS_STORE_PASSWORD","");
         if(password.isEmpty())throw new IllegalArgumentException("Thiếu mật khẩu TLS trong cấu hình client.");
-        replace(new Settings(host,port,()->{char[] secret=password.toCharArray();try{return TlsContexts.client(trust,secret);}finally{Arrays.fill(secret,'\0');}}));
+        replace(new Settings(host,port,()->{char[] secret=password.toCharArray();try{return TlsContexts.client(trust,secret);}finally{Arrays.fill(secret,'\0');}},Boolean.parseBoolean(p.getProperty("e2ee.gui.enabled","false"))));
     }
     private static String setting(Properties p,String key,String env,String fallback){String value=System.getenv(env);return value==null||value.isBlank()?p.getProperty(key,fallback).trim():value;}
     private static void replace(Settings settings){State old=active;active=new State(settings);retire(old,false);}
@@ -77,6 +80,7 @@ public final class ClientRuntime {
         old.delivery.close();
         if(old.heartbeat!=null)old.heartbeat.close();
         CompletableFuture.runAsync(()->{synchronized(old){
+            if(old.epochClient!=null)try{old.epochClient.close();}catch(Exception ignored){}
             if(old.connection==null)return;
             try{if(logout&&old.connection.isOpen())old.connection.request("LOGOUT",new JsonObject(),Duration.ofSeconds(2)).get(3,TimeUnit.SECONDS);}
             catch(Exception ignored){}finally{old.connection.close();}
@@ -87,6 +91,27 @@ public final class ClientRuntime {
         State state=active;if(state==null)throw new IllegalStateException("Client runtime chưa bật.");
         return call(state,command,payload);
     }
+    /** Optional E2EE unlock after LOGIN; UI captures password on EDT then calls this on a worker.
+     * Does not auto-provision a missing vault or auto-trust a remote fingerprint. */
+    public static void unlockGroupKeys(Path vaultPath,char[] password,boolean provision)throws Exception{
+        if(SwingUtilities.isEventDispatchThread())throw new IllegalStateException("Unlock keys on a worker");
+        State state=active;if(state==null||state.closed||state.user==null)throw new IllegalStateException("LOGIN required");
+        synchronized(state){
+            if(state.epochClient!=null)throw new IllegalStateException("Vault already unlocked");
+            var vault=vn.chat.user.e2ee.LocalKeyVault.open(vaultPath,password,currentUser().getId(),provision);
+            var client=new vn.chat.user.e2ee.EpochClient(vault,(cmd,p)->callForSession(state,cmd,p));
+            try{
+                client.register();state.epochClient=client;
+                client.start(state.connection(),m->{JsonObject p=new JsonObject();p.add("message",m);emitPacket(state,new ServerConnection.Event("NEW_MESSAGE",p));},e->{
+                    JsonObject p=new JsonObject();p.addProperty("code","E2EE_KEY_ERROR");p.addProperty("message","Không giải mã/lưu được tin. Kiểm tra kho và fingerprint; chưa ACK tin lỗi.");emitPacket(state,new ServerConnection.Event("CHAT_SYNC_ERROR",p));
+                });
+                emitPacket(state,new ServerConnection.Event("E2EE_KEYS_UNLOCKED",new JsonObject()));
+            }catch(Exception e){state.epochClient=null;client.close();throw e;}
+        }
+    }
+    public static vn.chat.user.e2ee.EpochClient groupKeys(){State state=active;if(state==null||state.closed||state.epochClient==null)throw new IllegalStateException("KEY_MISSING: cần mở khóa kho E2EE của tài khoản trên máy này.");return state.epochClient;}
+    public static vn.chat.user.e2ee.EpochClient groupKeysForSession(Object token){if(!isCurrentSession(token))throw new CancellationException("Phiên đăng nhập đã thay đổi.");return ((State)token).epochClient==null?missingKeys():((State)token).epochClient;}
+    private static vn.chat.user.e2ee.EpochClient missingKeys(){throw new IllegalStateException("KEY_MISSING: cần mở khóa kho E2EE trên máy này.");}
     private static JsonObject call(State state,String command,JsonObject payload){
         if(active!=state||state.closed)throw new CancellationException();
         try{
@@ -159,6 +184,7 @@ public final class ClientRuntime {
     private static void endSession(State state,String reason){
         if(active!=state||state.closed||!state.invalidated.compareAndSet(false,true))return;
         state.closed=true;state.user=null;state.delivery.close();
+        if(state.epochClient!=null)CompletableFuture.runAsync(()->{try{state.epochClient.close();}catch(Exception ignored){}});
         if(state.heartbeat!=null)state.heartbeat.close();
         if(state.connection!=null)state.connection.close();
         SwingUtilities.invokeLater(()->{if(active!=state)return;

@@ -78,6 +78,9 @@ public final class GroupService {
             if(!new MessageRepository().lockConversation(c,id)||groups.group(c,id)==null)throw error("NOT_FOUND","Không tìm thấy nhóm.");
             List<GroupRepository.Member> members=groups.members(c,id);var me=member(members,actor);
             if(get)return new Result(get(c,context,request,id,members),List.of(),Set.of());
+            if(List.of(Commands.GROUP_ADD_MEMBER,Commands.GROUP_REMOVE_MEMBER,Commands.GROUP_LEAVE).contains(command)
+                    &&groups.group(c,id).encrypted()&&EpochGroupService.isEpochGroup(c,id))
+                throw error("E2EE_ROTATION_REQUIRED","Membership E2EE phải thay cùng phiên bản khóa.");
             members.forEach(m->recipients.add(m.id()));long admins=members.stream().filter(m->m.role().equals("ADMIN")).count();
             if(!command.equals(Commands.GROUP_LEAVE)&&!me.role().equals("ADMIN"))throw error("FORBIDDEN","Yêu cầu quyền Admin nhóm.");
             switch(command){
@@ -144,6 +147,8 @@ public final class GroupService {
     private JsonObject summary(Connection c,long id,long actor) throws SQLException {
         var group=groups.group(c,id);var members=groups.members(c,id);JsonObject json=new JsonObject();
         json.addProperty("id",id);json.addProperty("name",group.name());json.addProperty("encrypted",group.encrypted());
+        boolean epochGroup=group.encrypted()&&EpochGroupService.isEpochGroup(c,id);
+        json.addProperty("cryptoMode",epochGroup?"GROUP_EPOCH_V1":group.encrypted()?"LEGACY_PLAINTEXT":"PLAINTEXT");
         json.addProperty("createdAt",group.createdAt().toString());json.addProperty("updatedAt",group.updatedAt().toString());
         json.addProperty("memberCount",members.size());json.addProperty("adminCount",members.stream().filter(m->m.role().equals("ADMIN")).count());
         json.addProperty("myRole",member(members,actor).role());return json;
