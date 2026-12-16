@@ -47,6 +47,7 @@ abstract class MonthlyChartPanel extends JPanel {
     private static final int TIP_HEIGHT = 96;
 
     private final JComboBox<Integer> cboYear;
+    private final JButton btnView;
     private final JLabel lblYearTitle = new JLabel();
     private final JLabel lblSummary = new JLabel();
     private final JLabel lblUntil = new JLabel();
@@ -57,6 +58,11 @@ abstract class MonthlyChartPanel extends JPanel {
     /** Năm và số liệu đang hiển thị trên biểu đồ. */
     private int shownYear;
     private int[] shownValues = new int[12];
+    /** Số thứ tự lần tải gần nhất; kết quả về muộn của lần cũ bị bỏ qua. */
+    private int loadSeq;
+
+    /** Kết quả một lần tải: danh sách năm (null nếu không tải lại) và số liệu 12 tháng của năm. */
+    private record Snapshot(List<Integer> years, int year, int[] values) { }
 
     MonthlyChartPanel(String pageTitle) {
         setLayout(new BorderLayout());
@@ -75,7 +81,7 @@ abstract class MonthlyChartPanel extends JPanel {
         filter.setBorder(new EmptyBorder(14, 16, 16, 16));
         cboYear = AdminUi.combo(new Integer[0]);
         cboYear.setPreferredSize(new Dimension(200, AdminUi.FIELD_HEIGHT));
-        JButton btnView = AdminUi.primaryButton("Xem biểu đồ");
+        btnView = AdminUi.primaryButton("Xem biểu đồ");
         btnView.setPreferredSize(new Dimension(176, AdminUi.FIELD_HEIGHT));
         btnView.addActionListener(e -> render());
         GridBagConstraints c = new GridBagConstraints();
@@ -186,27 +192,82 @@ abstract class MonthlyChartPanel extends JPanel {
     /** Dòng số liệu trong thẻ thông tin, ví dụ "12 đăng ký". */
     protected abstract String valueText(int value);
 
+    /** Nút làm mới: tải lại danh sách năm (dữ liệu có thể đã sang năm mới) rồi vẽ năm đang chọn. */
     private void reloadYears() {
-        Integer current = (Integer) cboYear.getSelectedItem();
-        List<Integer> years = loadYears();
+        load(true);
+    }
+
+    /** Nút "Xem biểu đồ": vẽ năm đang chọn. */
+    private void render() {
+        load(false);
+    }
+
+    /** Gọi BUS ngoài EDT (chế độ server có thể chậm), rồi cập nhật giao diện trên EDT. */
+    private void load(boolean withYears) {
+        Integer selected = (Integer) cboYear.getSelectedItem();
+        if (!withYears && selected == null) {
+            return;
+        }
+        int request = ++loadSeq;
+        setLoading(true);
+        BackgroundLoad.run(() -> {
+            List<Integer> years = withYears ? loadYears() : null;
+            int year = withYears ? pickYear(years, selected) : selected;
+            return new Snapshot(years, year, loadValues(year));
+        }, snapshot -> {
+            if (request != loadSeq) {
+                return;
+            }
+            setLoading(false);
+            if (snapshot.years() != null) {
+                applyYears(snapshot.years(), snapshot.year());
+            }
+            showYear(snapshot.year(), snapshot.values());
+        }, error -> {
+            if (request != loadSeq) {
+                return;
+            }
+            setLoading(false);
+            lblSummary.setText("Không tải được dữ liệu");
+            AdminUi.showError(this, BackgroundLoad.message(error));
+        });
+    }
+
+    /** Giữ năm đang chọn nếu còn trong danh sách, nếu không chọn năm hiện tại, cuối cùng là năm mới nhất. */
+    private static int pickYear(List<Integer> years, Integer current) {
+        int thisYear = LocalDate.now().getYear();
+        if (years == null || years.isEmpty()) {
+            return current != null ? current : thisYear;
+        }
+        if (current != null && years.contains(current)) {
+            return current;
+        }
+        return years.contains(thisYear) ? thisYear : years.get(years.size() - 1);
+    }
+
+    private void applyYears(List<Integer> years, int selectedYear) {
         DefaultComboBoxModel<Integer> model = new DefaultComboBoxModel<>();
         for (int i = years.size() - 1; i >= 0; i--) {
             model.addElement(years.get(i));
         }
+        if (model.getIndexOf(selectedYear) < 0) {
+            model.insertElementAt(selectedYear, 0);
+        }
         cboYear.setModel(model);
-        int thisYear = LocalDate.now().getYear();
-        cboYear.setSelectedItem(current != null && years.contains(current) ? current
-                : (years.contains(thisYear) ? thisYear : model.getElementAt(0)));
-        render();
+        cboYear.setSelectedItem(selectedYear);
     }
 
-    private void render() {
-        Integer year = (Integer) cboYear.getSelectedItem();
-        if (year == null) {
-            return;
+    private void setLoading(boolean loading) {
+        btnView.setEnabled(!loading);
+        cboYear.setEnabled(!loading);
+        if (loading) {
+            lblSummary.setText("Đang tải...");
         }
+    }
+
+    private void showYear(int year, int[] values) {
         shownYear = year;
-        shownValues = loadValues(year);
+        shownValues = values;
         lblYearTitle.setText("Năm " + year);
         lblSummary.setText(summaryText(year, shownValues));
         LocalDate today = LocalDate.now();

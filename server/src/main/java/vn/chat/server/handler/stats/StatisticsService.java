@@ -19,6 +19,7 @@ import java.util.Objects;
 public final class StatisticsService {
 
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final int MAX_KEYWORD = 200;
 
     private final LoginService login;
     private final StatisticsRepository repository = new StatisticsRepository();
@@ -34,7 +35,15 @@ public final class StatisticsService {
         LocalDate to = AdminJson.optionalDate(payload, "toDate");
         AdminJson.validateDateRange(from, to);
         String name = AdminJson.optionalString(payload, "name");
+        if (name != null && name.trim().length() > MAX_KEYWORD) {
+            throw new BusinessError("INVALID_REQUEST", "Từ khóa tên tối đa " + MAX_KEYWORD + " ký tự.");
+        }
         String sort = AdminJson.optionalString(payload, "sort");
+        if (sort != null && !sort.isBlank()
+                && !StatisticsRepository.REGISTRATION_SORTS.contains(sort.trim().toUpperCase(java.util.Locale.ROOT))) {
+            throw new BusinessError("INVALID_REQUEST",
+                    "Kiểu sắp xếp không hợp lệ (CREATED_NEWEST, CREATED_OLDEST, NAME_AZ, NAME_ZA).");
+        }
         int offset = AdminJson.optionalInt(payload, "offset", 0);
         int limit = AdminJson.optionalInt(payload, "limit", StatisticsRepository.DEFAULT_PAGE_SIZE);
 

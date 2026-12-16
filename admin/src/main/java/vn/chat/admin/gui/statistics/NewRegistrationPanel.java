@@ -32,6 +32,8 @@ public class NewRegistrationPanel extends JPanel {
     private JTable table;
     private JScrollPane scroll;
     private JPanel emptyState;
+    /** Số thứ tự lần lọc gần nhất; kết quả trả về muộn của lần cũ bị bỏ qua. */
+    private int requestSeq;
 
     public NewRegistrationPanel() {
         setLayout(new BorderLayout());
@@ -173,18 +175,40 @@ public class NewRegistrationPanel extends JPanel {
         applyFilters();
     }
 
+    /**
+     * Đọc bộ lọc trên EDT, gọi server ngoài EDT; chỉ áp dụng kết quả của lần lọc mới nhất
+     * (người dùng có thể bấm Áp dụng liên tục trong lúc lần trước chưa trả về).
+     */
     private void applyFilters() {
         LocalDate from;
         LocalDate to;
-        List<User> users;
         try {
             from = range.getFrom();
             to = range.getTo();
-            users = statisticsBUS.getNewRegistrations(from, to, txtName.getText(), (UserSort) cboSort.getSelectedItem());
         } catch (IllegalArgumentException ex) {
             AdminUi.showError(this, ex.getMessage());
             return;
         }
+        String name = txtName.getText();
+        UserSort sort = (UserSort) cboSort.getSelectedItem();
+        int request = ++requestSeq;
+        lblCount.setText("Đang tải...");
+        lblRange.setText(AdminUi.RangeFilter.describe(from, to));
+        BackgroundLoad.run(() -> statisticsBUS.getNewRegistrations(from, to, name, sort),
+                users -> {
+                    if (request == requestSeq) {
+                        showUsers(users, from, to);
+                    }
+                },
+                error -> {
+                    if (request == requestSeq) {
+                        lblCount.setText("Không tải được dữ liệu");
+                        AdminUi.showError(this, BackgroundLoad.message(error));
+                    }
+                });
+    }
+
+    private void showUsers(List<User> users, LocalDate from, LocalDate to) {
         tableModel.setUsers(users);
         lblCount.setText(users.size() + " người dùng");
         lblRange.setText(AdminUi.RangeFilter.describe(from, to));
