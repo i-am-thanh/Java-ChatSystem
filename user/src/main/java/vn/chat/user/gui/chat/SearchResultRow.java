@@ -25,12 +25,13 @@ final class SearchResultRow extends JButton {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(isSelected()||getModel().isRollover()||getModel().isPressed()?ChatStyles.SOFT:ChatStyles.WHITE);
             g.fillRoundRect(0,2,getWidth(),getHeight()-4,10,10);
-            Graphics icon=g.create(0,17,36,36);avatar.paint(icon);icon.dispose();
+            int titleBaseline=getHeight()/2-(g.getFontMetrics(AppFont.bold(11)).stringWidth(preview)>getWidth()-56?14:7);
+            Graphics icon=g.create(0,(getHeight()-36)/2,36,36);avatar.paint(icon);icon.dispose();
             int x=48,right=getWidth()-8;
             g.setFont(AppFont.regular(10));int timeWidth=g.getFontMetrics().stringWidth(time);
-            g.setColor(ChatStyles.MUTED);g.drawString(time,right-timeWidth,24);
+            g.setColor(ChatStyles.MUTED);g.drawString(time,right-timeWidth,titleBaseline);
             g.setFont(AppFont.bold(12));g.setColor(ChatStyles.TEXT);
-            g.drawString(fit(title,g.getFontMetrics(),right-x-(time.isEmpty()?0:timeWidth+10)),x,24);
+            g.drawString(fit(title,g.getFontMetrics(),right-x-(time.isEmpty()?0:timeWidth+10)),x,titleBaseline);
             int width=right-x;g.setFont(AppFont.bold(11));FontMetrics metrics=g.getFontMetrics();
             String first=preview;String second="";
             if(metrics.stringWidth(first)>width){
@@ -38,7 +39,9 @@ final class SearchResultRow extends JButton {
                 if(space>0)end=space;
                 second=first.substring(end).trim();first=first.substring(0,end).trim();
             }
-            drawPreview(g,first,x,45);if(!second.isEmpty())drawPreview(g,fit(second,metrics,width),x,62);
+
+
+            drawPreview(g,first,x,titleBaseline+21);if(!second.isEmpty())drawPreview(g,fit(second,metrics,width),x,titleBaseline+38);
             g.setColor(ChatStyles.LINE);g.drawLine(x,getHeight()-1,right,getHeight()-1);
             if(hasFocus()){g.setColor(ChatStyles.ACCENT);g.drawRoundRect(1,2,getWidth()-3,getHeight()-5,10,10);}
         }finally{g.dispose();}

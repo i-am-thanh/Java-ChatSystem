@@ -195,10 +195,15 @@ public final class ChatStyles {
     public static final class Avatar extends JComponent {
         private final String initials;
         private final Color fill;
+        private final boolean online;
 
         public Avatar(String name, int size, boolean group) {
+            this(name,size,group,false);
+        }
+        public Avatar(String name, int size, boolean group, boolean online) {
             initials = initials(name);
             fill = group ? new Color(0xECE8F3) : new Color(0xF9E2D1);
+            this.online = !group && online;
             setPreferredSize(new Dimension(size, size));
             setMinimumSize(getPreferredSize());
             setMaximumSize(getPreferredSize());
@@ -216,6 +221,7 @@ public final class ChatStyles {
             FontMetrics metrics = g.getFontMetrics();
             g.drawString(initials, (size - metrics.stringWidth(initials)) / 2,
                     (size - metrics.getHeight()) / 2 + metrics.getAscent());
+            if(online){int dot=Math.max(9,size/4);g.setColor(Color.WHITE);g.fillOval(size-dot-1,size-dot-1,dot+2,dot+2);g.setColor(GREEN);g.fillOval(size-dot,size-dot,dot,dot);}
             g.dispose();
         }
     }

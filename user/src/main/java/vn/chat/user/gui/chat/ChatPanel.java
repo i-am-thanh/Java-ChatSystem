@@ -60,6 +60,7 @@ public class ChatPanel extends JPanel {
     private JPanel conversationPane;
     private JPanel conversationTabs;
     private JPanel searchDock;
+    private JSplitPane conversationSplit,searchSplit;
     private JButton searchButton;
     private final MessageSearchDeletePanel searchUI;
     private final GlobalChatSearchPanel globalSearch;
@@ -69,24 +70,37 @@ public class ChatPanel extends JPanel {
     private final JPanel header = ChatStyles.panel(new BorderLayout(12, 0), ChatStyles.WHITE);
     private final JPanel messages = new MessageListPanel();
     private final JScrollPane messageScroll = new JScrollPane(messages);
-    private final JTextArea composer = new JTextArea(1, 20);
+    private final EmojiTextPane composer = new EmojiTextPane();
     private final JPanel composerCards = ChatStyles.panel(new CardLayout(), ChatStyles.WHITE);
     private final JLabel restrictedHint = ChatStyles.label("", 12, false, ChatStyles.MUTED);
     private final JButton socialAction = ChatStyles.button("Kết bạn", true);
+    private final JLabel lockedMessage=ChatStyles.label("",13,false,ChatStyles.MUTED);
+    private final JButton unblockAction=ChatStyles.button("Bỏ chặn",false);
     private ChatStyles.RoundedPanel composerEditor;
     private JLabel headerState;
     private final JButton send = ChatStyles.iconButton("send", 50, 50, "Gửi tin nhắn", ChatStyles.PEACH);
     private final JButton emoji = ChatStyles.iconButton("emoji", 30, 30, "Chọn biểu cảm", ChatStyles.WHITE);
+    private JPanel formattingBar;
     private final JButton newest = ChatStyles.button("Có tin mới · Xuống cuối", false);
     private final JPanel newestBar = ChatStyles.panel(new FlowLayout(FlowLayout.CENTER, 0, 4), ChatStyles.CANVAS);
     private final JTextArea notice = ChatStyles.text("", ChatStyles.MUTED);
     private final JButton[] filterButtons = new JButton[3];
     // Reconcile snapshots in V2 as well as events; never mark read for another user.
     private final Timer refreshTimer = new Timer(1500, event -> {
-        if (isShowing() && isWindowActive()) refresh(false, false);
+        if (isShowing() && isWindowActive() && (!this.remote||!this.sending)) refresh(false, false);
     });
     private List<ConversationItem> allItems = List.of();
+    private ConversationItem temporaryConversation;
     private List<ThreadMessage> displayedMessages = List.of();
+    private record PendingSend(long conversation,ThreadMessage message,String state){}
+    private final Map<Long,PendingSend> pendingSends=new HashMap<>();
+    private final Map<Long,List<ThreadMessage>> deferredOwnEvents=new HashMap<>();
+    private long nextPending=-1,liveGeneration;
+    private boolean metadataLoading,metadataAgain;
+    private long previewRevision;
+    private Timer liveSearchRefresh;
+    private final Set<Long> liveSeen=new HashSet<>();
+    private final Set<Long> liveReceiptRequests=new HashSet<>();
     private ConversationItem renderedHeader;
     private ConversationType filterType;
     private Long selectedId;
@@ -108,6 +122,7 @@ public class ChatPanel extends JPanel {
     private int lifecycle;
     private boolean refreshAgain, sending, loadingOlder;
     private Long contextFocus,highlightedMessage;
+    private String highlightedKeyword="";
     private String contextAfter;
     private boolean scrollToFocus;
     private final JButton newer=ChatStyles.button("Tin mới hơn",false);
@@ -126,6 +141,7 @@ public class ChatPanel extends JPanel {
         searchUI.bind(chatBUS,viewerId,()->selectedId,this::jumpToResult);
         globalSearch=new GlobalChatSearchPanel(chatBUS,viewerId,this::selectConversation,this::openGlobalMatches);
         initUI();
+        if(remote){refreshTimer.setDelay(30000);refreshTimer.setInitialDelay(30000);}
         if (!remote) refresh(true, false);
     }
 
@@ -133,16 +149,17 @@ public class ChatPanel extends JPanel {
         setLayout(new BorderLayout());
         setBackground(ChatStyles.WHITE);
         conversationPane = buildConversationList();
-        add(conversationPane, BorderLayout.WEST);
         content.add(buildEmptyThread(), "EMPTY");
         content.add(buildThread(), "THREAD");
-        add(content, BorderLayout.CENTER);
+        conversationPane.setMinimumSize(new Dimension(260,0));content.setMinimumSize(new Dimension(340,0));
+        JSplitPane split=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,conversationPane,content);conversationSplit=split;split.setName("chatConversationSplit");split.setBorder(null);split.setDividerSize(6);split.setContinuousLayout(true);split.setResizeWeight(0);split.setDividerLocation(320);add(split,BorderLayout.CENTER);
         serverError.setVisible(false); add(serverError, BorderLayout.NORTH);
         setName("U09Content"); composer.setName("chatComposer"); send.setName("chatSend");
         older.setName("chatOlder"); older.addActionListener(e->loadOlder());
         messageScroll.getViewport().addChangeListener(e->ackVisible());
         addHierarchyListener(event -> {
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing()) refresh(true, false);
+            if(remote&&(event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0&&!isShowing())dismissTemporaryConversation();
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && (!remote||!refreshing)) refresh(true, false);
         });
     }
 
@@ -201,6 +218,7 @@ public class ChatPanel extends JPanel {
         conversationList.setBackground(ChatStyles.WHITE);
         conversationList.setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
         conversationList.setCellRenderer(new ConversationRenderer());
+        ColorEmoji.whenReady(conversationList::repaint);
         conversationList.getAccessibleContext().setAccessibleName("Danh sách cuộc trò chuyện");
         conversationList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !selecting && conversationList.getSelectedValue() != null) {
@@ -278,6 +296,9 @@ public class ChatPanel extends JPanel {
         center.add(newestBar, BorderLayout.SOUTH);
         thread.add(center, BorderLayout.CENTER);
         threadFooter.add(buildComposer(), "COMPOSER");
+        JPanel locked=ChatStyles.panel(new BorderLayout(0,14),ChatStyles.WHITE);locked.setName("chatLockedNotice");locked.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,ChatStyles.LINE),BorderFactory.createEmptyBorder(18,24,20,24)));
+        lockedMessage.putClientProperty("html.disable",Boolean.FALSE);lockedMessage.setHorizontalAlignment(SwingConstants.CENTER);lockedMessage.setName("chatLockedMessage");locked.add(lockedMessage);
+        unblockAction.setName("chatUnblock");unblockAction.setPreferredSize(new Dimension(100,44));unblockAction.addActionListener(e->{if(selectedId!=null)relationshipAction(selectedId,"BLOCK");});locked.add(unblockAction,BorderLayout.SOUTH);threadFooter.add(locked,"LOCKED_NOTICE");
         thread.add(threadFooter, BorderLayout.SOUTH);
         return thread;
     }
@@ -304,11 +325,11 @@ public class ChatPanel extends JPanel {
         editor.setBorder(BorderFactory.createEmptyBorder(12, 12, 10, 8));
         composer.setFont(AppFont.body());
         composer.setForeground(ChatStyles.TEXT);
-        composer.setLineWrap(true);
-        composer.setWrapStyleWord(true);
-        composer.putClientProperty("JTextArea.placeholderText", "Nhập tin nhắn...");
+        composer.putClientProperty("JTextArea.placeholderText", "Tin nhắn");
         composer.getAccessibleContext().setAccessibleName("Soạn tin nhắn. Enter để gửi, Shift Enter để xuống dòng.");
         JScrollPane editorScroll = new JScrollPane(composer);
+        editorScroll.getViewport().setBackground(ChatStyles.WHITE);
+        editorScroll.setBackground(ChatStyles.WHITE);
         editorScroll.setBorder(null);
         editorScroll.setPreferredSize(new Dimension(100, 26));
         composerCards.add(editorScroll, "EDIT");
@@ -330,7 +351,7 @@ public class ChatPanel extends JPanel {
         send.addActionListener(event -> sendDraft());
         input.add(send, BorderLayout.EAST);
         composer.getDocument().addDocumentListener(onChange(() -> {
-            if (selectedId != null) drafts.put(selectedId, composer.getText());
+            if (selectedId != null) drafts.put(selectedId, composer.wireText());
             updateSendPermission();
         }));
         composer.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "send-draft");
@@ -342,10 +363,13 @@ public class ChatPanel extends JPanel {
             @Override public void actionPerformed(ActionEvent event) { composer.replaceSelection("\n"); }
         });
         footer.add(input, BorderLayout.CENTER);
+        formattingBar=ChatStyles.panel(new FlowLayout(FlowLayout.LEFT,10,2),ChatStyles.WHITE);
+        for(String[] option:new String[][]{{"B","B","In đậm"},{"I","I","In nghiêng"},{"U","U","Gạch dưới"}}){JButton format=ChatStyles.link(option[0]);format.setFont(option[1].equals("B")?AppFont.bold(13):option[1].equals("I")?AppFont.italic(13):AppFont.regular(13));format.setToolTipText(option[2]);format.addActionListener(e->composer.formatSelection(option[1].charAt(0)));formattingBar.add(format);}
+        JPanel below=ChatStyles.panel(new BorderLayout(),ChatStyles.WHITE);below.add(formattingBar,BorderLayout.NORTH);below.add(notice,BorderLayout.SOUTH);
         notice.setRows(2);
         notice.setVisible(false);
         notice.setFont(AppFont.small());
-        footer.add(notice, BorderLayout.SOUTH);
+        footer.add(below, BorderLayout.SOUTH);
         return footer;
     }
 
@@ -416,13 +440,13 @@ public class ChatPanel extends JPanel {
         searchDock = searchUI.createPanel(this::closeSearchPanel,keyword);
         conversationPane.setVisible(true);
         if (searchButton != null) searchButton.setBackground(ChatStyles.SOFT);
-        add(searchDock, BorderLayout.EAST);
+        searchDock.setMinimumSize(new Dimension(260,0));searchSplit=new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,content,searchDock);searchSplit.setName("chatSearchSplit");searchSplit.setBorder(null);searchSplit.setDividerSize(6);searchSplit.setContinuousLayout(true);searchSplit.setResizeWeight(1);conversationSplit.setRightComponent(searchSplit);searchSplit.setDividerLocation(Math.max(340,conversationSplit.getWidth()-conversationSplit.getDividerLocation()-326));
         revalidate(); repaint();
     }
 
     private void closeSearchPanel() {
         searchUI.closePopover();
-        if (searchDock != null) remove(searchDock);
+        if (searchDock != null) {conversationSplit.setRightComponent(content);searchSplit=null;}
         searchDock = null;
         conversationPane.setVisible(true);
         if (searchButton != null) searchButton.setBackground(ChatStyles.WHITE);
@@ -442,7 +466,7 @@ public class ChatPanel extends JPanel {
         boolean wasSelecting = selectingMessages;
         selectingMessages = false; selectedMessageIds.clear();
         ((CardLayout) threadFooter.getLayout()).show(threadFooter, "COMPOSER");
-        if (wasSelecting) renderMessages(displayedMessages, false);
+        if (wasSelecting) {renderMessages(displayedMessages, false);updateSendPermission();}
     }
 
     private void showSelectionToolbar() {
@@ -523,8 +547,9 @@ public class ChatPanel extends JPanel {
     }
 
     private void showGroupPage(GroupDialog.Page page) {
+        dismissTemporaryConversation();
         closeSearchPanel(); clearMessageSelection();
-        if (selectedId != null) drafts.put(selectedId, composer.getText());
+        if (selectedId != null) drafts.put(selectedId, composer.wireText());
         receiptsLoaded.clear();receiptErrors.clear();
         closeGroupPage();
         groupPage = page;
@@ -552,15 +577,16 @@ public class ChatPanel extends JPanel {
             if (wasGroupPage) refresh(true, true);
             return;
         }
-        if (selectedId != null) drafts.put(selectedId, composer.getText());
+        if (selectedId != null) drafts.put(selectedId, composer.wireText());
         selectedId = id;
+        temporaryConversation=remote&&allItems.stream().noneMatch(c->c.id()==id)?chatBUS.openedDirectItem(id):null;
         contextFocus=null;highlightedMessage=null;contextAfter=null;newer.setVisible(false);jumpRequest++;
         contentRevision++;reloadCount=20;loadingOlder=false;history.clear(); historyStarted=false; historyCursor=null; older.setVisible(false);
         sendError = "";
         displayedMessages = List.of();
         displayedEvents = List.of();
         setNewestVisible(false);
-        composer.setText(drafts.getOrDefault(id, ""));
+        composer.setWireText(drafts.getOrDefault(id, ""));
         if(remote)showThreadLoading();
         if(remote){remoteRequest++;refreshing=false;refreshAgain=false;selectionRefresh=true;}
         refresh(true, true);
@@ -593,7 +619,7 @@ public class ChatPanel extends JPanel {
             }
             ConversationItem selected = selectedItem();
             if (selected == null) {
-                if (selectedId != null) drafts.put(selectedId, composer.getText());
+                if (selectedId != null) drafts.put(selectedId, composer.wireText());
                 selectedId = null;
                 renderedHeader = null;
                 displayedMessages = List.of();
@@ -651,8 +677,8 @@ public class ChatPanel extends JPanel {
         },view->{
             if(epoch!=lifecycle||request!=jumpRequest||!active.getAsBoolean())return;
             if(revision!=contentRevision){failure.accept(new IllegalStateException("Tin đã thay đổi; tìm lại."));return;}
-            if(selectedId!=null)drafts.put(selectedId,composer.getText());closeGroupPage();clearMessageSelection();
-            selectedId=conversation;composer.setText(drafts.getOrDefault(conversation,""));contextFocus=message;highlightedMessage=message;scrollToFocus=true;
+            if(selectedId!=null)drafts.put(selectedId,composer.wireText());closeGroupPage();clearMessageSelection();
+            selectedId=conversation;composer.setWireText(drafts.getOrDefault(conversation,""));contextFocus=message;highlightedMessage=message;highlightedKeyword=searchDock==null?"":searchUI.searchKeyword();scrollToFocus=true;
             contentRevision++;allItems=view.items();filterConversations();history.clear();view.page().messages().forEach(m->history.put(m.id(),m));
             historyCursor=view.page().beforeCursor();contextAfter=view.page().afterCursor();older.setVisible(historyCursor!=null);newer.setVisible(contextAfter!=null);
             displayedMessages=sortedHistory();displayedEvents=view.events();renderHeader(selectedItem());renderedHeader=selectedItem();updateSendPermission();
@@ -674,6 +700,7 @@ public class ChatPanel extends JPanel {
     }
 
     private void invalidateContent(){
+        liveGeneration++;
         receiptsLoaded.clear();receiptErrors.clear();conversationListLoaded=false;
         globalSearch.refresh();
         contentRevision++;reloadCount=Math.max(reloadCount,history.size());history.clear();historyStarted=false;historyCursor=null;
@@ -700,10 +727,11 @@ public class ChatPanel extends JPanel {
         Long focus=contextFocus;
         var cachedItems=List.copyOf(allItems);
         boolean useCached=selectionRefresh&&cachedItems.stream().anyMatch(c->Objects.equals(c.id(),id));
+        var temporary=temporaryConversation;
         selectionRefresh=false;
         ChatTasks.run(() -> {
             var items = useCached?cachedItems:chatBUS.getConversationItems(viewerId);
-            var chosen = items.stream().filter(c -> Objects.equals(c.id(), id)).findFirst().orElse(null);
+            var chosen = items.stream().filter(c -> Objects.equals(c.id(), id)).findFirst().orElse(temporary!=null&&Objects.equals(temporary.id(),id)?temporary:null);
             vn.chat.user.net.RemoteChatData.ContextPage context=chosen!=null&&focus!=null?chatBUS.contextWindow(id,viewerId,focus,count):null;
             var page = chosen == null ? null : context==null?chatBUS.reloadWindow(id, viewerId, count):new vn.chat.user.net.RemoteChatData.HistoryPage(context.messages(),context.beforeCursor());
             var events = List.<GroupEvent>of();
@@ -715,8 +743,11 @@ public class ChatPanel extends JPanel {
             serverError.setText("");
             serverError.setVisible(false);
             allItems = view.items();
+            if(temporaryConversation!=null&&allItems.stream().anyMatch(c->c.id()==temporaryConversation.id()))temporaryConversation=null;
             conversationListLoaded=true;
             filterConversations();
+            Object startupSession=vn.chat.user.net.ClientRuntime.sessionToken();
+            SwingUtilities.invokeLater(()->vn.chat.user.net.ClientRuntime.conversationsDisplayed(startupSession));
             if (groupPage != null) {
                 if (!groupPage.isCreating() && allItems.stream().noneMatch(c -> c.id() == groupPage.getGroupId())) {
                     closeGroupPage();
@@ -781,13 +812,13 @@ public class ChatPanel extends JPanel {
 
     /** Content is already visible. Receipt pages are batched; group events never gate first paint. */
     private void loadThreadDetails(long id,boolean group,long request,long revision){
-        int epoch=lifecycle;var messages=sortedHistory().stream().filter(message->Objects.equals(inlineReceiptId,message.id())).toList();
+        int epoch=lifecycle;var messages=sortedHistory().stream().filter(message->message.id()>0&&Objects.equals(inlineReceiptId,message.id())).toList();
         if(!messages.isEmpty())ChatTasks.run(()->chatBUS.loadReceipts(id,viewerId,messages),rows->{
             if(epoch!=lifecycle||request!=remoteRequest||revision!=contentRevision||!Objects.equals(selectedId,id))return;
             var live=vn.chat.user.net.ClientRuntime.chatReceipts();
             for(var row:rows)if(history.containsKey(row.id())){history.put(row.id(),vn.chat.user.net.RemoteChatData.withLiveReceipts(row,live));receiptsLoaded.add(row.id());receiptErrors.remove(row.id());}
             displayedMessages=sortedHistory();renderMessages(displayedMessages,false);
-        },error->{if(epoch==lifecycle&&request==remoteRequest&&revision==contentRevision){messages.forEach(message->receiptErrors.add(message.id()));renderMessages(sortedHistory(),false);serverError.setText("Không tải được trạng thái: "+ChatTasks.message(error));serverError.setVisible(true);}});
+        },error->{if(epoch==lifecycle&&request==remoteRequest&&revision==contentRevision){messages.forEach(message->receiptErrors.add(message.id()));renderMessages(sortedHistory(),false);}});
         if(group)ChatTasks.run(()->groupBUS.getGroupEvents(id,viewerId),events->{
             if(epoch!=lifecycle||request!=remoteRequest||revision!=contentRevision||!Objects.equals(selectedId,id))return;
             displayedEvents=events;renderMessages(sortedHistory(),false);
@@ -795,8 +826,42 @@ public class ChatPanel extends JPanel {
     }
 
     private List<ThreadMessage> sortedHistory() {
-        return history.values().stream().sorted(Comparator.comparing(ThreadMessage::createdAt)
+        return java.util.stream.Stream.concat(history.values().stream(),pendingSends.values().stream().filter(p->Objects.equals(p.conversation(),selectedId)&&!p.state().startsWith("Chưa")).map(PendingSend::message)).sorted(Comparator.comparing(ThreadMessage::createdAt)
                 .thenComparingLong(ThreadMessage::id)).toList();
+    }
+    private void updateLivePreview(long conversation,ThreadMessage message){
+        previewRevision++;
+        if(liveSearchRefresh==null){liveSearchRefresh=new Timer(350,e->{globalSearch.refresh();if(searchDock!=null)searchUI.refresh();});liveSearchRefresh.setRepeats(false);}liveSearchRefresh.restart();
+        ConversationItem old=allItems.stream().filter(c->c.id()==conversation).findFirst().orElse(temporaryConversation!=null&&temporaryConversation.id()==conversation?temporaryConversation:null);
+        if(old==null){refreshMetadata();return;}
+        var rows=new ArrayList<>(allItems);rows.removeIf(c->c.id()==conversation);
+        boolean fresh=liveSeen.add(message.id())&&!history.containsKey(message.id());
+        if(old.lastActivity()!=null&&message.createdAt().isBefore(old.lastActivity())){rows.add(old);}else rows.add(new ConversationItem(old.id(),old.type(),old.title(),old.online(),old.encrypted(),old.memberCount(),old.encrypted()?"Tin nhắn mã hóa":message.content(),message.createdAt(),old.unreadCount()+(fresh&&message.senderId()!=viewerId?1:0)));
+        rows.sort(Comparator.comparing(ConversationItem::lastActivity,Comparator.nullsFirst(Comparator.naturalOrder())).reversed().thenComparing(Comparator.comparingLong(ConversationItem::id).reversed()));allItems=List.copyOf(rows);if(temporaryConversation!=null&&temporaryConversation.id()==conversation)temporaryConversation=null;filterConversations();
+        if(Objects.equals(selectedId,conversation)&&message.senderId()==viewerId&&old.type()==ConversationType.GROUP)loadLiveReceiptSnapshot(conversation,message);
+    }
+    private void loadLiveReceiptSnapshot(long conversation,ThreadMessage message){
+        if(!liveReceiptRequests.add(message.id()))return;int epoch=lifecycle;long version=liveGeneration;
+        ChatTasks.run(()->chatBUS.loadReceipts(conversation,viewerId,List.of(message)),loaded->{if(epoch!=lifecycle||version!=liveGeneration||!Objects.equals(selectedId,conversation))return;ThreadMessage current=history.get(message.id());if(current==null)return;var snapshot=loaded.get(0);history.put(current.id(),vn.chat.user.net.RemoteChatData.withLiveReceipts(new ThreadMessage(current.id(),current.senderId(),current.senderName(),current.content(),current.recalled(),current.createdAt(),snapshot.receipts()),vn.chat.user.net.ClientRuntime.chatReceipts()));receiptsLoaded.add(current.id());displayedMessages=sortedHistory();renderMessages(displayedMessages,false);},ignored->{liveReceiptRequests.remove(message.id());});
+    }
+    private boolean realtimeEvent(vn.chat.common.net.ServerConnection.Event event){
+        if(event.name().equals("USER_STATUS_CHANGED")){refreshMetadata();return true;}
+        if(event.name().equals("RECEIPT_UPDATED")){
+            Set<Long> affected=new HashSet<>();for(var value:event.payload().getAsJsonArray("receipts"))affected.add(value.getAsJsonObject().get("messageId").getAsLong());if(affected.stream().noneMatch(history::containsKey))return true;
+            var updates=vn.chat.user.net.ClientRuntime.chatReceipts().stream().filter(r->affected.contains(r.get("messageId").getAsLong())).toList();history.replaceAll((id,m)->affected.contains(id)?vn.chat.user.net.RemoteChatData.withLiveReceipts(m,updates):m);displayedMessages=sortedHistory();renderMessages(displayedMessages,false);return true;
+        }
+        if(!event.name().equals("NEW_MESSAGE")||!event.payload().has("message"))return false;
+        var raw=event.payload().getAsJsonObject("message");long conversation=raw.get("conversationId").getAsLong(),version=liveGeneration;int epoch=lifecycle;
+        ChatTasks.run(()->chatBUS.decodeLive(raw),message->{if(epoch!=lifecycle||version!=liveGeneration)return;
+            if(message.senderId()==viewerId){var pending=pendingSends.entrySet().stream().filter(e->e.getValue().conversation()==conversation&&e.getValue().state().equals("Đang gửi…")&&e.getValue().message().content().equals(message.content())).findFirst();if(pending.isPresent()){deferredOwnEvents.computeIfAbsent(pending.get().getKey(),key->new ArrayList<>()).add(message);return;}}
+            updateLivePreview(conversation,message);if(Objects.equals(selectedId,conversation)){
+            contentRevision++;if(contextFocus!=null){setNewestVisible(true);return;}
+            boolean end=isAtEnd();history.putIfAbsent(message.id(),message);if(message.senderId()==viewerId)receiptsLoaded.add(message.id());displayedMessages=sortedHistory();threadLoading=false;historyStarted=true;renderMessages(displayedMessages,end);if(!end)setNewestVisible(true);
+        }},error->{if(epoch==lifecycle){sendError=ChatTasks.message(error);notice.setText(sendError);notice.setVisible(true);}});return true;
+    }
+    private void refreshMetadata(){
+        if(metadataLoading){metadataAgain=true;return;}metadataLoading=true;long version=previewRevision;int epoch=lifecycle;
+        ChatTasks.run(()->chatBUS.getConversationItems(viewerId),items->{metadataLoading=false;if(epoch!=lifecycle)return;if(version!=previewRevision){metadataAgain=false;refreshMetadata();return;}allItems=items;filterConversations();var item=selectedItem();if(item!=null){renderHeader(item);renderedHeader=item;updateSendPermission();}if(metadataAgain){metadataAgain=false;refreshMetadata();}},error->{metadataLoading=false;metadataAgain=false;});
     }
 
     private void finishRefresh() {
@@ -818,26 +883,32 @@ public class ChatPanel extends JPanel {
     private void sendRemote() {
         if (sending || selectedId == null || composer.getText().isBlank()) return;
         long id = selectedId;
-        String text = composer.getText();
+        String text = composer.wireText();
+        if(pendingSends.values().stream().anyMatch(p->p.conversation()==id&&p.message().content().equals(text)&&!p.state().startsWith("Không"))){sendError="Tin này đang chờ xác nhận. Không gửi lại để tránh trùng.";notice.setText(sendError);notice.setVisible(true);return;}
+        pendingSends.values().removeIf(p->p.conversation()==id&&p.message().content().equals(text)&&p.state().startsWith("Không"));long mutationVersion=liveGeneration;drafts.remove(id);long temporary=nextPending--;var optimistic=new ThreadMessage(temporary,viewerId,currentUser.getFullName(),text,false,LocalDateTime.now(),List.of());pendingSends.put(temporary,new PendingSend(id,optimistic,"Đang gửi…"));composer.setWireText("");displayedMessages=sortedHistory();renderMessages(displayedMessages,true);
         int epoch = lifecycle;
         sending = true;
         updateSendPermission();
-        ChatTasks.run(() -> chatBUS.sendMessage(id, viewerId, text), sent -> {
+        ChatTasks.run(() -> chatBUS.sendRemoteMessage(id, viewerId, text), sent -> {
             if (epoch != lifecycle) return;
             sending = false;
             sendError = "";
-            drafts.remove(id);
-            if (Objects.equals(selectedId, id) && composer.getText().equals(text)) composer.setText("");
-            refresh(true, Objects.equals(selectedId, id));
+            pendingSends.remove(temporary);var deferred=deferredOwnEvents.remove(temporary);if(mutationVersion!=liveGeneration){refresh(true,false);updateSendPermission();return;}contentRevision++;if(Objects.equals(selectedId,id)){history.put(sent.id(),vn.chat.user.net.RemoteChatData.withLiveReceipts(sent,vn.chat.user.net.ClientRuntime.chatReceipts()));receiptsLoaded.add(sent.id());if(deferred!=null)for(var other:deferred)if(other.id()!=sent.id())history.putIfAbsent(other.id(),other);displayedMessages=sortedHistory();renderMessages(displayedMessages,true);}updateLivePreview(id,sent);if(deferred!=null)for(var other:deferred)if(other.id()!=sent.id())updateLivePreview(id,other);updateSendPermission();
+
         }, error -> {
             if (epoch != lifecycle) return;
             sending = false;
             sendError = ChatTasks.message(error);
+            if(Objects.equals(selectedId,id)){if(composer.getText().isEmpty())composer.setWireText(text);}else drafts.compute(id,(key,old)->old==null||old.isEmpty()?text:old);
+            var deferred=deferredOwnEvents.remove(temporary);pendingSends.put(temporary,new PendingSend(id,optimistic,error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure?"Không gửi được":"Chưa xác nhận — không tự gửi lại"));if(deferred!=null)for(var other:deferred){if(Objects.equals(selectedId,id))history.putIfAbsent(other.id(),other);updateLivePreview(id,other);}if(Objects.equals(selectedId,id)){displayedMessages=sortedHistory();renderMessages(displayedMessages,false);}
             if (!(error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure))
                 sendError += " Kiểm tra lịch sử trước khi gửi lại vì server có thể đã lưu tin.";
             notice.setText(sendError);
             notice.setVisible(true);
             updateSendPermission();
+            if(!(error instanceof vn.chat.user.net.ClientRuntime.RemoteFailure)){
+                ChatTasks.run(()->chatBUS.reloadWindow(id,viewerId,20),page->{if(epoch==lifecycle&&Objects.equals(selectedId,id)&&contextFocus==null){page.messages().forEach(m->history.put(m.id(),m));displayedMessages=sortedHistory();renderMessages(displayedMessages,false);}},ignored->{});
+            }
         });
     }
 
@@ -894,8 +965,8 @@ public class ChatPanel extends JPanel {
                         if (epoch != lifecycle) return;
                         reading.remove(id);
                         if (error == null) {
-                            readConfirmed.add(id);
-                            refresh(false, false);
+                            readConfirmed.add(id);previewRevision++;
+                            allItems=allItems.stream().map(c->c.id()==conversation?new ConversationItem(c.id(),c.type(),c.title(),c.online(),c.encrypted(),c.memberCount(),c.preview(),c.lastActivity(),Math.max(0,c.unreadCount()-1)):c).toList();filterConversations();
                             return;
                         }
                         Throwable cause = error;
@@ -905,7 +976,7 @@ public class ChatPanel extends JPanel {
                             // Historical messages from before joining may have no receipt for this user.
                             readConfirmed.add(id);
                             refresh(true, false);
-                        } else serverFailure(cause);
+                        } else {notice.setText("Chưa cập nhật được trạng thái đã đọc; sẽ thử lại sau.");notice.setVisible(true);}
                     }));
         }
     }
@@ -949,15 +1020,22 @@ public class ChatPanel extends JPanel {
     }
 
     private ConversationItem selectedItem() {
-        return selectedId == null ? null : allItems.stream().filter(item -> item.id() == selectedId).findFirst().orElse(null);
+        return selectedId == null ? null : allItems.stream().filter(item -> item.id() == selectedId).findFirst().orElse(temporaryConversation!=null&&temporaryConversation.id()==selectedId?temporaryConversation:null);
+    }
+    private void dismissTemporaryConversation(){
+        if(temporaryConversation==null||!Objects.equals(selectedId,temporaryConversation.id()))return;
+        drafts.put(selectedId,composer.wireText());selectedId=null;temporaryConversation=null;
+        remoteRequest++;jumpRequest++;contentRevision++;refreshing=false;refreshAgain=false;threadLoading=false;
+        displayedMessages=List.of();displayedEvents=List.of();history.clear();historyStarted=false;
+        ((CardLayout)content.getLayout()).show(content,"EMPTY");
     }
 
     private void renderHeader(ConversationItem item) {
         header.removeAll();
-        header.add(new ChatStyles.Avatar(item.title(), 40, item.type() == ConversationType.GROUP), BorderLayout.WEST);
+        header.add(new ChatStyles.Avatar(item.title(), 40, item.type() == ConversationType.GROUP,item.online()), BorderLayout.WEST);
         JPanel texts = ChatStyles.panel(new GridLayout(2, 1, 0, 6), ChatStyles.WHITE);
         texts.add(ChatStyles.label(item.title(), 17, true, ChatStyles.TEXT));
-        String detail = item.type() == ConversationType.DIRECT ? item.online() ? "● Đang online" : "Offline"
+        String detail = item.type() == ConversationType.DIRECT ? item.online() ? "Đang online" : "Offline"
                 : item.memberCount() + " thành viên";
         headerState = ChatStyles.label(detail, 11, false, item.online() ? ChatStyles.GREEN : ChatStyles.MUTED);
         texts.add(headerState);
@@ -970,18 +1048,26 @@ public class ChatPanel extends JPanel {
         search.setBackground(searchDock != null ? ChatStyles.SOFT : ChatStyles.WHITE);
         search.addActionListener(event -> openSearchPanel());
         JButton more = ChatStyles.iconButton("more", 30, 30, "Tùy chọn hội thoại", ChatStyles.WHITE);
+        more.setName("chatConversationMore");
         more.addActionListener(event -> {
             if (item.type() == ConversationType.GROUP) {
                 JPopupMenu groupMenu = ChatStyles.groupPopup();
                 ChatStyles.groupMenuItem(groupMenu, "Quản lý nhóm", "u11-members", false,
                         () -> openGroupManagement(item.id()));
                 ChatStyles.groupMenuItem(groupMenu,"Xóa lịch sử phía tôi","u09-clear",false,()->showMessageConfirmation(MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY));
-        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())ChatStyles.groupMenuItem(groupMenu,"Khóa nhóm E2EE",null,false,()->vn.chat.user.gui.group.E2eeKeysDialog.open(this));
                 ChatStyles.groupMenuItem(groupMenu, "Làm mới", null, false, () -> refresh(true, false));
                 ChatStyles.showGroupPopup(groupMenu, more);
                 return;
             }
-            JPopupMenu menu = ChatStyles.groupPopup();
+            more.setEnabled(false);int menuGeneration=lifecycle;
+            ChatTasks.run(()->{
+                Long peer=chatBUS.getDirectPeerId(item.id(),viewerId);
+                if(peer==null){chatBUS.getConversationItems(viewerId);peer=chatBUS.getDirectPeerId(item.id(),viewerId);}
+                if(peer==null)throw new IllegalStateException("Không xác định được người trong hội thoại. Vui lòng mở lại.");
+                return new DirectMenuState(peer,relationshipBus.load(viewerId));
+            },state->{
+            more.setEnabled(true);if(menuGeneration!=lifecycle||!more.isShowing()||!Objects.equals(selectedId,item.id()))return;
+            JPopupMenu menu = ChatStyles.groupPopup();menu.setName("directChatMenu");
             ChatStyles.groupMenuItem(menu, "Tìm tin nhắn", "u09-menu-search", false,
                     this::openSearchPanel);
             ChatStyles.groupMenuItem(menu, "Xóa lịch sử phía tôi", "u09-clear", false,
@@ -989,11 +1075,11 @@ public class ChatPanel extends JPanel {
                         closeSearchPanel(); doLayout();
                         showMessageConfirmation(MessageSearchDeletePanel.Confirmation.CLEAR_HISTORY);
                     });
-            unavailableItem(menu, "Hủy kết bạn", "u09-person", false);
-            unavailableItem(menu, "Chặn", "u09-block", false);
+            ChatStyles.groupMenuItem(menu,"Hủy kết bạn","u09-person",false,()->relationshipAction(item.id(),"FRIEND_REMOVE")).setEnabled(state.snapshot().friends().stream().anyMatch(p->p.id()==state.peer()));
+            ChatStyles.groupMenuItem(menu,state.snapshot().blocked().stream().anyMatch(p->p.id()==state.peer())?"Bỏ chặn":"Chặn","u09-block",false,()->relationshipAction(item.id(),"BLOCK"));
             ChatStyles.groupMenuItem(menu, "Báo spam", "u09-spam", true, () -> openSpamForm(null));
-            if(remote)for(Component c:menu.getComponents())if(c instanceof JMenuItem i&&!java.util.Set.of("Xóa lịch sử phía tôi","Tìm tin nhắn","Báo spam").contains(i.getText()))i.setEnabled(false);
             ChatStyles.showGroupPopup(menu, more);
+            },error->{more.setEnabled(true);if(menuGeneration==lifecycle&&more.isShowing())JOptionPane.showMessageDialog(this,ChatTasks.message(error),"Không tải được trạng thái",JOptionPane.ERROR_MESSAGE);});
         });
         actions.add(search);
         if (item.type() == ConversationType.GROUP) {
@@ -1026,14 +1112,19 @@ public class ChatPanel extends JPanel {
                 case BLOCKED_BY_PEER -> "Không thể nhắn tin";
                 case NOT_FRIENDS -> "Chưa kết bạn";
                 case UNAVAILABLE -> "Tài khoản không khả dụng";
-                case READY -> item.online() ? "● Đang online" : "Offline";
+                case READY -> item.online() ? "Đang online" : "Offline";
             });
             headerState.setForeground(state == DirectState.READY && item.online() ? ChatStyles.GREEN : ChatStyles.MUTED);
         }
         composer.setEnabled(permission.allowed());
-        emoji.setEnabled(permission.allowed());
+        emoji.setEnabled(permission.allowed()&&!emojiLoading);
         send.setEnabled(permission.allowed() && !sending && !composer.getText().isBlank());
         boolean locked = !permission.allowed();
+        String peerName=item==null?"người này":item.title();peerName=peerName.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        String lockedTitle=switch(state){case BLOCKED->"Bạn đã chặn "+peerName;case BLOCKED_BY_PEER->"Hiện không thể nhắn tin với "+peerName;case NOT_FRIENDS->"Bạn và "+peerName+" chưa là bạn bè";default->"Hiện không thể nhắn tin trong cuộc trò chuyện này";};
+        String lockedDetail=switch(state){case BLOCKED->"Hai bạn không thể gửi tin nhắn cho nhau trong cuộc trò chuyện này.<br>Bỏ chặn không tự khôi phục quan hệ bạn bè.";case NOT_FRIENDS->"Hãy kết bạn để tiếp tục gửi tin nhắn. Lịch sử trò chuyện vẫn được giữ.";default->"Bạn vẫn có thể xem lại lịch sử trò chuyện.";};
+        lockedMessage.setText("<html><center><b>"+lockedTitle+"</b><br>"+lockedDetail+"</center></html>");unblockAction.setVisible(locked&&state==DirectState.BLOCKED);unblockAction.setEnabled(!relationshipBusy);
+        if(!selectingMessages)((CardLayout)threadFooter.getLayout()).show(threadFooter,locked?"LOCKED_NOTICE":"COMPOSER");
         ((CardLayout) composerCards.getLayout()).show(composerCards, locked ? "LOCKED" : "EDIT");
         composerEditor.setFill(locked ? new Color(0xF7F4F1) : ChatStyles.WHITE);
         restrictedHint.setText(switch (state) {
@@ -1115,7 +1206,7 @@ public class ChatPanel extends JPanel {
                     messages.add(Box.createVerticalStrut(12));
                 } else {
                     JPanel row=buildMessage(entry.message());
-                    if(java.util.Objects.equals(highlightedMessage,entry.message().id())){row.setName("focusedMessage_"+entry.message().id());row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(ChatStyles.ACCENT,2),row.getBorder()));}
+                    if(java.util.Objects.equals(highlightedMessage,entry.message().id())){row.setName("focusedMessage_"+entry.message().id());highlightMessageContainers(row);row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0,5,0,0,ChatStyles.ACCENT),row.getBorder()));}
                     messages.add(row);
                     messages.add(Box.createVerticalStrut(entry.message().senderId() == viewerId ? 6 : 16));
                 }
@@ -1136,6 +1227,12 @@ public class ChatPanel extends JPanel {
         });
     }
 
+    private void highlightMessageContainers(Component component){
+        if(component instanceof ChatStyles.RoundedPanel)return; // Keep the bubble's own highlight.
+        if(component instanceof JPanel panel){panel.setBackground(new Color(0xFFF1C7));panel.setOpaque(true);}
+        if(component instanceof Container container)for(Component child:container.getComponents())highlightMessageContainers(child);
+    }
+
     private boolean revealHighlightedMessage(){
         for(Component row:messages.getComponents())if(row instanceof JComponent c&&Objects.equals(c.getClientProperty("messageId"),highlightedMessage)&&row.getWidth()>0&&row.getHeight()>0){
             messages.scrollRectToVisible(row.getBounds());return true;
@@ -1152,7 +1249,14 @@ public class ChatPanel extends JPanel {
         ChatStyles.RoundedPanel pill = new ChatStyles.RoundedPanel(new BorderLayout(), new Color(0xF4F1EF), false, 34);
         pill.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
         JTextPane text = new JTextPane();
-        text.setText(event.getContent());
+        text.setText(switch(event.getContent()){
+            case "New encrypted group" -> "Nhóm mã hóa đã được tạo";
+            case "Member added; key rotated" -> "Đã thêm thành viên và đổi khóa nhóm";
+            case "Member removed; key rotated" -> "Đã xóa thành viên và đổi khóa nhóm";
+            case "Admin transferred on approved leave" -> "Đã chuyển quyền quản trị khi rời nhóm";
+            case "Member left; remaining device rotated key" -> "Thành viên đã rời nhóm và khóa nhóm đã đổi";
+            default -> event.getContent();
+        });
         text.setFont(AppFont.regular(11)); text.setForeground(ChatStyles.MUTED);
         text.setEditable(false); text.setOpaque(false); text.setBorder(null);
         javax.swing.text.SimpleAttributeSet attributes = new javax.swing.text.SimpleAttributeSet();
@@ -1201,9 +1305,10 @@ public class ChatPanel extends JPanel {
         JPanel column = ChatStyles.panel(new BorderLayout(0, 5), ChatStyles.CANVAS);
         if (!own && selected != null && selected.type() == ConversationType.GROUP) column.add(ChatStyles.label(message.senderName(), 11, true, ChatStyles.MUTED), BorderLayout.NORTH);
         ChatStyles.RoundedPanel bubble = new ChatStyles.RoundedPanel(new BorderLayout(),
-                message.recalled() ? ChatStyles.SOFT : own ? ChatStyles.PEACH : ChatStyles.WHITE, !own);
+                Objects.equals(highlightedMessage,message.id())?new Color(0xFFE7B2):message.recalled() ? ChatStyles.SOFT : own ? ChatStyles.PEACH : ChatStyles.WHITE, !own);
         bubble.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
-        JTextArea text = ChatStyles.text(message.content(), message.recalled() ? ChatStyles.MUTED : ChatStyles.TEXT);
+        if(Objects.equals(highlightedMessage,message.id()))bubble.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(ChatStyles.ACCENT,2,true),bubble.getBorder()));
+        JTextPane text = EmojiTextPane.message(message.content(), message.recalled() ? ChatStyles.MUTED : ChatStyles.TEXT,Objects.equals(highlightedMessage,message.id())?highlightedKeyword:"");
         if (message.recalled()) text.setFont(AppFont.italic(13));
         text.setFocusable(true);
         JPopupMenu messageMenu = ChatStyles.groupPopup();
@@ -1221,6 +1326,7 @@ public class ChatPanel extends JPanel {
                 () -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message.content()), null));
         copy.setEnabled(!message.recalled());
         if(remote)for(Component c:messageMenu.getComponents())if(c instanceof JMenuItem i && !java.util.Set.of("Thông tin tin nhắn","Sao chép","Chọn tin nhắn","Xóa phía tôi","Thu hồi","Báo spam").contains(i.getText()))i.setEnabled(false);
+        if(message.id()<0)for(Component action:messageMenu.getComponents())if(action instanceof JMenuItem menuItem&&!menuItem.getText().equals("Sao chép"))menuItem.setEnabled(false);
         text.setComponentPopupMenu(messageMenu);
         bubble.setComponentPopupMenu(messageMenu);
         text.setSize(new Dimension(width - 24, Integer.MAX_VALUE));
@@ -1257,16 +1363,17 @@ public class ChatPanel extends JPanel {
         JLabel time = ChatStyles.label(message.createdAt() == null ? "" : TIME.format(message.createdAt()), 10, false, ChatStyles.MUTED);
         time.setHorizontalAlignment(own ? SwingConstants.RIGHT : SwingConstants.LEFT);
         metadata.add(time, BorderLayout.NORTH);
-        if (own && Objects.equals(inlineReceiptId,message.id())) {
+        if (own && (Objects.equals(inlineReceiptId,message.id())||pendingSends.containsKey(message.id()))) {
             JPanel status = ChatStyles.panel(new GridLayout(0, 1), ChatStyles.CANVAS);
             status.setName("inlineReceipt_"+message.id());
             if(receiptErrors.contains(message.id())){JLabel error=ChatStyles.label("Chưa tải được trạng thái",10,false,ChatStyles.MUTED);error.setHorizontalAlignment(SwingConstants.RIGHT);status.add(error);}
+            else if(pendingSends.containsKey(message.id())){JLabel pending=ChatStyles.label(pendingSends.get(message.id()).state(),10,false,ChatStyles.MUTED);pending.setHorizontalAlignment(SwingConstants.RIGHT);status.add(pending);}
             else if(remote&&!receiptsLoaded.contains(message.id())){var skeleton=new LoadingSkeleton(LoadingSkeleton.Kind.LINE,1);skeleton.setPreferredSize(new Dimension(82,20));JPanel slot=ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT,0,0),ChatStyles.CANVAS);slot.add(skeleton);status.add(slot);}
             else{JLabel details=ChatStyles.label(inlineStatus(message.receipts()),10,false,ChatStyles.MUTED);details.setHorizontalAlignment(SwingConstants.RIGHT);status.add(details);}
             metadata.add(status, BorderLayout.CENTER);
         }
         column.add(metadata, BorderLayout.SOUTH);
-        if (selectingMessages) {
+        if (selectingMessages && message.id()>0) {
             JCheckBox selection = searchUI.createSelectionBox();
             selection.setSelected(selectedMessageIds.contains(message.id()));
             if (selection.isSelected()) bubble.setBorder(BorderFactory.createCompoundBorder(
@@ -1301,6 +1408,7 @@ public class ChatPanel extends JPanel {
     }
 
     private void showReceipts(ThreadMessage message) {
+        if(message.id()<0)return;
         if (selectedId == null || !chatBUS.canViewConversation(selectedId, viewerId)) return;
         ThreadMessage latest = (remote ? displayedMessages : chatBUS.getThread(selectedId, viewerId)).stream()
                 .filter(candidate -> candidate.id() == message.id() && candidate.senderId() == viewerId)
@@ -1332,7 +1440,7 @@ public class ChatPanel extends JPanel {
         JPanel people = ChatStyles.panel(null, ChatStyles.WHITE);
         people.setName("receiptPeople");
         people.setLayout(new BoxLayout(people, BoxLayout.Y_AXIS));
-        if(remote)people.add(new LoadingSkeleton(LoadingSkeleton.Kind.LIST,2));else fillReceiptPeople(people,receipts);
+        if(remote&&receipts.isEmpty())people.add(new LoadingSkeleton(LoadingSkeleton.Kind.LIST,2));else fillReceiptPeople(people,receipts);
         JScrollPane peopleScroll = new JScrollPane(people);
         peopleScroll.setBorder(null);
         peopleScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -1369,7 +1477,7 @@ public class ChatPanel extends JPanel {
                 fillReceiptPeople(people,row.receipts());
                 dialog.setSize(448,Math.min(540,150+Math.max(1,row.receipts().size())*66));
                 displayedMessages=sortedHistory();renderMessages(displayedMessages,false);
-            },error->{if(epoch==lifecycle&&dialog.isDisplayable()){people.removeAll();people.add(ChatStyles.text(ChatTasks.message(error),ChatStyles.ERROR));people.revalidate();people.repaint();}});
+            },error->{if(epoch==lifecycle&&dialog.isDisplayable()){if(receipts.isEmpty())people.removeAll();else fillReceiptPeople(people,receipts);people.add(ChatStyles.text("Chưa cập nhật được trạng thái: "+ChatTasks.message(error),ChatStyles.ERROR));people.revalidate();people.repaint();}});
         }
         try {
             dialog.setVisible(true);
@@ -1409,19 +1517,32 @@ public class ChatPanel extends JPanel {
         return read>0?"Đã đọc "+read+"/"+receipts.size():delivered>0?"Đã nhận "+delivered+"/"+receipts.size():"Đã gửi";
     }
     private void showEmoji() {
-        JPopupMenu menu = new JPopupMenu();
-        JPanel choices = ChatStyles.panel(new GridLayout(2, 4, 4, 4), ChatStyles.WHITE);
-        for (String value : new String[]{"😊", "👍", "❤️", "🎉", "😂", "🙏", "✅", "👋"}) {
-            JButton choice = ChatStyles.button(value, false);
-            choice.addActionListener(event -> {
-                composer.replaceSelection(value);
-                menu.setVisible(false);
-                composer.requestFocusInWindow();
-            });
-            choices.add(choice);
-        }
-        menu.add(choices);
-        menu.show(emoji, 0, -choices.getPreferredSize().height - 8);
+        if(emojiLoading||!composer.isEnabled())return;
+        emojiLoading=true;emoji.setEnabled(false);Long conversation=selectedId;int generation=lifecycle;
+        ChatTasks.run(EmojiPicker::catalogueSize,count->{emojiLoading=false;if(generation!=lifecycle)return;updateSendPermission();if(isShowing()&&Objects.equals(selectedId,conversation)&&composer.isEnabled())EmojiPicker.show(emoji,value->{composer.replaceSelection(value);composer.requestFocusInWindow();});},error->{emojiLoading=false;if(generation==lifecycle){updateSendPermission();JOptionPane.showMessageDialog(this,"Không tải được bảng emoji.");}});
+    }
+
+    private boolean emojiLoading;
+    private boolean relationshipBusy;
+    private record DirectMenuState(long peer,vn.chat.user.bus.FriendBUS.Snapshot snapshot){}
+    private final vn.chat.user.bus.FriendBUS relationshipBus=new vn.chat.user.bus.FriendBUS();
+    private void relationshipAction(long conversation,String requested){
+        if(relationshipBusy)return;
+        Long peer=chatBUS.getDirectPeerId(conversation,viewerId);if(peer==null)return;
+        relationshipBusy=true;int generation=lifecycle;
+        ChatTasks.run(()->relationshipBus.load(viewerId),snapshot->{
+            relationshipBusy=false;if(generation!=lifecycle||!isShowing()||!Objects.equals(selectedId,conversation))return;
+            boolean blocked=snapshot.blocked().stream().anyMatch(p->p.id()==peer);
+            String command=requested.equals("BLOCK")?(blocked?"USER_UNBLOCK":"USER_BLOCK"):requested;
+            if(command.equals("FRIEND_REMOVE")&&snapshot.friends().stream().noneMatch(p->p.id()==peer)){
+                JOptionPane.showMessageDialog(this,"Hai bạn hiện không còn là bạn bè.");refresh(true,false);return;
+            }
+            String title=command.equals("FRIEND_REMOVE")?"Hủy kết bạn":command.equals("USER_BLOCK")?"Chặn":"Bỏ chặn";
+            String detail=command.equals("USER_BLOCK")?"Chặn sẽ đồng thời hủy kết bạn. Lịch sử vẫn được giữ.":command.equals("USER_UNBLOCK")?"Bỏ chặn không tự khôi phục quan hệ bạn bè.":"Lịch sử vẫn được giữ. Hai bạn cần kết bạn lại để gửi tin.";
+            if(JOptionPane.showConfirmDialog(this,detail,title,JOptionPane.OK_CANCEL_OPTION)!=JOptionPane.OK_OPTION)return;
+            relationshipBusy=true;
+            ChatTasks.run(()->{if(command.equals("USER_UNBLOCK"))relationshipBus.unblock(viewerId,peer);else relationshipBus.unfriendOrBlock(viewerId,peer,command.equals("USER_BLOCK"));return true;},ok->{relationshipBusy=false;if(generation==lifecycle){refresh(true,false);JOptionPane.showMessageDialog(this,"Đã "+title.toLowerCase(java.util.Locale.ROOT)+".");}},error->{relationshipBusy=false;if(generation==lifecycle){refresh(true,false);JOptionPane.showMessageDialog(this,ChatTasks.message(error),title,JOptionPane.ERROR_MESSAGE);}});
+        },error->{relationshipBusy=false;if(generation==lifecycle)JOptionPane.showMessageDialog(this,ChatTasks.message(error),"Không tải được trạng thái",JOptionPane.ERROR_MESSAGE);});
     }
 
     private void setNewestVisible(boolean visible) {
@@ -1470,7 +1591,7 @@ public class ChatPanel extends JPanel {
         return new DocumentListener() {
             public void insertUpdate(DocumentEvent event) { action.run(); }
             public void removeUpdate(DocumentEvent event) { action.run(); }
-            public void changedUpdate(DocumentEvent event) { action.run(); }
+            public void changedUpdate(DocumentEvent event) { /* Emoji styling does not change the draft text. */ }
         };
     }
 
@@ -1478,10 +1599,14 @@ public class ChatPanel extends JPanel {
         super.addNotify();
         if(searchDock!=null)searchUI.resume();
         refreshTimer.start();
-        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(event.name().equals("CHAT_SYNC_ERROR")){serverFailure(new IllegalStateException(event.payload().get("message").getAsString()));return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name())){if(java.util.Set.of("NEW_MESSAGE","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED").contains(event.name()))globalSearch.refresh();refresh(true,false);}});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
+        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(realtimeEvent(event))return;if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(event.name().equals("E2EE_KEYS_ERROR")){serverError.setText("Chưa sẵn sàng cho tin nhắn mã hóa. Vào Cài đặt → Bảo mật để kiểm tra.");serverError.setVisible(true);return;}if(event.name().equals("CHAT_SYNC_ERROR")){notice.setText(event.payload().get("message").getAsString());notice.setVisible(true);return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name())){if(java.util.Set.of("NEW_MESSAGE","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED").contains(event.name()))globalSearch.refresh();refresh(true,false);}});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
     }
 
     @Override public void removeNotify() {
+        if(liveSearchRefresh!=null)liveSearchRefresh.stop();
+        deferredOwnEvents.clear();
+        if(sending){pendingSends.replaceAll((id,p)->p.state().equals("Đang gửi…")?new PendingSend(p.conversation(),p.message(),"Chưa xác nhận — màn hình đã đóng"):p);sending=false;}
+        metadataLoading=false;metadataAgain=false;
         refreshTimer.stop();
         for(Window window:Window.getWindows())if(window instanceof JDialog dialog&&dialog.getRootPane().getClientProperty("u09.receiptOwner")==this)dialog.dispose();
         globalSearch.close();
@@ -1516,14 +1641,14 @@ public class ChatPanel extends JPanel {
             row.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
             JPanel avatar = ChatStyles.panel(new BorderLayout(), background);
             avatar.setBorder(BorderFactory.createEmptyBorder(11, 0, 0, 0));
-            avatar.add(new ChatStyles.Avatar(item.title(), 36, item.type() == ConversationType.GROUP), BorderLayout.NORTH);
+            avatar.add(new ChatStyles.Avatar(item.title(), 36, item.type() == ConversationType.GROUP,item.online()), BorderLayout.NORTH);
             row.add(avatar, BorderLayout.WEST);
             JPanel texts = ChatStyles.panel(null, background);
             texts.setLayout(new BoxLayout(texts, BoxLayout.Y_AXIS));
             texts.setBorder(BorderFactory.createEmptyBorder(10, 0, 0, 0));
-            texts.add(ChatStyles.label(item.title(), 13, true, ChatStyles.TEXT));
+            JLabel title=ChatStyles.label(item.title(),13,true,ChatStyles.TEXT);title.setAlignmentX(Component.LEFT_ALIGNMENT);title.setMinimumSize(new Dimension(0,title.getPreferredSize().height));title.setMaximumSize(new Dimension(Integer.MAX_VALUE,title.getPreferredSize().height));texts.setMinimumSize(new Dimension(0,0));texts.add(title);
             texts.add(Box.createVerticalStrut(5));
-            texts.add(ChatStyles.label(item.preview().replace('\n', ' '), 11, false, ChatStyles.MUTED));
+            texts.add(new SingleLinePreview(item.preview()));
             row.add(texts, BorderLayout.CENTER);
             JPanel trailing = ChatStyles.panel(new BorderLayout(), background);
             trailing.add(ChatStyles.label(activityTime(item.lastActivity()), 9, false, ChatStyles.MUTED), BorderLayout.NORTH);

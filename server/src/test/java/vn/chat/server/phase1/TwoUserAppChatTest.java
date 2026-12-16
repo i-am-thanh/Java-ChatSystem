@@ -58,6 +58,36 @@ class TwoUserAppChatTest extends PostgresTestSupport {
     private static boolean status(JsonObject r,String text,String status){return r.has("messages")&&r.getAsJsonArray("messages").asList().stream().anyMatch(e->e.getAsJsonObject().get("content").getAsString().equals(text)&&e.getAsJsonObject().getAsJsonArray("receipts").asList().stream().anyMatch(v->v.getAsString().equals(status)));}
     private static String read(Path file){try{return Files.readString(file);}catch(IOException e){return e.toString();}}
     private void pass(String scenario)throws IOException{results.add("PASS "+scenario);Files.write(evidence.resolve("results.txt"),results,StandardCharsets.UTF_8);System.out.println("PASS "+scenario);}
+    @Test void chatRelationshipActionsAcrossTwoRealUserApps()throws Exception {
+        PostgresMessageSendTest.sql("DELETE FROM conversations");
+        try{launch();try(Gui a=new Gui("social-A");Gui b=new Gui("social-B")){
+            a.act("login","username","nguyenvana");b.act("login","username","tranthib");a.await(r->r.get("main").getAsBoolean());b.await(r->r.get("main").getAsBoolean());
+            a.act("open","target",3);long conversation=a.await(r->r.has("selected")&&!r.get("selected").isJsonNull()&&r.get("composerEnabled").getAsBoolean()).get("selected").getAsLong();
+            a.act("emoji");a.await(r->r.get("emojiPopup").getAsBoolean());a.act("captureEmoji","path",evidence.resolve("emoji-picker.png").toString());a.click("😊");a.await(r->r.get("composerText").getAsString().equals("😊"));
+            a.act("emoji");a.await(r->r.get("emojiPopup").getAsBoolean());a.act("emojiFilter","group",1,"query","");a.click("😊");a.await(r->r.get("composerText").getAsString().equals("😊😊"));
+            a.act("emoji");a.await(r->r.get("emojiPopup").getAsBoolean());a.act("emojiFilter","group",0,"query","smile");a.click("😄");a.await(r->r.get("composerText").getAsString().equals("😊😊😄"));
+            a.act("send","text","Emoji catalogue 😊 ❤️ 👨‍👩‍👧‍👦");
+            b.act("open","target",2);b.await(r->has(r,"Emoji catalogue 😊 ❤️ 👨‍👩‍👧‍👦"));
+            a.capture("colored-message-A");b.capture("colored-message-B");
+            var narrow=a.act("resizeConversationList","width",280);assertEquals(280,narrow.get("width").getAsInt());assertTrue(narrow.get("chatWidth").getAsInt()>=340);
+            var wide=a.act("resizeConversationList","width",420);assertEquals(420,wide.get("width").getAsInt());assertEquals(conversation,a.act("snapshot").get("selected").getAsLong());
+            String longPreview="Đây là một tin nhắn rất dài để kiểm tra phần xem trước chỉ có một dòng và dấu ba chấm, kể cả khi thu hẹp danh sách hội thoại 😊 👨‍👩‍👧‍👦";a.act("send","text",longPreview);b.await(r->has(r,longPreview));a.act("resizeConversationList","width",280);a.capture("preview-single-line");a.act("resizeConversationList","width",420);
+            a.act("resizeConversationList","width",280);a.act("search");var searchSize=a.act("resizeSearch","width",360);assertEquals(360,searchSize.get("width").getAsInt());assertTrue(searchSize.get("searchWidth").getAsInt()>=260);a.act("resizeSearch","width",420);a.capture("chat-search-divider");a.act("closeSearch");assertEquals(conversation,a.act("snapshot").get("selected").getAsLong());
+            int step=0;for(String command:List.of("FRIEND_REMOVE","BLOCK","BLOCK")){
+                if(step==2)a.act("press","name","chatUnblock");else{a.act("press","name","chatConversationMore");a.click(step==0?"Hủy kết bạn":"Chặn");}a.click("OK");a.click("OK");
+                a.await(r->!r.get("composerEnabled").getAsBoolean());b.await(r->!r.get("composerEnabled").getAsBoolean());
+                assertEquals("FORBIDDEN",b.act("apiSend","conversation",conversation).get("code").getAsString());
+                long expected=step++==1?1:0;assertEquals(expected,PostgresMessageSendTest.scalar("SELECT count(*) FROM blocks WHERE blocker_id=2 AND blocked_id=3"));
+                final boolean ownBlocked=expected==1;a.await(r->r.get("lockedNotice").getAsBoolean()&&r.get("unblockVisible").getAsBoolean()==ownBlocked);b.await(r->r.get("lockedNotice").getAsBoolean()&&!r.get("unblockVisible").getAsBoolean());
+                if(ownBlocked){a.capture("blocked-footer-A");b.capture("blocked-footer-B");}
+                assertEquals(0,PostgresMessageSendTest.scalar("SELECT count(*) FROM friendships WHERE user1_id=2 AND user2_id=3"));
+                assertTrue(has(a.act("snapshot"),"Emoji catalogue 😊 ❤️ 👨‍👩‍👧‍👦"));assertTrue(has(b.act("snapshot"),"Emoji catalogue 😊 ❤️ 👨‍👩‍👧‍👦"));
+                pass("chat action "+command+"; both composers disabled, history preserved, blocks="+expected);
+            }
+            assertEquals(0,PostgresMessageSendTest.scalar("SELECT count(*) FROM blocks WHERE blocker_id=2 AND blocked_id=3"));
+            var security=a.act("securityCheck");assertTrue(security.get("fits").getAsBoolean());assertFalse(security.get("decorated").getAsBoolean());assertTrue(security.get("closed").getAsBoolean());assertTrue(security.get("moves").getAsBoolean());
+        }}finally{if(server!=null&&server.isAlive()){server.destroy();server.waitFor(6,TimeUnit.SECONDS);}}
+    }
     @Test void realUserAppsChatHistoryGroupsAndDisconnect()throws Exception {
         Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());PostgresMessageSendTest.sql("DELETE FROM conversations");
         try{launch();try(Gui a=new Gui("A")){
@@ -77,7 +107,7 @@ class TwoUserAppChatTest extends PostgresTestSupport {
                 b.act("manage","group",group);b.await(r->r.has("members")&&r.get("members").getAsInt()==2);assertEquals("FORBIDDEN",b.act("apiRename","group",group).get("code").getAsString());
                 a.act("addDialog");a.act("candidate","username","lequangc","adding",true);a.click("Thêm");a.await(r->r.has("members")&&r.get("members").getAsInt()==3);
                 a.act("assignDialog","target",3);a.click("Gán admin");a.await(r->r.has("adminCount")&&r.get("adminCount").getAsInt()==2);b.await(r->r.has("admin")&&r.get("admin").getAsBoolean());a.capture("group-admin");
-                a.act("select","conversation",group);b.act("select","conversation",group);a.await(r->r.has("selected")&&!r.get("selected").isJsonNull()&&r.get("composerEnabled").getAsBoolean()&&r.get("selected").getAsLong()==group);b.await(r->r.has("selected")&&!r.get("selected").isJsonNull()&&r.get("composerEnabled").getAsBoolean()&&r.get("selected").getAsLong()==group);a.act("send","text","Tin nhóm PostgreSQL");b.await(r->has(r,"Tin nhóm PostgreSQL"));b.capture("group-message");pass("groups: create/get/add via GUI; MEMBER forged rename FORBIDDEN; assign admin event refreshes B; group send renders B");
+                a.act("select","conversation",group);b.act("select","conversation",group);a.await(r->r.has("selected")&&!r.get("selected").isJsonNull()&&r.get("composerEnabled").getAsBoolean()&&r.get("selected").getAsLong()==group);b.await(r->r.has("selected")&&!r.get("selected").isJsonNull()&&r.get("composerEnabled").getAsBoolean()&&r.get("selected").getAsLong()==group);a.act("send","text","Tin nhóm PostgreSQL");b.await(r->has(r,"Tin nhóm PostgreSQL"));a.await(r->r.getAsJsonArray("messages").asList().stream().anyMatch(e->e.getAsJsonObject().get("content").getAsString().equals("Tin nhóm PostgreSQL")&&e.getAsJsonObject().getAsJsonArray("receipts").size()==2));b.capture("group-message");pass("groups: create/get/add via GUI; MEMBER forged rename FORBIDDEN; assign admin event refreshes B; group send renders B");
                 server.destroy();assertTrue(server.waitFor(6,TimeUnit.SECONDS));b.await(r->r.getAsJsonArray("dialogs").toString().contains("Kết nối")||(r.has("error")&&!r.get("error").getAsString().isEmpty()));b.capture("disconnected");pass("disconnect: GUI reports connection loss; no mock fallback");
             }
         }}finally{if(server!=null&&server.isAlive()){server.destroy();if(!server.waitFor(5,TimeUnit.SECONDS))server.destroyForcibly();}}

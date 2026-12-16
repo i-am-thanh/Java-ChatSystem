@@ -28,6 +28,7 @@ public class MessageSearchDeletePanel {
     private final javax.swing.Timer searchDebounce;
     private final String selfName;
     private JTextField keyword,fromDate,toDate;
+    public String searchKeyword(){return keyword==null?"":keyword.getText().trim();}
     private Long searchConversation;
     private DefaultComboBoxModel<Sender> sender;
     private JButton senderFilter;
@@ -61,7 +62,7 @@ public class MessageSearchDeletePanel {
         JButton clear=ChatStyles.link("Xóa");clear.setName("searchClear");clear.setFont(AppFont.bold(11));clear.addActionListener(e->{keyword.setText("");submit(false);});keywordRow.add(clear,BorderLayout.EAST);controls.add(fixed(keywordRow,36));controls.add(Box.createVerticalStrut(8));
         filterRow=ChatStyles.panel(new BorderLayout(8,0),ChatStyles.WHITE);filterRow.add(ChatStyles.label("Lọc theo:",10,false,ChatStyles.MUTED),BorderLayout.WEST);
         JPanel chips=ChatStyles.panel(new GridLayout(1,2,6,0),ChatStyles.WHITE);
-        sender=new DefaultComboBoxModel<>();sender.addElement(new Sender(null,"Tất cả người gửi"));
+        sender=new DefaultComboBoxModel<>();sender.addElement(new Sender(null,"Tất cả người gửi"));sender.addElement(new Sender(actor,selfName==null?"Bạn":selfName));
         senderFilter=ChatStyles.button("Người gửi",false);senderFilter.setName("searchSender");senderFilter.setFont(AppFont.regular(11));senderFilter.putClientProperty("chat.flat",true);senderFilter.setBackground(new Color(0xF5F1ED));senderFilter.setBorder(chipBorder());senderFilter.setBorderPainted(true);senderFilter.setIcon(smallIcon("u09-person",13));senderFilter.setIconTextGap(4);senderFilter.addActionListener(e->showSenderFilter());
         senderHost=ChatStyles.panel(new CardLayout(),ChatStyles.WHITE);senderHost.add(senderFilter,"READY");senderHost.add(new LoadingSkeleton(LoadingSkeleton.Kind.LINE,1),"LOADING");chips.add(senderHost);
         moreSenders=ChatStyles.link("Tải thêm người gửi");moreSenders.setName("searchMoreSenders");moreSenders.setVisible(false);moreSenders.addActionListener(e->loadSenders(false));
@@ -124,8 +125,8 @@ public class MessageSearchDeletePanel {
         ChatTasks.run(()->bus.searchPage("MESSAGE_SEARCH_SENDERS",actor,p),page->{
             if(!open||version!=senderGeneration)return;try{if(!criteria(true).toString().equals(key))return;}catch(RuntimeException e){return;}
             Sender oldSelection=(Sender)sender.getSelectedItem();Long selected=oldSelection==null?null:oldSelection.id();controlsLoading=true;
-            if(first){sender.removeAllElements();sender.addElement(new Sender(null,"Tất cả người gửi"));}
-            for(var e:page.getAsJsonArray("senders")){var person=e.getAsJsonObject();long id=person.get("id").getAsLong();boolean exists=false;for(int i=0;i<sender.getSize();i++)if(java.util.Objects.equals(sender.getElementAt(i).id(),id)){exists=true;break;}if(!exists)sender.addElement(new Sender(id,"@"+person.get("username").getAsString()+" · "+person.get("name").getAsString()));}
+            if(first){sender.removeAllElements();sender.addElement(new Sender(null,"Tất cả người gửi"));sender.addElement(new Sender(actor,selfName==null?"Bạn":selfName));}
+            for(var e:page.getAsJsonArray("senders")){var person=e.getAsJsonObject();long id=person.get("id").getAsLong();boolean exists=false;for(int i=0;i<sender.getSize();i++)if(java.util.Objects.equals(sender.getElementAt(i).id(),id)){exists=true;if(id==actor){sender.removeElementAt(i);sender.insertElementAt(new Sender(id,"@"+person.get("username").getAsString()+" · "+person.get("name").getAsString()),i);}break;}if(!exists)sender.addElement(new Sender(id,"@"+person.get("username").getAsString()+" · "+person.get("name").getAsString()));}
             boolean found=false;for(int i=0;i<sender.getSize();i++)if(java.util.Objects.equals(sender.getElementAt(i).id(),selected)){sender.setSelectedItem(sender.getElementAt(i));found=true;}
             if(!found&&selected!=null){sender.addElement(oldSelection);sender.setSelectedItem(oldSelection);}
             controlsLoading=false;updateSenderChip();((CardLayout)senderHost.getLayout()).show(senderHost,"READY");senderCursor=token(page,"nextCursor");moreSenders.setVisible(senderCursor!=null);moreSenders.setEnabled(true);refreshSenderChoices();
@@ -143,7 +144,7 @@ public class MessageSearchDeletePanel {
         senderChoices=new JList<>();senderChoices.setName("searchSenderChoices");senderChoices.setBackground(ChatStyles.WHITE);senderChoices.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);senderChoices.setFixedCellHeight(42);senderChoices.setFixedCellWidth(width-28);
         senderChoices.setCellRenderer((list,person,index,selected,focus)->{
             JPanel row=ChatStyles.panel(new BorderLayout(10,0),selected?ChatStyles.SOFT:ChatStyles.WHITE);row.setBorder(BorderFactory.createEmptyBorder(6,3,6,3));
-            String name=senderName(person);row.add(new ChatStyles.Avatar(person.id()!=null&&person.id()==actor&&selfName!=null?selfName:name,24,false),BorderLayout.WEST);row.add(ChatStyles.label(name,11,false,ChatStyles.TEXT));return row;
+            String name=senderName(person);JPanel avatarBox=ChatStyles.panel(new GridBagLayout(),row.getBackground());avatarBox.add(new ChatStyles.Avatar(person.id()!=null&&person.id()==actor&&selfName!=null?selfName:name,24,false));row.add(avatarBox,BorderLayout.WEST);row.add(ChatStyles.label(name,11,false,ChatStyles.TEXT));return row;
         });
         senderFind.getDocument().addDocumentListener(changes(this::refreshSenderChoices));
         senderFind.addActionListener(e->chooseSender());

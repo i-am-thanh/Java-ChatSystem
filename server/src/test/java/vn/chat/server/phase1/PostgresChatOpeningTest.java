@@ -20,6 +20,97 @@ class PostgresChatOpeningTest extends PostgresServerSupport {
     @BeforeEach void fixture()throws Exception{PostgresMessageSendTest.sql("DELETE FROM conversations");}
     @AfterEach void cleanup()throws Exception{if(window!=null)SwingUtilities.invokeAndWait(window::dispose);ClientRuntime.disable();}
     private void login(){ClientRuntime.enable(trustedContext,"localhost",server.port());ClientRuntime.call("LOGIN",ClientRuntime.data("username","nguyenvana","password","Pass@123"));}
+    @Test void sendTimeoutReconcilesWithoutResendingMutation()throws Exception{
+        login();var data=new RemoteChatData();long conversation=data.open(2,3).getId();data.send(conversation,2,"seed");
+        ChatPanel panel=edt(()->{window=new JFrame();var p=new ChatPanel(ClientRuntime.currentUser());window.add(p);window.setSize(1200,800);window.setVisible(true);invoke(p,"selectConversation",conversation);return p;});await(()->edt(()->!(Boolean)field(panel,"refreshing")&&!((List<?>)field(panel,"displayedMessages")).isEmpty()));
+        var service=new vn.chat.server.handler.chat.MessageSendService((vn.chat.server.net.EventRouter)field(application,"chatEvents"));CountDownLatch committed=new CountDownLatch(1),release=new CountDownLatch(1);AtomicInteger writes=new AtomicInteger();
+        application.dispatcher().registerAuthenticated("MESSAGE_SEND",(ctx,req)->{writes.incrementAndGet();var response=service.handle(ctx,req);committed.countDown();assertTrue(release.await(18,TimeUnit.SECONDS));return response;});
+        try{
+            edt(()->{((javax.swing.text.JTextComponent)field(panel,"composer")).setText("commit but delayed reply");invokeNoArgs(panel,"sendRemote");return null;});assertTrue(committed.await(3,TimeUnit.SECONDS));
+            Thread.sleep(10500);await(()->edt(()->!(Boolean)field(panel,"sending")));assertFalse(edt(()->((String)field(panel,"sendError")).isBlank()));assertEquals("commit but delayed reply",edt(()->((javax.swing.text.JTextComponent)field(panel,"composer")).getText()));release.countDown();
+            await(()->edt(()->((List<ChatBUS.ThreadMessage>)field(panel,"displayedMessages")).stream().anyMatch(m->m.id()>0&&m.content().equals("commit but delayed reply"))));
+            edt(()->{((javax.swing.text.JTextComponent)field(panel,"composer")).setText("commit but delayed reply");invokeNoArgs(panel,"sendRemote");return null;});assertEquals(1,writes.get());assertEquals(1,PostgresMessageSendTest.scalar("SELECT count(*) FROM messages WHERE content='commit but delayed reply'"));
+        }finally{release.countDown();}
+    }
+    @Test void optimisticSendAndIncomingEventPaintWhileSendReplyIsBlockedWithoutHistoryReload()throws Exception{
+        login();var data=new RemoteChatData();long conversation=data.open(2,3).getId();data.send(conversation,2,"seed");
+        ChatPanel panel=edt(()->{window=new JFrame();var p=new ChatPanel(ClientRuntime.currentUser());window.add(p);window.setSize(1200,800);window.setVisible(true);invoke(p,"selectConversation",conversation);return p;});
+        await(()->edt(()->!(Boolean)field(panel,"refreshing")&&((List<?>)field(panel,"displayedMessages")).size()==1));
+        var service=new vn.chat.server.handler.chat.MessageSendService((vn.chat.server.net.EventRouter)field(application,"chatEvents"));var entered=new CountDownLatch(1);var release=new CountDownLatch(1);AtomicInteger sends=new AtomicInteger(),reads=new AtomicInteger();
+        Dispatcher delegate=new Dispatcher();ChatReadService.register(delegate);application.dispatcher().registerAuthenticated("MESSAGE_LIST",(ctx,req)->{if(req.payload().has("conversationId")&&!req.payload().has("receiptsMessageIds"))reads.incrementAndGet();return delegate.dispatch(ctx,req);});
+        application.dispatcher().registerAuthenticated("MESSAGE_SEND",(ctx,req)->{var response=service.handle(ctx,req);if(ctx.userId()==2){sends.incrementAndGet();entered.countDown();assertTrue(release.await(8,TimeUnit.SECONDS));}return response;});
+        try(var b=client()){
+            assertTrue(login(b,"tranthib","Pass@123").successful());
+            edt(()->{((javax.swing.text.JTextComponent)field(panel,"composer")).setText("instant optimistic");invokeNoArgs(panel,"sendRemote");assertTrue(((List<ChatBUS.ThreadMessage>)field(panel,"displayedMessages")).stream().anyMatch(m->m.id()<0&&m.content().equals("instant optimistic")));return null;});
+            assertTrue(entered.await(3,TimeUnit.SECONDS));assertEquals(1,sends.get());edt(()->{((javax.swing.text.JTextComponent)field(panel,"composer")).setText("next draft");return null;});
+            assertTrue(request(b,"MESSAGE_SEND",RemoteChatData.data("conversationId",conversation,"content","B during held response")).successful());
+            await(()->edt(()->((List<ChatBUS.ThreadMessage>)field(panel,"displayedMessages")).stream().anyMatch(m->m.content().equals("B during held response"))));
+            release.countDown();await(()->edt(()->!(Boolean)field(panel,"sending")));
+            assertEquals(1,edt(()->((List<ChatBUS.ThreadMessage>)field(panel,"displayedMessages")).stream().filter(m->m.content().equals("instant optimistic")).count()));
+            assertEquals("next draft",edt(()->((javax.swing.text.JTextComponent)field(panel,"composer")).getText()));assertEquals(0,reads.get(),"Normal response/event must not issue history reloads");
+        }finally{release.countDown();}
+    }
+    @Test void receiptNamesComeFromServerForDirectAndPastGroupRecipients()throws Exception{
+        login();var data=new RemoteChatData();long direct=data.open(2,3).getId();data.send(direct,2,"receipt identity");
+        var directMessage=data.history(direct,2,null).messages().get(0);
+        var expected=new java.util.HashMap<Long,String>();try(var c=jdbc();var s=c.createStatement();var rows=s.executeQuery("SELECT id,coalesce(nullif(full_name,''),username) FROM users WHERE id IN(3,4)")){while(rows.next())expected.put(rows.getLong(1),rows.getString(2));}
+        assertEquals(expected.get(3L),data.receipts(direct,directMessage.id(),2).get(0).name());
+        assertEquals(expected.get(3L),data.loadReceipts(direct,2,List.of(directMessage)).get(0).receipts().get(0).name());
+        PostgresMessageSendTest.sql("INSERT INTO conversations(type,name) VALUES('GROUP','Receipt names fixture')");long group=PostgresMessageSendTest.scalar("SELECT max(id) FROM conversations WHERE type='GROUP'");
+        PostgresMessageSendTest.sql("INSERT INTO conversation_members(conversation_id,user_id) VALUES("+group+",2),("+group+",3),("+group+",4)");
+        ClientRuntime.call("MESSAGE_SEND",RemoteChatData.data("conversationId",group,"content","group receipt identity"));
+        PostgresMessageSendTest.sql("UPDATE users SET status='LOCKED' WHERE id=3");PostgresMessageSendTest.sql("UPDATE conversation_members SET left_at=now() WHERE conversation_id="+group+" AND user_id=4");
+        var message=data.history(group,2,null).messages().get(0);
+        for(var receipt:data.loadReceipts(group,2,List.of(message)).get(0).receipts())assertEquals(expected.get(receipt.recipientId()),receipt.name());
+        assertEquals(2,data.receipts(group,message.id(),2).size());for(var receipt:data.receipts(group,message.id(),2))assertEquals(expected.get(receipt.recipientId()),receipt.name());
+    }
+    @Test void temporaryDirectOpensWithoutListRowRestoresDraftAndPromotesAfterSend()throws Exception{
+        login();var user=new vn.chat.common.model.User();user.setId(2L);
+        ChatPanel panel=edt(()->{window=new JFrame();var p=new ChatPanel(user);window.add(p);window.setSize(1100,700);window.setVisible(true);return p;});
+        var bus=(ChatBUS)field(panel,"chatBUS");long id=bus.openDirectConversation(2,3).getId();
+        edt(()->{invoke(panel,"selectConversation",id);return null;});
+        await(()->edt(()->!(Boolean)field(panel,"refreshing")&&!(Boolean)field(panel,"threadLoading")));
+        assertEquals(id,edt(()->(Long)field(panel,"selectedId")));
+        assertTrue(edt(()->((java.util.List<?>)field(panel,"allItems")).isEmpty()));
+        assertTrue(edt(()->((javax.swing.text.JTextComponent)field(panel,"composer")).isEnabled()));
+        edt(()->{((javax.swing.text.JTextComponent)field(panel,"composer")).setText("draft survives");panel.setVisible(false);return null;});
+        assertNull(edt(()->field(panel,"selectedId")));
+        bus.openDirectConversation(2,3);
+        edt(()->{panel.setVisible(true);invoke(panel,"selectConversation",id);return null;});
+        await(()->edt(()->!(Boolean)field(panel,"refreshing")&&!(Boolean)field(panel,"threadLoading")));
+        assertEquals("draft survives",edt(()->((javax.swing.text.JTextComponent)field(panel,"composer")).getText()));
+        bus.sendMessage(id,2,"first GUI conversation message");
+        edt(()->{invokeRefresh(panel);return null;});
+        await(()->edt(()->((java.util.List<?>)field(panel,"allItems")).size()==1&&field(panel,"temporaryConversation")==null));
+        edt(()->{invokeNoArgs(panel,"dismissTemporaryConversation");return null;});
+        assertEquals(id,edt(()->(Long)field(panel,"selectedId")));
+    }
+    @Test void startupListIsSharedAndVisibleBeforeBlockedBacklog()throws Exception{
+        Dispatcher delegate=new Dispatcher();ChatReadService.register(delegate);
+        CountDownLatch listEntered=new CountDownLatch(1),releaseList=new CountDownLatch(1),pendingEntered=new CountDownLatch(1),releasePending=new CountDownLatch(1);
+        AtomicInteger lists=new AtomicInteger();
+        application.dispatcher().registerAuthenticated("CONVERSATION_LIST",(ctx,req)->{lists.incrementAndGet();listEntered.countDown();assertTrue(releaseList.await(6,TimeUnit.SECONDS));return delegate.dispatch(ctx,req);});
+        application.dispatcher().registerAuthenticated("MESSAGE_LIST",(ctx,req)->{pendingEntered.countDown();assertTrue(releasePending.await(6,TimeUnit.SECONDS));return delegate.dispatch(ctx,req);});
+        try{
+            login();assertTrue(listEntered.await(3,TimeUnit.SECONDS));assertEquals(1,pendingEntered.getCount(),"Backlog must not start before list response");
+            ChatPanel panel=edt(()->{var p=new ChatPanel(ClientRuntime.currentUser());window=new JFrame("Startup regression");window.setContentPane(p);window.setSize(1200,800);window.setVisible(true);return p;});
+            releaseList.countDown();assertTrue(pendingEntered.await(5,TimeUnit.SECONDS));
+            await(()->edt(()->(Boolean)field(panel,"conversationListLoaded")));
+            assertEquals(1,lists.get(),"First screen must consume the startup result, not issue a second list request");
+            assertFalse(edt(()->((JLabel)field(panel,"serverError")).isVisible()),"A blocked background sync cannot turn a loaded list into a failure");
+        }finally{releaseList.countDown();releasePending.countDown();}
+    }
+    @Test void startupSnapshotIsDiscardedAfterSendBeforeFirstScreenLoads()throws Exception{
+        try(var a=client()){
+            assertTrue(login(a,"nguyenvana","Pass@123").successful());
+            var opened=request(a,"CONVERSATION_OPEN_DIRECT",RemoteChatData.data("targetId",3));assertTrue(opened.successful());long conversation=opened.payload().getAsJsonObject("conversation").get("id").getAsLong();
+            Dispatcher delegate=new Dispatcher();ChatReadService.register(delegate);CountDownLatch projected=new CountDownLatch(1);
+            application.dispatcher().registerAuthenticated("CONVERSATION_LIST",(ctx,req)->{var result=delegate.dispatch(ctx,req);projected.countDown();return result;});
+            login();assertTrue(projected.await(4,TimeUnit.SECONDS));
+            ClientRuntime.call("MESSAGE_SEND",RemoteChatData.data("conversationId",conversation,"content","new after initial snapshot"));
+            var list=new RemoteChatData().conversations(2);assertEquals("new after initial snapshot",list.stream().filter(c->c.id()==conversation).findFirst().orElseThrow().preview());
+        }
+    }
     @Test void searchDeadlineReportsTimeoutWithoutClaimingLostConnection()throws Exception{
         login();CountDownLatch release=new CountDownLatch(1);
         application.dispatcher().registerAuthenticated("MESSAGE_SEARCH_ALL",(ctx,req)->{

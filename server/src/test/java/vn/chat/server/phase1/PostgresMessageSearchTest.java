@@ -104,6 +104,19 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
             sql("UPDATE conversation_members SET left_at=now() WHERE conversation_id="+group+" AND user_id=1");assertEquals("FORBIDDEN",request(a,"MESSAGE_CONTEXT",p("conversationId",group,"messageId",groupHit)).error().code());
         }
     }
+    @Test void groupSenderFilterPinsSelfEvenWithoutOwnMessagesAndCentersRow()throws Exception{
+        vn.chat.common.ui.AppTheme.setup();ClientRuntime.enable(trustedContext,"localhost",server.port());ClientRuntime.call("LOGIN",ClientRuntime.data("username","search_1","password","Pass@123"));
+        ChatPanel panel=edt(()->{var p=new ChatPanel(ClientRuntime.currentUser());var f=new JFrame("Group sender filter");f.setContentPane(p);f.setSize(1280,820);f.setVisible(true);invoke(p,"selectConversation",new Class[]{long.class},group);return p;});
+        waitUi(()->Objects.equals(field(panel,"selectedId"),group)&&!thread(panel).isEmpty());
+        edt(()->{invoke(panel,"openSearchPanel");return null;});
+        waitUi(()->((DefaultComboBoxModel<?>)field(field(panel,"searchUI"),"sender")).getSize()>2);
+        edt(()->{
+            ((JButton)find(panel,"searchSender")).doClick();JList choices=(JList)findAny(panel,"searchSenderChoices");int self=0;for(int i=0;i<choices.getModel().getSize();i++)if(Objects.equals(field(choices.getModel().getElementAt(i),"id"),1L))self++;assertEquals(1,self);Object first=choices.getModel().getElementAt(0);assertEquals(1L,field(first,"id"));
+            JPanel row=(JPanel)choices.getCellRenderer().getListCellRendererComponent(choices,first,0,false,false);row.setSize(280,42);layoutTree(row);Container box=(Container)((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.WEST);Component avatar=box.getComponent(0),label=((BorderLayout)row.getLayout()).getLayoutComponent(BorderLayout.CENTER);Rectangle a=SwingUtilities.convertRectangle(avatar.getParent(),avatar.getBounds(),row);assertEquals(21,a.getCenterY(),0.5);assertEquals(21,label.getBounds().getCenterY(),0.5);assertEquals("Bạn",((JLabel)label).getText());
+            capture(panel,"group-sender-self");choices.setSelectedIndex(0);((JTextField)findAny(panel,"searchSenderFind")).postActionEvent();return null;
+        });
+        waitUi(()->{var criteria=(JsonObject)field(field(panel,"searchUI"),"activeCriteria");return criteria!=null&&criteria.has("senderId")&&criteria.get("senderId").getAsLong()==1;});
+    }
     @Test void guiSearchPagesJumpHighlightAndRefreshStaleResult()throws Exception{
         vn.chat.common.ui.AppTheme.setup();
         assertFalse(GraphicsEnvironment.isHeadless());ClientRuntime.enable(trustedContext,"localhost",server.port());ClientRuntime.call("LOGIN",ClientRuntime.data("username","search_1","password","Pass@123"));
@@ -129,7 +142,7 @@ class PostgresMessageSearchTest extends PostgresServerSupport {
         edt(()->{((JButton)find(panel,"searchDateFilter")).doClick();((JButton)findAny(panel,"searchDateClear")).doClick();return null;});
         // Fetch the sender facet for the broader scope, then search using only that filter.
         edt(()->{((JTextField)find(panel,"searchKeyword")).setText("match");((JButton)find(panel,"searchSubmit")).doClick();return null;});
-        waitUi(()->((DefaultComboBoxModel<?>)field(field(panel,"searchUI"),"sender")).getSize()>=3);
+        waitUi(()->((DefaultComboBoxModel<?>)field(field(panel,"searchUI"),"sender")).getSize()>=3&&((JButton)find(panel,"searchSender")).isShowing());
         edt(()->{((JButton)find(panel,"searchSender")).doClick();capture(panel,"sender-filter-all");var input=(JTextField)findAny(panel,"searchSenderFind");input.setText("search_2");assertEquals(1,((JList<?>)findAny(panel,"searchSenderChoices")).getModel().getSize());capture(panel,"sender-filter-popover");input.postActionEvent();((JTextField)find(panel,"searchKeyword")).setText("");((JButton)find(panel,"searchSubmit")).doClick();return null;});
         waitUi(()->((JLabel)field(field(panel,"searchUI"),"resultCount")).getText().contains("20"));
         edt(()->{((JButton)find(panel,"searchSender")).doClick();((JButton)findAny(panel,"searchAllSenders")).doClick();return null;});
