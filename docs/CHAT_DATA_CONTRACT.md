@@ -193,7 +193,6 @@ GUI dùng trạng thái thành viên hiện tại; BUS/DAO lọc theo trạng th
   membership nguyên tử; LEAVE E2EE chờ thiết bị còn lại duyệt và tạo khóa mới, người
   rời không sinh/nhận khóa mới. Nếu là Admin cuối, chuyển quyền trong transaction đó.
 - Server/DB giữ ciphertext, wrapped keys và metadata; không giữ khóa giải mã.
-  Preview là placeholder; client không gửi draft/plaintext E2EE tới LLM/spam.
   Client Windows tự mở kho AES-GCM v2 bằng DPAPI CurrentUser sau LOGIN, tách theo
   deployment ID và account; không hỏi mật khẩu kho/fingerprint cho thiết bị mới.
   Có device server nhưng thiếu/hỏng kho thì chặn E2EE, không tự thay khóa. Kho v1
@@ -201,6 +200,7 @@ GUI dùng trạng thái thành viên hiện tại; BUS/DAO lọc theo trạng th
   UI mặc định chỉ có trạng thái thiết bị trong Cài đặt → Bảo mật; chi tiết nằm ở
   Nâng cao. Xác nhận rời nhóm đặt tại Quản lý nhóm, dùng đúng approver từ server;
   không suy diễn quyền duyệt chỉ từ role ADMIN, vì người tiếp quản có thể là MEMBER.
+  Preview là placeholder; client không gửi draft/plaintext E2EE tới LLM/spam.
   Tìm nội dung chỉ ở client trên lịch sử đã giải mã, không index plaintext server.
 - Giao tin chỉ ACK sau khi client đã kiểm tra/giải mã/lưu kho; lỗi khóa hoặc lưu
   kho không fallback plaintext/mock. Contract chi tiết ở PROTOCOL_V2 mục 14.

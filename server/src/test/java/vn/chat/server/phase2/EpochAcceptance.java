@@ -36,6 +36,7 @@ public final class EpochAcceptance {
                 for(String line;(line=input.readLine())!=null;){try{
                     var q=JsonParser.parseString(line).getAsJsonObject();String op=q.get("op").getAsString();JsonObject result;
                     switch(op){
+                        case "TRUST_STATE" -> result=object("state",client.trustStatus(q.get("user").getAsLong()).name());
                         case "TRUST" -> {client.verifyDevice(q.get("user").getAsLong(),q.get("fingerprint").getAsString());result=object("ok",true);}
                         case "CREATE" -> {List<Long> users=new ArrayList<>();q.getAsJsonArray("users").forEach(v->users.add(v.getAsLong()));result=client.create("Acceptance group",users);}
                         case "SEND" -> result=client.send(q.get("group").getAsString(),q.get("text").getAsString());
@@ -134,11 +135,12 @@ public final class EpochAcceptance {
         var kp=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","keytool.exe").toString(),"-genkeypair","-alias","server","-keyalg","RSA","-keysize","2048","-storetype","PKCS12","-keystore",keys.toString(),"-storepass:env","E2EE_TLS_PASSWORD","-dname","CN=localhost","-ext","SAN=dns:localhost","-validity","2","-noprompt");kp.environment().putAll(secrets);Process generated=kp.redirectErrorStream(true).redirectOutput(directory.resolve("keytool.log").toFile()).start();require(generated.waitFor(30,TimeUnit.SECONDS)&&generated.exitValue()==0,"TLS keytool");
         KeyStore store=KeyStore.getInstance("PKCS12");try(var in=Files.newInputStream(keys)){store.load(in,tlsPass.toCharArray());}KeyStore ts=KeyStore.getInstance("PKCS12");ts.load(null,tlsPass.toCharArray());ts.setCertificateEntry("server",store.getCertificate("server"));try(var out=Files.newOutputStream(trust)){ts.store(out,tlsPass.toCharArray());}
         int port;try(var socket=new java.net.ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))){port=socket.getLocalPort();}
-        Properties cfg=new Properties();cfg.setProperty("server.host","127.0.0.1");cfg.setProperty("server.port",Integer.toString(port));cfg.setProperty("tls.keystore",keys.toString());cfg.setProperty("tls.truststore",trust.toString());cfg.setProperty("tls.storePassword",tlsPass);cfg.setProperty("db.url",System.getenv("E2EE_DB_URL"));cfg.setProperty("db.username","postgres");cfg.setProperty("db.password",System.getenv("E2EE_DB_PASSWORD"));cfg.setProperty("db.showSql","false");cfg.setProperty("e2ee.gui.enabled",Boolean.toString(Boolean.getBoolean("chat.e2ee.guiAcceptance")));try(var out=Files.newOutputStream(config)){cfg.store(out,"ISOLATED ACCEPTANCE DATABASE ONLY");}
-        var sp=new ProcessBuilder(java(),"-Dchat.e2ee.enabled=true","-jar",serverJar.toString(),"--config="+config);sp.environment().keySet().removeIf(k->k.startsWith("CHAT_"));Path serverLog=directory.resolve("server.log");Process server=sp.redirectErrorStream(true).redirectOutput(serverLog.toFile()).start();
+        Properties cfg=new Properties();cfg.setProperty("server.host","127.0.0.1");cfg.setProperty("server.port",Integer.toString(port));cfg.setProperty("tls.keystore",keys.toString());cfg.setProperty("tls.truststore",trust.toString());cfg.setProperty("tls.storePassword",tlsPass);cfg.setProperty("db.url",System.getenv("E2EE_DB_URL"));cfg.setProperty("db.username","postgres");cfg.setProperty("db.password",System.getenv("E2EE_DB_PASSWORD"));cfg.setProperty("db.showSql","false");cfg.setProperty("e2ee.server.enabled","true");cfg.setProperty("e2ee.server.id","acceptance-"+directory.getFileName());cfg.setProperty("e2ee.gui.enabled",Boolean.toString(Boolean.getBoolean("chat.e2ee.guiAcceptance")));try(var out=Files.newOutputStream(config)){cfg.store(out,"ISOLATED ACCEPTANCE DATABASE ONLY");}
+        var sp=new ProcessBuilder(java(),"-jar",serverJar.toString(),"--config="+config);sp.environment().keySet().removeIf(k->k.startsWith("CHAT_"));Path serverLog=directory.resolve("server.log");Process server=sp.redirectErrorStream(true).redirectOutput(serverLog.toFile()).start();
         Peer a=null,b=null,c=null;
         try{
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25);while(!Files.readString(serverLog).contains("listening on")&&server.isAlive()&&System.nanoTime()<deadline)Thread.sleep(100);require(server.isAlive()&&Files.readString(serverLog).contains("listening on"),"Real ServerApp startup");
+            if(Boolean.getBoolean("chat.e2ee.retryGui")){EpochGuiRetryAcceptance.run(clientJar,config,directory,ids,names,secrets);return;}
             if(Boolean.getBoolean("chat.e2ee.guiAcceptance")){EpochGuiAcceptance.run(clientJar,config,directory,ids,names,secrets,serverLog);return;}
             // Legacy flag alone must not enable the E2EE badge in the actual A03 DTO adapter.
             long legacy;String legacyName="legacy-"+suffix,adminName="epoch_admin_"+suffix;
@@ -153,11 +155,11 @@ public final class EpochAcceptance {
             finally{vn.chat.admin.net.AdminRuntime.disable();}
             require(scalar("SELECT count(*) FROM conversations WHERE id=? AND is_encrypted",legacy)==1,"Legacy DB flag is preserved, not relabeled");pass("LEGACY_PLAINTEXT remains unchanged in DB and is not labeled E2EE by the real A03 adapter");
             Path av=directory.resolve("a.vault"),bv=directory.resolve("b.vault"),cv=directory.resolve("c.vault");
-            a=new Peer(clientJar,config,av,ids[0],names[0],secrets);b=new Peer(clientJar,config,bv,ids[1],names[1],secrets);trust(a,b);trust(b,a);
+            a=new Peer(clientJar,config,av,ids[0],names[0],secrets);b=new Peer(clientJar,config,bv,ids[1],names[1],secrets);
             JsonObject badLeave=a.raw(object("op","RAW","command","E2EE_GROUP_LEAVE","payload",new JsonObject()));require(!badLeave.get("ok").getAsBoolean()&&badLeave.get("error").getAsString().equals("INVALID_REQUEST"),"Malformed leave payload has a bounded protocol error");
             JsonArray members=new JsonArray();members.add(ids[1]);JsonObject created=a.ok(object("op","CREATE","users",members));String group=created.getAsJsonObject("manifest").get("groupId").getAsString();long conversation=created.get("conversationId").getAsLong();
-            b.ok(object("op","FETCH","group",group));String first="private-"+UUID.randomUUID();JsonObject firstMessage=a.ok(object("op","SEND","group",group,"text",first)).getAsJsonObject("message");require(b.ok(object("op","ACCEPT","message",firstMessage)).get("text").getAsString().equals(first),"Online plaintext equality");
-            require(scalar("SELECT count(*) FROM messages WHERE conversation_id=? AND content LIKE ?",conversation,"%"+first+"%")==0,"No DB plaintext");require(!Files.readString(serverLog).contains(first),"No server log plaintext");pass("1 real ServerApp + PostgreSQL + independent Java17 clients: ciphertext exchange; no plaintext in DB/server log");
+            b.ok(object("op","FETCH","group",group));require(a.ok(object("op","TRUST_STATE","user",ids[1])).get("state").getAsString().equals("TOFU"),"First-use peer pin is TOFU, not manually verified");String first="private-"+UUID.randomUUID();JsonObject firstMessage=a.ok(object("op","SEND","group",group,"text",first)).getAsJsonObject("message");require(b.ok(object("op","ACCEPT","message",firstMessage)).get("text").getAsString().equals(first),"Online plaintext equality");
+            require(scalar("SELECT count(*) FROM messages WHERE conversation_id=? AND content LIKE ?",conversation,"%"+first+"%")==0,"No DB plaintext");require(!Files.readString(serverLog).contains(first),"No server log plaintext");require(b.ok(object("op","TRUST_STATE","user",ids[0])).get("state").getAsString().equals("TOFU"),"Receiver automatically pins first sender");pass("1 real ServerApp + PostgreSQL + independent Java17 clients: TOFU without fingerprint entry; ciphertext exchange; no plaintext in DB/server log");
             JsonObject durablePending=a.ok(object("op","PREPARE","group",group,"text","outbox-survives-restart"));
             a.close();b.close();a=null;b=null;
             a=new Peer(clientJar,config,av,ids[0],names[0],secrets);b=new Peer(clientJar,config,bv,ids[1],names[1],secrets);
@@ -165,7 +167,7 @@ public final class EpochAcceptance {
             require(b.ok(object("op","ACCEPT","message",resumed)).get("text").getAsString().equals("outbox-survives-restart"),"Durable exact ciphertext outbox survives process restart");
             require(b.ok(object("op","ACCEPT","message",firstMessage)).get("text").getAsString().equals(first),"Read old ciphertext after restart");
             JsonObject response=b.ok(object("op","SEND","group",group,"text","after-restart"));require(a.ok(object("op","ACCEPT","message",response.getAsJsonObject("message"))).get("text").getAsString().equals("after-restart"),"Continue after restart");pass("2 both client processes exited/restarted: old history and bidirectional send work from encrypted vaults");
-            c=new Peer(clientJar,config,cv,ids[2],names[2],secrets);trust(a,c);trust(b,c);trust(c,a);trust(c,b);a.ok(object("op","ROTATE","group",group,"action","ADD","target",ids[2]));c.ok(object("op","FETCH","group",group));
+            c=new Peer(clientJar,config,cv,ids[2],names[2],secrets);a.ok(object("op","ROTATE","group",group,"action","ADD","target",ids[2]));c.ok(object("op","FETCH","group",group));
             require(!c.raw(object("op","ACCEPT","message",firstMessage)).get("ok").getAsBoolean(),"New C cannot read old epoch");JsonObject addedMessage=a.ok(object("op","SEND","group",group,"text","epoch-two")).getAsJsonObject("message");require(c.ok(object("op","ACCEPT","message",addedMessage)).get("text").getAsString().equals("epoch-two"),"C reads granted epoch");
             JsonObject removal=a.ok(object("op","PREPARE_ROTATION","group",group,"action","REMOVE","target",ids[2]));
             a.ok(object("op","CONCURRENT","command","E2EE_GROUP_ROTATE","payload",object("manifest",removal)));
@@ -179,11 +181,19 @@ public final class EpochAcceptance {
             JsonObject changedCipher=JsonParser.parseString(EpochCrypto.str(offline,"content").substring(EpochCrypto.PREFIX.length())).getAsJsonObject();byte[] altered=EpochCrypto.decode(changedCipher.get("ciphertext").getAsString());altered[0]^=1;changedCipher.addProperty("ciphertext",EpochCrypto.b64(altered));JsonObject changedMessage=offline.deepCopy();changedMessage.addProperty("content",EpochCrypto.PREFIX+changedCipher);require(!b.raw(object("op","ACCEPT","message",changedMessage)).get("ok").getAsBoolean(),"Ciphertext modification rejected");
             require(!a.raw(object("op","TRUST","user",ids[1],"fingerprint","0".repeat(64))).get("ok").getAsBoolean(),"Wrong fingerprint rejected");
             JsonObject originalDevice=b.ready.getAsJsonObject("device"),replacement=c.ready.getAsJsonObject("device").deepCopy();replacement.addProperty("userId",ids[1]);
+            JsonObject pinnedPending=a.ok(object("op","PREPARE","group",group,"text","pending-before-key-change"));long beforeKeyChange=scalar("SELECT count(*) FROM messages WHERE conversation_id=?",conversation);
             try(var dbc=db();var update=dbc.prepareStatement("UPDATE e2ee_devices SET device=?::jsonb WHERE user_id=?")){
                 update.setString(1,replacement.toString());update.setLong(2,ids[1]);update.executeUpdate();
-                try{require(!a.raw(object("op","TRUST","user",ids[1],"fingerprint",EpochCrypto.fingerprint(originalDevice))).get("ok").getAsBoolean(),"Registry replacement detected against saved pin");}
+                try{
+                    require(!a.raw(object("op","TRUST","user",ids[1],"fingerprint",EpochCrypto.fingerprint(originalDevice))).get("ok").getAsBoolean(),"Registry replacement detected against saved pin");
+                    require(!a.raw(object("op","TRUST","user",ids[1],"fingerprint",EpochCrypto.fingerprint(replacement))).get("ok").getAsBoolean(),"Even manually entering replacement fingerprint cannot overwrite saved pin");
+                    require(!a.raw(object("op","SEND","group",group,"text","must-not-send-changed-key")).get("ok").getAsBoolean(),"Changed registry blocks a fresh send");
+                    require(!a.raw(object("op","SEND_PREPARED","id",pinnedPending.get("messageId").getAsString())).get("ok").getAsBoolean(),"Changed registry blocks durable outbox retry");
+                    require(scalar("SELECT count(*) FROM messages WHERE conversation_id=?",conversation)==beforeKeyChange,"No changed-key send reached DB");
+                }
                 finally{update.setString(1,originalDevice.toString());update.executeUpdate();}
             }
+            a.ok(object("op","SEND_PREPARED","id",pinnedPending.get("messageId").getAsString()));pass("TOFU pin replacement blocks fresh/retry sends; original pin and exact outbox survive; no plaintext fallback");
             JsonObject concurrentCipher=a.ok(object("op","PREPARE","group",group,"text","concurrent-idempotency"));
             a.ok(object("op","CONCURRENT","command","E2EE_MESSAGE_SEND","payload",object("cipher",concurrentCipher)));
             require(scalar("SELECT count(*) FROM e2ee_messages WHERE message_id=?::uuid",concurrentCipher.get("messageId").getAsString())==1,"Concurrent send creates one message");

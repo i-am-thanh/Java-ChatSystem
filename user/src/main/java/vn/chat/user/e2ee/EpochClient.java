@@ -76,21 +76,48 @@ public final class EpochClient implements AutoCloseable {
     private String epochName(String id,long epoch){return id+":"+epoch;}
     private JsonObject epoch(String id,long epoch){var record=vault.snapshot().getAsJsonObject("epochs").getAsJsonObject(epochName(id,epoch));if(record==null)throw new IllegalStateException("KEY_MISSING");return record;}
     public JsonObject create(String name,List<Long> users)throws Exception{
-        offEdt();TreeSet<Long> roster=new TreeSet<>(users);roster.add(me());String id=UUID.randomUUID().toString();
+        offEdt();TreeSet<Long> roster=new TreeSet<>(users);roster.add(me());
+        // Trust comparison keeps its own vault lock; do not serialize concurrent registry lookups.
+        for(long user:roster)trusted(user);
+        return createTracked(name,users);
+    }
+    private synchronized JsonObject createTracked(String name,List<Long> users)throws Exception{
+        offEdt();TreeSet<Long> roster=new TreeSet<>(users);roster.add(me());
+        for(var entry:vault.snapshot().getAsJsonObject("outbox").entrySet()){
+            var saved=entry.getValue().getAsJsonObject();if(!saved.has("manifest"))continue;
+            var manifest=saved.getAsJsonObject("manifest");if(!EpochCrypto.str(manifest,"action").equals("CREATE"))continue;
+            TreeSet<Long> previous=new TreeSet<>();for(var member:manifest.getAsJsonArray("members"))previous.add(EpochCrypto.number(member.getAsJsonObject(),"userId"));
+            if(saved.get("name").getAsString().equals(name)&&previous.equals(roster))return retryPending(entry.getKey());
+            throw new IllegalStateException("Còn thao tác tạo nhóm chưa xác nhận. Hãy gửi lại đúng tên và thành viên cũ hoặc xử lý tác vụ đã lưu trong Bảo mật.");
+        }
+        String id=UUID.randomUUID().toString();
         JsonObject manifest=build(id,1,"","CREATE",0,roster);JsonObject p=new JsonObject();p.addProperty("name",name);p.add("manifest",manifest);
         // Key is already durable before server mutation. Retain exact pending request for timeout retry.
         String operation="create:"+id;vault.update(s->s.getAsJsonObject("outbox").add(operation,p));
         JsonObject result=call("E2EE_GROUP_CREATE",p);install(result.getAsJsonObject("manifest"));vault.update(s->s.getAsJsonObject("outbox").remove(operation));return result;
     }
-    public JsonObject rotate(String groupId,String action,long target)throws Exception{
+    public synchronized JsonObject rotate(String groupId,String action,long target)throws Exception{
+        offEdt();
+        for(var entry:vault.snapshot().getAsJsonObject("outbox").entrySet()){
+            var saved=entry.getValue().getAsJsonObject();if(!saved.has("manifest"))continue;
+            var manifest=saved.getAsJsonObject("manifest");if(!EpochCrypto.str(manifest,"groupId").equals(groupId))continue;
+            if(EpochCrypto.str(manifest,"action").equals(action)&&EpochCrypto.number(manifest,"targetId")==target)return retryPending(entry.getKey());
+            throw new IllegalStateException("Nhóm còn thay đổi chưa xác nhận. Hãy hoàn tất tác vụ đã lưu trước khi đổi thành viên.");
+        }
         JsonObject manifest=prepareRotation(groupId,action,target);
         JsonObject p=new JsonObject();p.add("manifest",manifest);
         JsonObject result=call("E2EE_GROUP_ROTATE",p);install(manifest);
         vault.update(s->s.getAsJsonObject("outbox").remove("rotate:"+groupId+":"+EpochCrypto.number(manifest,"epoch")));return result;
     }
     public synchronized JsonObject prepareRotation(String groupId,String action,long target)throws Exception{
-        offEdt();JsonObject current=fetch(groupId,0).getAsJsonObject("manifest");install(current);
+        offEdt();
+        for(var entry:vault.snapshot().getAsJsonObject("outbox").entrySet()){
+            var saved=entry.getValue().getAsJsonObject();if(!saved.has("manifest"))continue;
+            var pending=saved.getAsJsonObject("manifest");if(EpochCrypto.str(pending,"groupId").equals(groupId))throw new IllegalStateException("Nhóm còn thay đổi chưa xác nhận. Hãy gửi lại đúng tác vụ đã lưu.");
+        }
+        JsonObject current=fetch(groupId,0).getAsJsonObject("manifest");install(current);
         TreeSet<Long> users=new TreeSet<>();for(var m:current.getAsJsonArray("members"))users.add(EpochCrypto.number(m.getAsJsonObject(),"userId"));
+        if(action.equals("ADD")&&users.contains(target)||!action.equals("ADD")&&!users.contains(target))throw new IllegalStateException("Thành viên đã thay đổi. Tải lại nhóm trước khi tiếp tục.");
         if(action.equals("ADD"))users.add(target);else if(action.equals("REMOVE")||action.equals("LEAVE"))users.remove(target);else throw new IllegalArgumentException("ADD/REMOVE/LEAVE only");
         JsonObject manifest=build(groupId,EpochCrypto.number(current,"epoch")+1,EpochCrypto.manifestHash(current),action,target,users);
         JsonObject p=new JsonObject();p.add("manifest",manifest);String operation="rotate:"+groupId+":"+EpochCrypto.number(manifest,"epoch");

@@ -362,3 +362,7 @@ SQL08/09 mới harden ACL/RLS ngay trong transaction tạo bảng; SQL10 dành c
 đã có từ bản cũ. Đã diễn tập backup/restore PG17 và quyền owner NOSUPERUSER trên local;
 chưa áp dụng lên Supabase. Không tự bật cờ mặc định. Tất cả kết quả GUI, bằng chứng
 và điều kiện vận hành cần Thành/Vy review nằm trong tài liệu review nêu trên.
+
+### Retry từ form nhóm sau timeout (U11-10/U11-11)
+
+`EpochClient.create` đối chiếu CREATE chưa xác nhận theo tên và roster trong outbox bền vững trước khi sinh UUID mới. Bấm lại cùng thông tin gửi lại đúng payload đã ký; đổi thông tin khi CREATE còn pending bị chặn để người dùng xử lý tác vụ cũ. `rotate` đối chiếu group/action/target trong outbox trước khi tải epoch và tạo candidate mới; hành động khác trên cùng nhóm bị chặn cho đến khi tác vụ cũ được xác nhận. `prepareRotation` cũng chặn khi nhóm còn manifest pending và kiểm tra target còn/chưa là thành viên trước khi sinh khóa. Không tự retry sau timeout, không xóa candidate chưa xác nhận hoặc thay khóa tin cậy để lấy thành công. Các form hiện có gọi qua API này nên lần bấm lại tiếp tục tác vụ cũ, kể cả sau khi mở lại kho.
