@@ -18,7 +18,7 @@ public final class AdminGroupService {
     private final AdminGroupRepository repository=new AdminGroupRepository();
     private final Map<String,Page> cursors=new LinkedHashMap<>();
     private final Gson gson=new GsonBuilder().serializeNulls().create();
-    private record Scope(String command,String query,String sort,long group,boolean admins) {}
+    private record Scope(String command,String query,String sort,long group,boolean admins,LocalDate from,LocalDate to) {}
     private record Page(long actor,UUID connection,Scope scope,List<JsonObject> rows,
                         JsonObject group,int position,long expires) {}
     public AdminGroupService(LoginService login){this.login=login;}
@@ -39,7 +39,11 @@ public final class AdminGroupService {
         boolean admins=false;
         if(p.has("adminsOnly")){var v=p.get("adminsOnly");if(!v.isJsonPrimitive()||!v.getAsJsonPrimitive().isBoolean())throw invalid("adminsOnly phải boolean.");admins=v.getAsBoolean();}
         int limit=(int)number(p,"limit",15);if(limit>50)throw invalid("limit từ 1 đến 50.");
-        Scope scope=new Scope(request.command(),normalize(query),sort,group,admins);
+        LocalDate from=detail?null:AdminJson.optionalDate(p,"fromDate");
+        LocalDate to=detail?null:AdminJson.optionalDate(p,"toDate");
+        if(from!=null && to!=null && from.isAfter(to))throw invalid("Từ ngày không được sau Đến ngày.");
+        if(to!=null && to.equals(LocalDate.MAX))throw invalid("Đến ngày ngoài phạm vi hỗ trợ.");
+        Scope scope=new Scope(request.command(),normalize(query),sort,group,admins,from,to);
         String token=text(p,"cursor",null);Page page;
         if(token==null){
             page=HibernateUtil.inTransaction(s->s.doReturningWork(c->{
@@ -57,7 +61,13 @@ public final class AdminGroupService {
                             .thenComparing(m->m.get("fullName").getAsString(),collator)
                             .thenComparingLong(m->m.get("id").getAsLong()));
                 }else{
-                    rows=new ArrayList<>(groups);rows.removeIf(g->!normalize(g.get("name").getAsString()).contains(scope.query));
+                    rows=new ArrayList<>(groups);rows.removeIf(g->{
+                        Instant created=OffsetDateTime.parse(g.get("createdAt").getAsString()).toInstant();
+                        ZoneId zone=ZoneId.of("Asia/Ho_Chi_Minh");
+                        return !normalize(g.get("name").getAsString()).contains(scope.query)
+                                || scope.from!=null && created.isBefore(scope.from.atStartOfDay(zone).toInstant())
+                                || scope.to!=null && !created.isBefore(scope.to.plusDays(1).atStartOfDay(zone).toInstant());
+                    });
                     Comparator<JsonObject> order=sort.startsWith("NAME")
                             ?Comparator.comparing(g->g.get("name").getAsString(),collator)
                             :Comparator.comparing(g->OffsetDateTime.parse(g.get("createdAt").getAsString()).toInstant());

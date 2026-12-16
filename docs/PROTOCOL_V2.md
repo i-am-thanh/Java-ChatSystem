@@ -489,8 +489,14 @@ cấp quyền này. Không nhận actorId/role từ payload và không trả n�
 
 | Command | Payload | Response |
 |---|---|---|
-| ADMIN_GROUP_LIST | `{query?:string,sort?:CREATED_NEWEST|CREATED_OLDEST|NAME_AZ|NAME_ZA,cursor?:string,limit?:number}` | `{groups:AG[],total:number,nextCursor:string|null}` |
+| ADMIN_GROUP_LIST | `{query?:string,fromDate?:YYYY-MM-DD,toDate?:YYYY-MM-DD,sort?:CREATED_NEWEST|CREATED_OLDEST|NAME_AZ|NAME_ZA,cursor?:string,limit?:number}` | `{groups:AG[],total:number,nextCursor:string|null}` |
 | ADMIN_GROUP_DETAIL | `{groupId:number,query?:string,adminsOnly?:boolean,cursor?:string,limit?:number}` | `{group:AG,members:AM[],total:number,nextCursor:string|null}` |
+
+`ADMIN_GROUP_LIST` lọc ngày tạo nhóm theo `Asia/Ho_Chi_Minh`: từ đầu `fromDate`
+đến trước đầu ngày kế tiếp `toDate` (bao gồm cả hai ngày trên GUI). Có thể bỏ một
+hoặc cả hai đầu. Ngày kết hợp AND với tên nhóm, áp dụng trước sort/phân trang trên
+toàn bộ kết quả. Ngày sai hoặc từ ngày sau đến ngày trả `INVALID_REQUEST`.
+Cursor gắn cả hai bộ lọc ngày; đổi ngày phải tải lại từ trang đầu.
 
 AG = `{id,name,createdAt,encrypted,memberCount,adminCount}`; AM =
 `{id,fullName,username,role:ADMIN|MEMBER,status:ACTIVE|LOCKED}`. Ngày giờ ISO có múi giờ.

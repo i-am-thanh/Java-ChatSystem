@@ -105,6 +105,36 @@ class PostgresAdminGroupTest extends PostgresServerSupport {
             assertEquals("INVALID_REQUEST",request(admin,Commands.ADMIN_GROUP_LIST,p("limit",51)).error().code());
         }
     }
+    @Test void creationDateRangeUsesVietnamDaysBeforePagingAndReachesGui()throws Exception {
+        long before=insertGroup("Date boundary before","GROUP"),start=insertGroup("Date boundary start","GROUP"),end=insertGroup("Date boundary end","GROUP"),after=insertGroup("Date boundary after","GROUP");
+        sql("UPDATE conversations SET created_at='2026-05-09T16:59:59Z' WHERE id="+before);
+        sql("UPDATE conversations SET created_at='2026-05-09T17:00:00Z' WHERE id="+start);
+        sql("UPDATE conversations SET created_at='2026-05-10T16:59:59.999999Z' WHERE id="+end);
+        sql("UPDATE conversations SET created_at='2026-05-10T17:00:00Z' WHERE id="+after);
+        try(var admin=admin()){
+            var first=ok(admin,Commands.ADMIN_GROUP_LIST,p("query","Date boundary","fromDate","2026-05-10","toDate","2026-05-10","sort","CREATED_OLDEST","limit",1));
+            assertEquals(2,first.get("total").getAsInt());assertEquals(start,first.getAsJsonArray("groups").get(0).getAsJsonObject().get("id").getAsLong());
+            String cursor=first.get("nextCursor").getAsString();
+            var next=ok(admin,Commands.ADMIN_GROUP_LIST,p("query","Date boundary","fromDate","2026-05-10","toDate","2026-05-10","sort","CREATED_OLDEST","cursor",cursor));
+            assertEquals(end,next.getAsJsonArray("groups").get(0).getAsJsonObject().get("id").getAsLong());assertTrue(next.get("nextCursor").isJsonNull());
+            assertEquals("INVALID_REQUEST",request(admin,Commands.ADMIN_GROUP_LIST,p("query","Date boundary","fromDate","2026-05-11","toDate","2026-05-11","sort","CREATED_OLDEST","cursor",cursor)).error().code());
+            assertEquals(3,ok(admin,Commands.ADMIN_GROUP_LIST,p("query","Date boundary","fromDate","2026-05-10")).get("total").getAsInt());
+            assertEquals(3,ok(admin,Commands.ADMIN_GROUP_LIST,p("query","Date boundary","toDate","2026-05-10")).get("total").getAsInt());
+            assertEquals(0,ok(admin,Commands.ADMIN_GROUP_LIST,p("query","missing","fromDate","2026-05-10")).get("total").getAsInt());
+            for(var invalid:List.of(p("fromDate","2026-02-30"),p("fromDate","2026-05-11","toDate","2026-05-10")))
+                assertEquals("INVALID_REQUEST",request(admin,Commands.ADMIN_GROUP_LIST,invalid).error().code());
+        }
+        runtime();
+        assertEquals(2,new AdminGroupBUS().searchGroups("Date boundary",java.time.LocalDate.parse("2026-05-10"),java.time.LocalDate.parse("2026-05-10"),AdminGroupBUS.GroupSort.CREATED_NEWEST).size());
+        GroupListPanel panel=edt(()->{var v=new GroupListPanel();var f=new JFrame("A03 date filter");f.setContentPane(v);f.setSize(1024,720);f.setVisible(true);return v;});
+        waitUi(()->model(panel,"groupModel").getRowCount()==42);
+        edt(()->{((JTextField)field(panel,"txtSearch")).setText("Date boundary");
+            ((vn.chat.admin.gui.statistics.AdminUi.DateField)field(panel,"dateFrom")).setDate(java.time.LocalDate.parse("2026-05-10"));
+            ((vn.chat.admin.gui.statistics.AdminUi.DateField)field(panel,"dateTo")).setDate(java.time.LocalDate.parse("2026-05-10"));
+            invoke(panel,"loadGroups",new Class[]{});return null;});
+        waitUi(()->model(panel,"groupModel").getRowCount()==2);
+        edt(()->{assertEquals("Date boundary end",model(panel,"groupModel").getValueAt(0,0));capture(panel,"date-filter");return null;});
+    }
     @Test void guiUsesPostgresNotMockAndShowsRealCounts()throws Exception {
         assertFalse(GraphicsEnvironment.isHeadless(),"A03 requires a real Swing desktop for this acceptance test");
         MockDatabase.getInstance().clear();MockDatabase.getInstance().getConversations().add(new Conversation(900001L,"MOCK_ONLY must never appear",ConversationType.GROUP,false));

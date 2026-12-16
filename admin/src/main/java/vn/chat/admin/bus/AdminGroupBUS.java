@@ -8,6 +8,7 @@ import vn.chat.common.model.ConversationMember;
 import vn.chat.common.model.User;
 
 import java.text.Collator;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -112,7 +113,17 @@ public class AdminGroupBUS {
 
     /** ADM-03.01 - 03.02: lọc theo tên nhóm (không phân biệt dấu, hoa thường) và sắp xếp. */
     public List<GroupSummary> searchGroups(String nameKeyword, GroupSort sort) {
-        if(isRemote())return adminGroupDAO.searchRemote(nameKeyword,sort);
+        return searchGroups(nameKeyword,null,null,sort);
+    }
+
+    public static void validateDateRange(LocalDate from,LocalDate to) {
+        if(from!=null && to!=null && from.isAfter(to))
+            throw new IllegalArgumentException("Từ ngày không được sau Đến ngày.");
+    }
+
+    public List<GroupSummary> searchGroups(String nameKeyword,LocalDate from,LocalDate to,GroupSort sort) {
+        validateDateRange(from,to);
+        if(isRemote())return adminGroupDAO.searchRemote(nameKeyword,from,to,sort);
         String kw = AdminUi.normalize(nameKeyword);
         Comparator<GroupSummary> byName = (a, b) -> collator.compare(nullToEmpty(a.getGroup().getName()),
                 nullToEmpty(b.getGroup().getName()));
@@ -136,6 +147,9 @@ public class AdminGroupBUS {
         }
         return adminGroupDAO.findAllGroups().stream()
                 .filter(g -> kw.isEmpty() || AdminUi.normalize(g.getName()).contains(kw))
+                .filter(g -> (from==null && to==null) || g.getCreatedAt()!=null
+                        && (from==null || !g.getCreatedAt().toLocalDate().isBefore(from))
+                        && (to==null || !g.getCreatedAt().toLocalDate().isAfter(to)))
                 .map(g -> {
                     List<ConversationMember> members = adminGroupDAO.findActiveMembers(g.getId());
                     int admins = (int) members.stream().filter(m -> m.getRole() == GroupRole.ADMIN).count();

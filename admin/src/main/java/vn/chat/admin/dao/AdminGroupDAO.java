@@ -43,7 +43,10 @@ public class AdminGroupDAO {
     }
     private static AdminGroupBUS.GroupSummary summary(JsonObject g){return new AdminGroupBUS.GroupSummary(group(g),g.get("memberCount").getAsInt(),g.get("adminCount").getAsInt());}
     public List<AdminGroupBUS.GroupSummary> searchRemote(String query,AdminGroupBUS.GroupSort sort){
-        var p=pages("ADMIN_GROUP_LIST",AdminRuntime.data("query",query==null?"":query,"sort",sort==null?"CREATED_NEWEST":sort.name(),"limit",15),"groups");
+        return searchRemote(query,null,null,sort);
+    }
+    public List<AdminGroupBUS.GroupSummary> searchRemote(String query,java.time.LocalDate from,java.time.LocalDate to,AdminGroupBUS.GroupSort sort){
+        var p=pages("ADMIN_GROUP_LIST",AdminRuntime.data("query",query==null?"":query,"sort",sort==null?"CREATED_NEWEST":sort.name(),"fromDate",from,"toDate",to,"limit",15),"groups");
         var result=new ArrayList<AdminGroupBUS.GroupSummary>();for(var g:p.getAsJsonArray("groups"))result.add(summary(g.getAsJsonObject()));return List.copyOf(result);
     }
     public AdminGroupBUS.Detail detailRemote(long id,String query,boolean admins){

@@ -18,6 +18,7 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,7 @@ public class GroupListPanel extends JPanel {
     // Trang danh sách
     private JTextField txtSearch;
     private JComboBox<GroupSort> cboSort;
+    private AdminUi.DateField dateFrom, dateTo;
     private final JLabel lblCount = AdminUi.sectionLabel("");
     private final DefaultTableModel groupModel = readOnlyModel(GROUP_COLUMNS);
     private JTable groupTable;
@@ -85,7 +87,7 @@ public class GroupListPanel extends JPanel {
         JPanel content = column();
         content.add(fixed(AdminUi.header("Quản lý nhóm", this::loadGroups), 42));
         content.add(Box.createVerticalStrut(50));
-        content.add(fixed(filterCard(), 112));
+        content.add(fixed(filterCard(), 142));
         content.add(Box.createVerticalStrut(20));
         content.add(fixed(groupTableCard(), 342));
         content.add(Box.createVerticalGlue());
@@ -97,27 +99,27 @@ public class GroupListPanel extends JPanel {
         AdminUi.RoundedPanel card = AdminUi.card(new GridBagLayout());
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
         GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridy = 0; constraints.gridx = 0;
-        constraints.weightx = 1; constraints.fill = GridBagConstraints.HORIZONTAL;
-        constraints.insets = new Insets(0, 0, 0, 16);
         txtSearch = AdminUi.searchField("Tìm theo tên nhóm");
-        txtSearch.setMinimumSize(new Dimension(80, 36));
         txtSearch.addActionListener(e -> loadGroups());
-        card.add(txtSearch, constraints);
+        dateFrom = new AdminUi.DateField();
+        dateTo = new AdminUi.DateField();
+        dateFrom.setName("groupDateFrom");dateTo.setName("groupDateTo");
         JButton apply = AdminUi.primaryButton("Áp dụng");
-        apply.setPreferredSize(new Dimension(124, 36));
         apply.addActionListener(e -> loadGroups());
-        constraints.gridx = 1; constraints.weightx = 0; constraints.insets = new Insets(0, 0, 0, 12);
-        card.add(apply, constraints);
+        JPanel row = AdminUi.filterRow(new Component[]{txtSearch,dateFrom,dateTo,apply},
+                new int[]{240,144,144,144},new int[]{16,16,16},
+                new String[]{"Tên nhóm","Từ ngày","Đến ngày",null});
+        constraints.gridx=0;constraints.gridy=0;constraints.weightx=1;
+        constraints.fill=GridBagConstraints.HORIZONTAL;
+        card.add(row,constraints);
         JButton reset = AdminUi.secondaryButton("Đặt lại");
         reset.setPreferredSize(new Dimension(120, 36));
         reset.addActionListener(e -> {
             txtSearch.setText("");
+            dateFrom.setDate(null);dateTo.setDate(null);
             cboSort.setSelectedItem(GroupSort.CREATED_NEWEST);
             loadGroups();
         });
-        constraints.gridx = 2; constraints.insets = new Insets(0, 0, 0, 0);
-        card.add(reset, constraints);
 
         JPanel lower = new JPanel(new BorderLayout());
         lower.setOpaque(false);
@@ -129,7 +131,8 @@ public class GroupListPanel extends JPanel {
         sort.add(cboSort, BorderLayout.CENTER);
         lower.add(sort, BorderLayout.WEST);
         lblCount.setFont(AdminUi.bold(12));
-        lower.add(lblCount, BorderLayout.EAST);
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT,12,0));right.setOpaque(false);
+        right.add(lblCount);right.add(reset);lower.add(right, BorderLayout.EAST);
         constraints.gridy = 1; constraints.gridx = 0; constraints.gridwidth = 3;
         constraints.weightx = 1; constraints.insets = new Insets(12, 0, 0, 0);
         card.add(lower, constraints);
@@ -175,17 +178,25 @@ public class GroupListPanel extends JPanel {
     /** ADM-03.01 - 03.02: đọc lại danh sách theo ô tìm kiếm và kiểu sắp xếp. */
     private void loadGroups() {
         if (cboSort == null) return;
+        final LocalDate from,to;
+        try {
+            from=dateFrom.getDate();to=dateTo.getDate();
+            AdminGroupBUS.validateDateRange(from,to);
+        } catch(IllegalArgumentException error) {
+            listRequest++;
+            AdminUi.showError(this,error.getMessage());return;
+        }
         if(groupBUS.isRemote()){
             String query=txtSearch.getText();GroupSort sort=(GroupSort)cboSort.getSelectedItem();
             long request=++listRequest,epoch=lifecycle;memberRequest++;
             groups=List.of();groupModel.setRowCount(0);lblCount.setText("Đang tải nhóm…");lblCount.setToolTipText(null);
-            background(()->groupBUS.searchGroups(query,sort),result->{
+            background(()->groupBUS.searchGroups(query,from,to,sort),result->{
                 if(request!=listRequest||epoch!=lifecycle||!isDisplayable()||!groupBUS.currentSession())return;
                 groups=result;renderGroups();
             },error->{if(request==listRequest&&epoch==lifecycle&&isDisplayable()){lblCount.setText("Lỗi tải nhóm");lblCount.setToolTipText(error.getMessage());}});
             return;
         }
-        groups = groupBUS.searchGroups(txtSearch.getText(), (GroupSort) cboSort.getSelectedItem());
+        groups = groupBUS.searchGroups(txtSearch.getText(), from,to,(GroupSort) cboSort.getSelectedItem());
         renderGroups();
     }
 
