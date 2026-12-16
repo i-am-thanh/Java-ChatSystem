@@ -91,7 +91,7 @@ public final class EpochGroupService {
             conversation=groups.create(c,name);execute(c,"UPDATE conversations SET is_encrypted=true WHERE id=?",conversation);
             for(long member:roster)groups.add(c,conversation,member,member==actor?"ADMIN":"MEMBER");
             execute(c,"INSERT INTO e2ee_groups(conversation_id,group_id,epoch) VALUES (?,?::uuid,?)",conversation,id,epoch);
-            groups.event(c,conversation,actor,null,"CREATED","New encrypted group");
+            groups.event(c,conversation,actor,null,"CREATED","Nhóm mã hóa đã được tạo");
         }else{
             if(current==null||!reads.member(c,current.conversation,actor))throw error("FORBIDDEN","Not a current member");conversation=current.conversation;
             var members=groups.members(c,conversation);boolean admin=members.stream().anyMatch(m->m.id()==actor&&m.role().equals("ADMIN"));
@@ -102,10 +102,10 @@ public final class EpochGroupService {
             long target=EpochCrypto.number(manifest,"targetId");oldMembers=reads.members(c,conversation);var expected=new TreeSet<>(oldMembers);
             if(action.equals("ADD")){
                 if(!expected.add(target)||reads.blocked(c,actor,target))throw error("CONFLICT","Invalid add");groups.add(c,conversation,target,"MEMBER");
-                groups.event(c,conversation,actor,target,"MEMBER_ADDED","Member added; key rotated");
+                groups.event(c,conversation,actor,target,"MEMBER_ADDED","Đã thêm thành viên và đổi khóa nhóm");
             }else if(action.equals("REMOVE")){
                 if(target==actor||members.stream().anyMatch(m->m.id()==target&&m.role().equals("ADMIN"))||!expected.remove(target))throw error("FORBIDDEN","Cannot remove admin/self/nonmember");
-                groups.leave(c,conversation,target);groups.event(c,conversation,actor,target,"MEMBER_REMOVED","Member removed; key rotated");
+                groups.leave(c,conversation,target);groups.event(c,conversation,actor,target,"MEMBER_REMOVED","Đã xóa thành viên và đổi khóa nhóm");
             }else if(action.equals("LEAVE")){
                 long approver=-1,expectedEpoch=-1;
                 try(var s=c.prepareStatement("SELECT approver_id,epoch FROM e2ee_leave_requests WHERE group_id=?::uuid AND leaving_id=? FOR UPDATE")){s.setString(1,id);s.setLong(2,target);try(var r=s.executeQuery()){if(r.next()){approver=r.getLong(1);expectedEpoch=r.getLong(2);}}}
@@ -113,9 +113,9 @@ public final class EpochGroupService {
                 var leaving=members.stream().filter(m->m.id()==target).findFirst().orElseThrow();
                 if(leaving.role().equals("ADMIN")&&members.stream().filter(m->m.role().equals("ADMIN")).count()==1){
                     groups.role(c,conversation,actor,"ADMIN");groups.role(c,conversation,target,"MEMBER");
-                    groups.event(c,conversation,target,actor,"ADMIN_TRANSFERRED","Admin transferred on approved leave");
+                    groups.event(c,conversation,target,actor,"ADMIN_TRANSFERRED","Đã chuyển quyền quản trị khi rời nhóm");
                 }else if(!admin)throw error("FORBIDDEN","Group admin required");
-                groups.leave(c,conversation,target);groups.event(c,conversation,target,null,"MEMBER_LEFT","Member left; remaining device rotated key");
+                groups.leave(c,conversation,target);groups.event(c,conversation,target,null,"MEMBER_LEFT","Thành viên đã rời nhóm và khóa nhóm đã đổi");
                 execute(c,"DELETE FROM e2ee_leave_requests WHERE group_id=?::uuid AND leaving_id=?",id,target);
             }else throw error("INVALID_REQUEST","ADD/REMOVE/LEAVE required");
             if(!new ArrayList<>(expected).equals(roster))throw error("CONFLICT","Manifest roster differs from mutation");

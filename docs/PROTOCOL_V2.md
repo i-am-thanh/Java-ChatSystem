@@ -199,9 +199,9 @@ U10, A03, thu hồi/xóa, E2EE và GROUP_SET_ENCRYPTION để Phase 2.
 
 | DTO | Trường |
 |---|---|
-| ConversationSummary (C) | id, type DIRECT/GROUP, title, peerId nullable, online, encrypted, memberCount, preview, lastActivity, unreadCount, sendPermission:{allowed,reason} |
+| ConversationSummary (C) | id, type DIRECT/GROUP, title, peerId nullable, online, encrypted, memberCount, preview, lastActivity, unreadCount, sendPermission:{allowed,reason}, directState:READY/BLOCKED/BLOCKED_BY_PEER/NOT_FRIENDS/UNAVAILABLE (GROUP dùng READY; bổ sung tương thích để client hiển thị trạng thái, không thay kiểm quyền gửi) |
 | Message (M) | id, conversationId, senderId, senderName, content, recalled, createdAt |
-| Receipt (R) | messageId, recipientId, deliveredAt nullable, readAt nullable; SENT/DELIVERED/READ suy ra từ timestamp |
+| Receipt (R) | messageId, recipientId, recipientName (tên hiển thị hiện tại, fallback username; trong response tra receipt đơn/batch), deliveredAt nullable, readAt nullable; SENT/DELIVERED/READ suy ra từ timestamp; event live có thể chỉ gửi ID/timestamp, không được ghi đè tên đã tải |
 | GroupSummary (G) | id, name, encrypted, createdAt, updatedAt, memberCount, adminCount, myRole |
 | Member | id (user ID), username, name, role MEMBER/ADMIN, status ACTIVE/LOCKED |
 | GroupEvent | id, conversationId, actorId nullable, targetId nullable, eventType, content, createdAt |
@@ -247,8 +247,8 @@ receipt của chính mình trong response ACK và event đồng bộ các phiên
 
 | Command | Payload request | Payload response | Event | Quyền/lỗi riêng; phân trang |
 |---|---|---|---|---|
-| CONVERSATION_LIST | {cursor?,limit?} | {items:C[],nextCursor} | Không | Chỉ membership hiện tại; snapshot theo 8.2 |
-| CONVERSATION_OPEN_DIRECT | {targetId} | {conversation:C,created:boolean} | Không bắt buộc | Actor khác target; hội thoại cũ mở theo membership, không đòi còn bạn/không block/peer ACTIVE. Tạo mới cần hai account ACTIVE, là bạn, không block hai chiều. NOT_FOUND/FORBIDDEN; dữ liệu cặp DIRECT trùng/hỏng: CONFLICT. Không phân trang |
+| CONVERSATION_LIST | {cursor?,limit?} | {items:C[],nextCursor} | Không | Chỉ membership hiện tại; snapshot theo 8.2. DIRECT chưa từng có message không nằm trong danh sách của cả hai bên. DIRECT từng có message vẫn được giữ dù actor đã xóa/clear hoặc tin đã thu hồi; GROUP mới chưa có tin vẫn được giữ |
+| CONVERSATION_OPEN_DIRECT | {targetId} | {conversation:C,created:boolean,temporary:boolean} | Không bắt buộc | temporary=true khi DIRECT chưa từng có message: client mở khung tạm, chuyển đi thì ẩn, gửi/nhận tin đầu tiên mới đưa vào danh sách. DB vẫn giữ cặp DIRECT để mở lại cùng ID. Actor khác target; hội thoại cũ mở theo membership, không đòi còn bạn/không block/peer ACTIVE. Tạo mới cần hai account ACTIVE, là bạn, không block hai chiều. NOT_FOUND/FORBIDDEN; dữ liệu cặp DIRECT trùng/hỏng: CONFLICT. Không phân trang |
 | MESSAGE_SEND | {conversationId,content} | {message:M} | NEW_MESSAGE {message:M} | Actor ACTIVE, membership hiện tại. DIRECT kiểm tra lại hai account ACTIVE, là bạn, không block hai chiều; GROUP không cấm gửi chỉ vì block giữa thành viên. Content không trắng, vừa frame. NOT_FOUND/FORBIDDEN/INVALID_REQUEST. Không phân trang |
 | MESSAGE_MARK_DELIVERED | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Chỉ receipt actor, đúng hội thoại, tin đủ quyền tiếp nhận; tối đa 20 ID khác nhau, vẫn kiểm tra ngân sách frame. NOT_FOUND/FORBIDDEN. Không phân trang; batch atomic |
 | MESSAGE_MARK_READ | {conversationId,messageIds:[...]} | {receipts:R[]} | RECEIPT_UPDATED {receipts:R[]} | Chỉ tin thực sự hiển thị/được đọc; ACK read cũng xác nhận tiếp nhận, điền delivered_at nếu thiếu trong cùng transaction. Tối đa 20 ID, batch atomic; không phân trang |

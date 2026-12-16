@@ -70,6 +70,7 @@ public final class ChatReadService {
         }
         requireMember(c,id,actor);
         JsonObject result=new JsonObject();result.add("conversation",summary(c,id,actor));result.addProperty("created",created);
+        result.addProperty("temporary",repository.count(c,"SELECT count(*) FROM (SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1) ever",id)==0);
         return checked(request.id(),result); // Check before Hibernate commits a newly created DIRECT.
     }
     private Packet messageList(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
@@ -200,25 +201,19 @@ public final class ChatReadService {
     private Packet conversations(Connection c,RequestContext context,Packet request,JsonObject payload) throws SQLException {
         int limit=limit(payload);long actor=context.userId();
         Cursor cursor=cursor(payload,"cursor",context,0);
-        List<Long> ids;
-        if(cursor==null){
-            record Item(long id,OffsetDateTime activity) { }
-            List<Item> items=new ArrayList<>();
-            for(long id:repository.conversationIds(c,actor)){
-                var conversation=repository.conversation(c,id);
-                if(conversation!=null)items.add(new Item(id,repository.activity(c,actor,id,conversation.createdAt()).time()));
-            }
-            items.sort(Comparator.comparing(Item::activity).thenComparingLong(Item::id).reversed());
-            ids=items.stream().map(Item::id).toList();
-        }else ids=cursor.ids;
+        // One ordered lock query protects current memberships/clear cutoffs until commit.
+        try(var lock=c.prepareStatement("SELECT id FROM conversation_members WHERE user_id=? AND left_at IS NULL ORDER BY conversation_id FOR SHARE")){lock.setLong(1,actor);try(var rows=lock.executeQuery()){while(rows.next()){} }}
+        var summaries=repository.conversationSummaries(c,actor);
+        Map<Long,JsonObject> byId=new LinkedHashMap<>();summaries.forEach(item->byId.put(item.get("id").getAsLong(),item));
+        List<Long> ids=cursor==null?List.copyOf(byId.keySet()):cursor.ids;
         int position=cursor==null?0:cursor.position;
         JsonObject result=new JsonObject();JsonArray items=new JsonArray();result.add("items",items);result.add("nextCursor",JsonNull.INSTANCE);
         String next=UUID.randomUUID().toString();
         while(position<ids.size()&&items.size()<limit){
             long id=ids.get(position);
             // Recheck membership, do not expose a removed conversation from a cached snapshot.
-            if(!repository.member(c,id,actor)){position++;continue;}
-            items.add(summary(c,id,actor));result.addProperty("nextCursor",next);
+            if(!byId.containsKey(id)){position++;continue;}
+            items.add(byId.get(id));result.addProperty("nextCursor",next);
             if(!fits(request.id(),result)){
                 items.remove(items.size()-1);
                 if(items.isEmpty())throw error("CONFLICT","CONVERSATION_TOO_LARGE conversationId="+id);
@@ -227,7 +222,7 @@ public final class ChatReadService {
             position++;
         }
         // Scan revoked memberships so a terminal page never spins on an empty cursor.
-        while(position<ids.size()&&!repository.member(c,ids.get(position),actor))position++;
+        while(position<ids.size()&&!byId.containsKey(ids.get(position)))position++;
         if(position<ids.size())put(next,new Cursor(actor,context.connectionId(),0,ids,position,null,0,cursor==null?expiry():cursor.expires));
         else result.add("nextCursor",JsonNull.INSTANCE);
         return checked(request.id(),result);
@@ -241,6 +236,8 @@ public final class ChatReadService {
                 &&repository.friends(c,actor,peerId)&&!repository.blocked(c,actor,peerId):true;
         var activity=repository.activity(c,actor,id,conversation.createdAt());
         JsonObject result=new JsonObject();result.addProperty("id",id);result.addProperty("type",conversation.type());
+        boolean ownBlock=direct&&peerId!=null&&repository.count(c,"SELECT count(*) FROM blocks WHERE blocker_id=? AND blocked_id=?",actor,peerId)>0;
+        result.addProperty("directState",!direct?"READY":ownBlock?"BLOCKED":peerId!=null&&repository.blocked(c,actor,peerId)?"BLOCKED_BY_PEER":peer==null||members.size()!=2||!peer.status().equals("ACTIVE")?"UNAVAILABLE":!repository.friends(c,actor,peerId)?"NOT_FRIENDS":"READY");
         result.addProperty("title",direct?(peer==null?"Tài khoản không còn khả dụng":peer.name()):conversation.name());
         if(peerId==null)result.add("peerId",JsonNull.INSTANCE);else result.addProperty("peerId",peerId);
         result.addProperty("online",direct&&peer!=null&&peer.online()&&peer.status().equals("ACTIVE"));

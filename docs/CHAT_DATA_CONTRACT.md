@@ -58,6 +58,7 @@ Căn cứ repo: `docs/PHAN_CONG_CONG_VIEC.md`, `docs/KE_HOACH_VERSION1.md`, `REA
 - Hội thoại DIRECT đã có vẫn mở được nếu người xem là thành viên. Mất quan hệ bạn bè, có block hoặc người nhận bị LOCKED thì khóa ô soạn; vẫn giữ quyền xem, tìm và xóa riêng theo các quy tắc của contract.
 - Tạo hội thoại DIRECT mới yêu cầu hai tài khoản tồn tại, khác nhau, đều ACTIVE, đã là bạn và không có block ở cả hai chiều.
 - Mỗi cặp người dùng tái sử dụng một hội thoại DIRECT. Xóa lịch sử không tạo hội thoại khác.
+- DIRECT chưa từng có message chỉ mở tạm trên client, không xuất hiện trong danh sách của cả hai bên. Chuyển đi đóng khung tạm, giữ bản nháp trong phiên; mở lại dùng cùng ID. Tin đầu tiên làm hội thoại xuất hiện trong danh sách. Kiểm tra sự tồn tại message trong DB, không dựa vào tin actor còn nhìn thấy: xóa riêng/clear/thu hồi không làm hội thoại cũ biến mất. GROUP mới tạo vẫn hiển thị dù chưa có tin; không cần migration hoặc xóa DIRECT rỗng trong DB.
 - Mỗi lần gửi, BUS kiểm tra lại điều kiện hiện tại: người gửi là thành viên, hai tài khoản tồn tại và ACTIVE, đã là bạn, không có block ở cả hai chiều; nội dung không trống. Nút Gửi đang bật không thay thế việc kiểm tra ở BUS.
 - Người nhận offline không cản tạo/gửi. Receipt mới vẫn bắt đầu bằng SENT theo mục 3.
 - Khi tài khoản thao tác bị LOCKED, BUS từ chối thao tác mới; phần này không thay đổi nghiệp vụ đăng nhập của TV1.

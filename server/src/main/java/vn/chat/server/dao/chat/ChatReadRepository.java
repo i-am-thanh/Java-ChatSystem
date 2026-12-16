@@ -6,6 +6,54 @@ import java.util.*;
 
 /** TV2 SQL projections on the connection owned by the current Hibernate transaction. */
 public final class ChatReadRepository {
+    /** One PostgreSQL round trip for all list projections; no per-conversation JDBC requests. */
+    public List<com.google.gson.JsonObject> conversationSummaries(Connection c,long actor)throws SQLException{
+        boolean crypto;try(var s=c.createStatement();var r=s.executeQuery("SELECT to_regclass('public.e2ee_groups') IS NOT NULL")){r.next();crypto=r.getBoolean(1);}
+        String epoch=crypto?"LEFT JOIN e2ee_groups eg ON eg.conversation_id=c.id":"LEFT JOIN (SELECT NULL::bigint conversation_id,NULL::uuid group_id) eg ON false";
+        return query(c,"""
+            SELECT c.id,c.type,c.name,c.is_encrypted,cm.cleared_before,
+              members.total,peer.id peer_id,coalesce(nullif(peer.full_name,''),peer.username) peer_name,peer.status,peer.is_online,
+              EXISTS(SELECT 1 FROM friendships f WHERE f.user1_id=least(cm.user_id,peer.id) AND f.user2_id=greatest(cm.user_id,peer.id)) friends,
+              EXISTS(SELECT 1 FROM blocks b WHERE (b.blocker_id=cm.user_id AND b.blocked_id=peer.id) OR (b.blocker_id=peer.id AND b.blocked_id=cm.user_id)) blocked,
+              EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=cm.user_id AND b.blocked_id=peer.id) own_block,
+              coalesce(activity.preview,'Chưa có tin nhắn') preview,coalesce(activity.created_at,c.created_at) activity_at,
+              (SELECT count(*) FROM messages m JOIN message_receipts r ON r.message_id=m.id AND r.recipient_id=cm.user_id AND r.read_at IS NULL
+               WHERE m.conversation_id=c.id AND (cm.cleared_before IS NULL OR m.created_at>cm.cleared_before)
+               AND NOT EXISTS(SELECT 1 FROM message_deletions d WHERE d.message_id=m.id AND d.user_id=cm.user_id)) unread,
+              eg.group_id::text crypto_id
+            FROM conversation_members cm JOIN conversations c ON c.id=cm.conversation_id
+            LEFT JOIN LATERAL (SELECT count(*) total,min(user_id) FILTER(WHERE user_id<>cm.user_id) peer_id
+                FROM conversation_members WHERE conversation_id=c.id AND left_at IS NULL) members ON true
+            LEFT JOIN users peer ON c.type='DIRECT' AND peer.id=members.peer_id
+            """+epoch+" "+"""
+            LEFT JOIN LATERAL (
+              SELECT preview,created_at FROM (
+                SELECT left(CASE WHEN m.recalled_at IS NULL THEN m.content ELSE 'Tin nhắn đã được thu hồi' END,200) preview,m.created_at,m.id,0 kind
+                FROM messages m WHERE m.conversation_id=c.id AND (cm.cleared_before IS NULL OR m.created_at>cm.cleared_before)
+                AND NOT EXISTS(SELECT 1 FROM message_deletions d WHERE d.message_id=m.id AND d.user_id=cm.user_id)
+                UNION ALL SELECT left(g.content,200),g.created_at,g.id,1 FROM group_events g WHERE g.conversation_id=c.id
+                AND (cm.cleared_before IS NULL OR g.created_at>cm.cleared_before)
+              ) a ORDER BY created_at DESC,kind DESC,id DESC LIMIT 1
+            ) activity ON true WHERE cm.user_id=? AND cm.left_at IS NULL
+            AND (c.type<>'DIRECT' OR EXISTS(SELECT 1 FROM messages ever WHERE ever.conversation_id=c.id))
+            ORDER BY activity_at DESC,c.id DESC
+            """,r->{
+            var j=new com.google.gson.JsonObject();boolean direct=r.getString("type").equals("DIRECT"),hasPeer=r.getObject("peer_id")!=null;
+            boolean allowed=!direct||r.getLong("total")==2&&hasPeer&&"ACTIVE".equals(r.getString("status"))&&r.getBoolean("friends")&&!r.getBoolean("blocked");
+            String state=!direct?"READY":r.getBoolean("own_block")?"BLOCKED":r.getBoolean("blocked")?"BLOCKED_BY_PEER":!hasPeer||r.getLong("total")!=2||!"ACTIVE".equals(r.getString("status"))?"UNAVAILABLE":!r.getBoolean("friends")?"NOT_FRIENDS":"READY";
+            j.addProperty("id",r.getLong("id"));j.addProperty("type",r.getString("type"));
+            j.addProperty("directState",state);
+            j.addProperty("title",direct?(hasPeer?r.getString("peer_name"):"Tài khoản không còn khả dụng"):r.getString("name"));
+            if(direct&&hasPeer)j.addProperty("peerId",r.getLong("peer_id"));else j.add("peerId",com.google.gson.JsonNull.INSTANCE);
+            j.addProperty("online",direct&&hasPeer&&"ACTIVE".equals(r.getString("status"))&&r.getBoolean("is_online"));
+            boolean encrypted=r.getBoolean("is_encrypted"),modern=encrypted&&r.getString("crypto_id")!=null;
+            j.addProperty("encrypted",encrypted);j.addProperty("memberCount",r.getLong("total"));j.addProperty("cryptoMode",modern?"GROUP_EPOCH_V1":encrypted?"LEGACY_PLAINTEXT":"PLAINTEXT");
+            if(modern)j.addProperty("cryptoGroupId",r.getString("crypto_id"));String preview=r.getString("preview");
+            j.addProperty("preview",preview.startsWith(vn.chat.common.crypto.EpochCrypto.PREFIX)?"Tin nhắn mã hóa":preview);
+            j.addProperty("lastActivity",r.getObject("activity_at",OffsetDateTime.class).toString());j.addProperty("unreadCount",r.getLong("unread"));
+            var permission=new com.google.gson.JsonObject();permission.addProperty("allowed",allowed);permission.addProperty("reason",allowed?"":"Không thể gửi: tài khoản/quan hệ bạn bè/chặn hoặc membership DIRECT không hợp lệ.");j.add("sendPermission",permission);return j;
+        },actor);
+    }
     public record Account(long id, String name, boolean online, String status) { }
     public record Message(long id, long conversationId, long senderId, String senderName,
                           String content, boolean recalled, OffsetDateTime createdAt) { }
@@ -96,16 +144,18 @@ public final class ChatReadRepository {
         String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));
         List<Object> args=new ArrayList<>(List.of(actor,conversation,actor));args.addAll(ids);
         args.add(afterMessage);args.add(afterRecipient);args.add(limit);
-        return query(c,"SELECT m.id,r.recipient_id,r.delivered_at,r.read_at "+VISIBLE.replace("WHERE cm.user_id", "JOIN message_receipts r ON r.message_id=m.id WHERE cm.user_id")+
+        return query(c,"SELECT m.id,r.recipient_id,r.delivered_at,r.read_at,coalesce(nullif(recipient.full_name,''),recipient.username) "+VISIBLE.replace("WHERE cm.user_id", "JOIN message_receipts r ON r.message_id=m.id JOIN users recipient ON recipient.id=r.recipient_id WHERE cm.user_id")+
                 " AND m.sender_id=? AND m.id IN ("+placeholders+") AND (m.id,r.recipient_id)>(?,?) ORDER BY m.id,r.recipient_id LIMIT ?",r->{
             var row=new com.google.gson.JsonObject();row.addProperty("messageId",r.getLong(1));row.addProperty("recipientId",r.getLong(2));
+            row.addProperty("recipientName",r.getString(5));
             for(int i=3;i<=4;i++){var time=r.getObject(i,OffsetDateTime.class);if(time==null)row.add(i==3?"deliveredAt":"readAt",com.google.gson.JsonNull.INSTANCE);else row.addProperty(i==3?"deliveredAt":"readAt",time.toString());}
             return row;
         },args.toArray());
     }
     public List<com.google.gson.JsonObject> receipts(Connection c,long message,long after,int limit)throws SQLException {
-        return query(c,"SELECT recipient_id,delivered_at,read_at FROM message_receipts WHERE message_id=? AND recipient_id>? ORDER BY recipient_id LIMIT ?",r->{
+        return query(c,"SELECT r.recipient_id,r.delivered_at,r.read_at,coalesce(nullif(u.full_name,''),u.username) FROM message_receipts r JOIN users u ON u.id=r.recipient_id WHERE r.message_id=? AND r.recipient_id>? ORDER BY r.recipient_id LIMIT ?",r->{
             var row=new com.google.gson.JsonObject();row.addProperty("messageId",message);row.addProperty("recipientId",r.getLong(1));
+            row.addProperty("recipientName",r.getString(4));
             for(int i=2;i<=3;i++){var time=r.getObject(i,OffsetDateTime.class);if(time==null)row.add(i==2?"deliveredAt":"readAt",com.google.gson.JsonNull.INSTANCE);else row.addProperty(i==2?"deliveredAt":"readAt",time.toString());}
             return row;
         },message,after,limit);

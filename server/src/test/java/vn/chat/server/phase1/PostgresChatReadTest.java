@@ -13,6 +13,49 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="CHAT_TEST_DB_URL",matches=".+/chatme_phase1_test")
 @Timeout(30)
 class PostgresChatReadTest extends PostgresServerSupport {
+    @Test void emptyDirectIsTemporaryUntilFirstMessageButGroupsAndClearedChatsRemain()throws Exception{
+        long group=conversation("GROUP",2,3);
+        try(var a=signedIn("nguyenvana");var b=signedIn("tranthib")){
+            var first=request(a,"CONVERSATION_OPEN_DIRECT",numbers("targetId",3)).payload();
+            assertTrue(first.get("temporary").getAsBoolean());
+            long id=first.getAsJsonObject("conversation").get("id").getAsLong();
+            assertEquals(id,open(b,2));
+            for(var client:List.of(a,b)){
+                var items=request(client,"CONVERSATION_LIST",new JsonObject()).payload().getAsJsonArray("items");
+                assertEquals(1,items.size());assertEquals(group,items.get(0).getAsJsonObject().get("id").getAsLong());
+            }
+            JsonObject send=numbers("conversationId",id);send.addProperty("content","first real message");
+            assertTrue(request(a,"MESSAGE_SEND",send).successful());
+            assertFalse(request(a,"CONVERSATION_OPEN_DIRECT",numbers("targetId",3)).payload().get("temporary").getAsBoolean());
+            for(var client:List.of(a,b))assertEquals(2,request(client,"CONVERSATION_LIST",new JsonObject()).payload().getAsJsonArray("items").size());
+            sql("UPDATE messages SET recalled_at=now() WHERE conversation_id="+id);
+            sql("INSERT INTO message_deletions(message_id,user_id) SELECT id,2 FROM messages WHERE conversation_id="+id);
+            sql("UPDATE conversation_members SET cleared_before=now() WHERE conversation_id="+id+" AND user_id=2");
+            assertEquals(2,request(a,"CONVERSATION_LIST",new JsonObject()).payload().getAsJsonArray("items").size());
+        }
+    }
+    @Test void batchedListProjectionMatchesExistingVisibilityPreviewUnreadAndPermissions()throws Exception{
+        long direct=conversation("DIRECT",2,3),group=conversation("GROUP",2,3),hidden=conversation("GROUP",3);
+        long old=message(direct,"deleted preview","2026-01-01T00:00:00Z",false);
+        sql("INSERT INTO message_deletions(message_id,user_id) VALUES ("+old+",2)");
+        message(direct,"original recalled secret","2026-01-02T00:00:00Z",true);
+        message(group,"before cutoff","2026-01-01T00:00:00Z",false);
+        sql("UPDATE conversation_members SET cleared_before='2026-01-02T00:00:00Z' WHERE conversation_id="+group+" AND user_id=2");
+        long latest=message(group,"visible group","2026-01-03T00:00:00Z",false);
+        sql("INSERT INTO message_receipts(message_id,recipient_id) VALUES ("+latest+",2)");
+        sql("UPDATE users SET status='LOCKED' WHERE id=3");
+        var service=new vn.chat.server.handler.chat.ChatReadService();var summary=service.getClass().getDeclaredMethod("summary",Connection.class,long.class,long.class);summary.setAccessible(true);
+        try(var c=jdbc()){
+            var statements=new java.util.concurrent.atomic.AtomicInteger();
+            Connection measured=(Connection)java.lang.reflect.Proxy.newProxyInstance(Connection.class.getClassLoader(),new Class[]{Connection.class},(proxy,method,args)->{
+                if(method.getName().equals("prepareStatement")||method.getName().equals("createStatement"))statements.incrementAndGet();
+                try{return method.invoke(c,args);}catch(java.lang.reflect.InvocationTargetException e){throw e.getCause();}
+            });
+            var rows=new vn.chat.server.dao.chat.ChatReadRepository().conversationSummaries(measured,2);assertEquals(2,rows.size());
+            assertEquals(2,statements.get(),"One capability check and one batched projection, independent of conversation count");
+            for(var row:rows){long id=row.get("id").getAsLong();assertNotEquals(hidden,id);assertEquals(summary.invoke(service,c,id,2L),row);}
+        }
+    }
     @BeforeEach void clearChatFixture() throws Exception { sql("DELETE FROM conversations"); }
     private static JsonObject numbers(String key,long value){JsonObject p=new JsonObject();p.addProperty(key,value);return p;}
     private ServerConnection signedIn(String name) throws Exception {

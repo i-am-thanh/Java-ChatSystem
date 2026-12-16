@@ -27,6 +27,8 @@ public final class ChatDeliveryController implements AutoCloseable {
         worker.scheduleWithFixedDelay(this::syncSafely,0,10,TimeUnit.SECONDS);
     }
     public void event(ServerConnection.Event event){
+        if(event.name().equals("NEW_MESSAGE")){try{JsonObject message=event.payload().getAsJsonObject("message");if(accept(message)&&started)submit(()->ack(message));}catch(RuntimeException e){report(e);}return;}
+        if(event.name().equals("RECEIPT_UPDATED")){try{rememberReceipts(event.payload());if(!closed)notify.accept(event);}catch(RuntimeException e){report(e);}return;}
         if(Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){
             if(closed)return;
             synchronized(inbox){

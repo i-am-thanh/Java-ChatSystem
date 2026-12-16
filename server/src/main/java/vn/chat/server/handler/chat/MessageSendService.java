@@ -55,7 +55,7 @@ public final class MessageSendService {
         if(!current.type().equals(observed.type())||current.type().equals("DIRECT")&&!members.equals(observedMembers))
             throw error("CONFLICT","Membership hội thoại đã thay đổi; tải lại.");
         if(!members.contains(sender))throw error("FORBIDDEN","Không còn là thành viên hội thoại.");
-        if(current.encrypted())throw error("FORBIDDEN","Nhóm mã hóa cần giao thức E2EE của Phase 2.");
+        if(current.encrypted())throw error("FORBIDDEN","Nhóm cũ có cờ mã hóa chỉ xem lịch sử. Hãy tạo nhóm mới để nhắn tin; không gửi plaintext vào nhóm có cờ mã hóa.");
         if(current.type().equals("DIRECT")){
             if(members.size()!=2)throw error("CONFLICT","Membership DIRECT không hợp lệ.");
             long peer=members.stream().filter(id->id!=sender).findFirst().orElseThrow();

@@ -42,6 +42,8 @@ public class ChatBUS {
                                 boolean recalled, LocalDateTime createdAt, List<ReceiptDetail> receipts) {}
 
     public boolean isRemote(){return remote!=null;}
+    public ThreadMessage sendRemoteMessage(long conversation,long actor,String text){return remote.sendAndGet(conversation,actor,text);}
+    public ThreadMessage decodeLive(com.google.gson.JsonObject message){return remote.decode(message);}
     public List<ThreadMessage> loadReceipts(long conversation,long actor,List<ThreadMessage> messages){return remote.loadReceipts(conversation,actor,messages);}
     public com.google.gson.JsonObject searchPage(String command,long actor,com.google.gson.JsonObject criteria){
         if(remote==null)throw new UnsupportedOperationException("Tìm kiếm cần server V2.");return remote.search(command,actor,criteria);
@@ -112,6 +114,8 @@ public class ChatBUS {
             return chatDAO.insertDirectConversation(userId, targetId);
         }
     }
+    /** Metadata for the explicitly opened unsent DIRECT, never an entry in the inbox list. */
+    public ConversationItem openedDirectItem(long id){return remote==null?null:remote.openedDirectItem(id);}
 
     public Conversation openDirectConversation(long userId, String username) {
         if(remote!=null)return remote.open(userId,remote.candidate(userId,username).id());
