@@ -626,16 +626,28 @@ Không dùng boolean `encrypted` làm bằng chứng nghiệm thu.
 
 Device = `{userId,deviceId,signKey,wrapKey}`: UUID canonical; Ed25519 X.509 SPKI và
 RSA-3072 X.509 SPKI dạng Base64 chuẩn. Fingerprint SHA-256 của encoding có domain
-và độ dài cố định (EpochCrypto.deviceBytes). Client đối chiếu fingerprint đầy đủ
-ngoài ứng dụng, lưu pin trước khi trao/nhận khóa; không tự tin khóa do server trả.
+và độ dài cố định (EpochCrypto.deviceBytes). Mặc định client dùng TOFU: khóa hợp lệ
+gặp lần đầu được ghi pin bền vững trong vault mã hóa trước khi trao/nhận khóa hoặc ACK.
+Pin TOFU có trạng thái Chưa đối chiếu; không coi là đã xác minh danh tính. Người dùng
+có thể đối chiếu fingerprint đầy đủ ngoài ứng dụng trong tab Bảo mật để nâng đúng
+pin hiện có thành Đã xác minh. TOFU không chống server tráo khóa ở lần gặp đầu tiên.
+Kho cũ chỉ có pins được giữ là đã xác minh thủ công; pins mới lưu riêng verifiedPins.
 Thay khóa/thiết bị trả KEY_CHANGED, không tự thay pin. Đăng ký lặp cùng bộ khóa an toàn;
 không có API thay khóa trong V2. Actor luôn lấy từ session ACTIVE.
 
-Kho client: JSON chỉ tồn tại trong RAM, trên đĩa là AES-256-GCM; password kho độc lập
-tối thiểu 12 ký tự, PBKDF2-HMAC-SHA256 600000 vòng, salt 16 byte, nonce 12 byte mới
-mỗi lần save. File có version, salt, nonce, ciphertext/tag; ghi temp cùng thư mục,
-force rồi ATOMIC_MOVE. Khóa file ngăn hai process mở cùng kho. Lỗi unlock/save làm
-client dừng; không tái tạo kho khi file hỏng. Không lưu password/khóa ở config/log/DB.
+Kho client mặc định Windows v2: JSON chỉ tồn tại trong RAM; AES-256-GCM với khóa
+ngẫu nhiên 32 byte được bọc bởi DPAPI CurrentUser (JNA Platform 5.18.0), không dùng
+machine scope, mật khẩu đăng nhập hoặc secret cố định trong code/config. File gồm
+`v:2,protection:DPAPI_CURRENT_USER,binding,protectedKey,nonce,ciphertext`; binding
+gắn deployment và account qua entropy DPAPI + AAD AES. `e2ee.server.id` là ID công
+khai, ổn định, duy nhất cho một deployment; namespace thư mục là SHA-256 ID này,
+tên file user-ID. Không đổi ID khi đã provision, không dùng chung ID giữa hai DB.
+Ghi temp đã hạn chế ACL, force rồi ATOMIC_MOVE; khóa file ngăn hai process cùng mở.
+Lỗi DPAPI/unlock/save dừng E2EE, không tái tạo kho hoặc fallback plaintext.
+Kho v1 mật khẩu (PBKDF2-HMAC-SHA256 600000 vòng, salt 16 byte) chỉ dùng chuyển kho
+cũ có xác nhận một lần: đối chiếu đúng device đã đăng ký rồi copy toàn bộ state
+sang v2 chưa tồn tại; giữ nguyên file cũ, không đổi key/epoch/pin/counter/outbox/inbox.
+Không lưu mật khẩu hoặc khóa mở kho dạng thường ở config/log/DB.
 Chống đọc file không chống được malware/admin, swap/crash dump hoặc rollback toàn bộ
 backup hợp lệ. Không hỗ trợ phục hồi tự động từ backup cũ để tiếp tục gửi.
 
@@ -718,11 +730,23 @@ nhóm có record e2ee_groups mới mang cryptoMode GROUP_EPOCH_V1. Hạn chế l
 
 ### 14.5. GUI, LEAVE và candidate (hoàn thiện 09/12/2026)
 
-- Client opt-in bằng `e2ee.gui.enabled=true`; server vẫn mặc định không đăng ký
-  API, cần `-Dchat.e2ee.enabled=true`. Không tự ghi flag vào cấu hình dùng chung.
-- Sau LOGIN, MainFrame mở màn kho. Người dùng chọn path, password và chỉ chọn
-  khởi tạo khi provision thiết bị đầu tiên. Unlock thành công mới tự sync pending;
-  không cần mở chat. Nhập fingerprint qua kênh độc lập, không có nút tự tin khóa GET.
+- Client opt-in bằng `e2ee.gui.enabled=true`; server mặc định không đăng ký API,
+  bật bằng `e2ee.server.enabled=true` trong config hoặc JVM `-Dchat.e2ee.enabled=true`.
+  JVM override nếu có được ưu tiên, kể cả false. Không tự bật trên cấu hình mẫu.
+  `e2ee.vault.dir` chọn thư mục kho client, giữ cùng đường dẫn/deployment ID khi
+  chuyển từ file pilot; JVM `chat.e2ee.vaultDir` nếu có vẫn ưu tiên.
+- Sau LOGIN client tự chuẩn bị kho Windows trên worker, không mở dialog hoặc chặn EDT.
+  Chỉ tạo kho khi local chưa có file và server xác nhận chưa đăng ký thiết bị; lưu
+  bền vững trước DEVICE_REGISTER. Nếu server có device mà thiếu kho, file hỏng/sai
+  binding/DPAPI lỗi: báo rõ, chặn E2EE, không tạo/thay device; chat thường vẫn dùng được.
+  Vào Cài đặt → Bảo mật → Nâng cao để chuyển kho v1 một lần hoặc đối chiếu tùy chọn.
+  Mặc định chỉ hiển thị trạng thái thiết bị, không hiện path/password/fingerprint.
+  Yêu cầu rời nhóm nằm trong Quản lý nhóm; chỉ người được server chỉ định mới thấy
+  nút xác nhận. Gửi yêu cầu pending hiển thị thông báo đã gửi, chưa coi là đã rời.
+  Sẵn sàng mới sync
+  pending, không đợi mở chat. Không bắt nhập fingerprint: first-use TOFU tự lưu pin; tab Bảo mật
+  giữ đối chiếu qua kênh độc lập tùy chọn. Cả gửi mới và retry outbox đều kiểm pin;
+  khóa đổi báo KEY_CHANGED, không tự thay pin và không fallback plaintext.
 - `E2EE_GROUP_LEAVE {groupId,successorId?}` → `{pending:true,groupId,leavingId,approverId}`.
   Admin cuối phải chọn successor ACTIVE khác mình. Người thường/non-last-admin
   được chỉ định một Admin ACTIVE còn lại. Lưu e2ee_leave_requests; membership CHƯA đổi.

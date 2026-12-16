@@ -29,7 +29,7 @@ public class MainFrame extends JFrame {
     private final CardLayout navigation = new CardLayout();
     private final JPanel pages = new JPanel(navigation);
     private final Map<String, NavButton> buttons = new LinkedHashMap<>();
-    public enum Screen { CHAT, FRIENDS, REQUESTS, SEARCH, PROFILE }
+    public enum Screen { CHAT, FRIENDS, REQUESTS, SEARCH, PROFILE, SETTINGS }
     private JPanel sidebar;
     private Screen currentScreen;
     private final ChatPanel chatPanel;
@@ -75,6 +75,7 @@ public class MainFrame extends JFrame {
         pages.add(requestPreview == null ? new FriendRequestPanel(currentUser) : new FriendRequestPanel(currentUser, requestPreview), "REQUESTS");
         pages.add(searchPreview == null ? new UserSearchPanel(currentUser) : new UserSearchPanel(currentUser, searchPreview), "SEARCH");
         pages.add(profilePanel, "PROFILE");
+        pages.add(new vn.chat.user.gui.group.SecuritySettingsPanel(),"SETTINGS");
         workspace.add(pages, BorderLayout.CENTER);
         shell.add(workspace, BorderLayout.CENTER);
         selectPage(searchPreview != null ? "SEARCH" : requestPreview != null ? "REQUESTS" : friendPreview != null || u08Preview != null ? "FRIENDS" : "CHAT");
@@ -89,7 +90,7 @@ public class MainFrame extends JFrame {
             @Override public void windowClosing(java.awt.event.WindowEvent event){vn.chat.user.net.ClientRuntime.logout();}
             @Override public void windowClosed(java.awt.event.WindowEvent event){if(runtimeSubscription!=null)try{runtimeSubscription.close();}catch(Exception ignored){}}
         });
-        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())SwingUtilities.invokeLater(()->{if(isDisplayable())vn.chat.user.gui.group.E2eeKeysDialog.open(this);});
+        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())SwingUtilities.invokeLater(()->{if(isDisplayable())vn.chat.user.net.ClientRuntime.announceGroupKeyStatus();});
     }
 
     private JPanel buildSidebar() {
@@ -127,6 +128,7 @@ public class MainFrame extends JFrame {
         addNavigation(top, "FRIENDS", FriendUi.Kind.USERS, "Bạn bè");
         addNavigation(top, "REQUESTS", FriendUi.Kind.MAIL, "Lời mời kết bạn");
         addNavigation(top, "SEARCH", FriendUi.Kind.ADD, "Tìm bạn mới");
+        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())addNavigation(top,"SETTINGS",FriendUi.Kind.MORE,"Cài đặt");
         sidebar.add(top, BorderLayout.NORTH);
         JPanel footer = new JPanel(new BorderLayout());
         footer.setOpaque(false);
@@ -205,6 +207,7 @@ public class MainFrame extends JFrame {
         profile.getAccessibleContext().setAccessibleName("Hồ sơ cá nhân");
         profile.addActionListener(event -> selectPage("PROFILE"));
         footer.add(profile, BorderLayout.CENTER);
+
         sidebar.add(footer, BorderLayout.SOUTH);
         return sidebar;
     }

@@ -64,7 +64,7 @@ public final class Phase1Application {
 
         vn.chat.server.handler.group.GroupService.register(dispatcher, chatEvents);
         // TV2: deliberately opt-in until isolated E2EE acceptance gates all pass.
-        if (Boolean.getBoolean("chat.e2ee.enabled"))
+        if (config==null?Boolean.getBoolean("chat.e2ee.enabled"):config.e2eeEnabled())
             vn.chat.server.handler.group.EpochGroupService.register(dispatcher, chatEvents);
 
         // --- TV1: Tài khoản, Hồ sơ, Bạn bè, Lời mời, Chặn ---

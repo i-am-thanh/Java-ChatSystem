@@ -22,6 +22,8 @@ public class GroupBUS {
     private final ChatDAO socialDAO = remote == null ? new ChatDAO() : null;
 
     public boolean isRemote(){return remote!=null;}
+    public List<Long> pendingGroupLeaves(long group,long actor){return remote==null?List.of():remote.pendingGroupLeaves(group,actor);}
+    public void approveGroupLeave(long group,long actor,long user){if(remote==null)throw new IllegalStateException("Cần kết nối server.");remote.approveGroupLeave(group,actor,user);}
 
     public record Member(long id, String username, String name, GroupRole role, AccountStatus status) {}
     public record GroupInfo(long id, String name, boolean encrypted, LocalDateTime createdAt,

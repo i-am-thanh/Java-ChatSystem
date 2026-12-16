@@ -80,6 +80,15 @@ public final class AppConfig {
         return sourcePath;
     }
 
+    /** Explicit JVM override wins; otherwise use the external configuration. */
+    public boolean e2eeEnabled() {
+        String override=System.getProperty("chat.e2ee.enabled");
+        String value=override==null?get("e2ee.server.enabled",null,"false"):override.trim();
+        if(!value.equalsIgnoreCase("true")&&!value.equalsIgnoreCase("false"))
+            throw new IllegalStateException("e2ee.server.enabled phải là true hoặc false.");
+        return Boolean.parseBoolean(value);
+    }
+
     // --- Server & TLS ---
     public String serverHost() {
         return get("server.host", "CHAT_SERVER_HOST", "127.0.0.1");

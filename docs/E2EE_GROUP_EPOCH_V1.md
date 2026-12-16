@@ -5,7 +5,177 @@ không được thêm vào POM hoặc ứng dụng. Không có forward secrecy/P
 khóa có thể sao chép nội dung. Threat model không bao gồm malware/admin trên máy,
 swap/crash dump hoặc rollback toàn bộ backup hợp lệ của kho.
 
+## Kho tự động Windows DPAPI — 13/12/2026
+
+### Chạy thống nhất bằng config.properties — 16/12/2026
+
+Server đọc `e2ee.server.enabled=true` từ AppConfig; cờ JVM `chat.e2ee.enabled`
+nếu được truyền vẫn ưu tiên để bật/tắt tường minh. Thiếu cấu hình mặc định false.
+Client đọc `e2ee.gui.enabled`, `e2ee.server.id`, `e2ee.vault.dir`; cờ JVM
+`chat.e2ee.vaultDir` nếu có vẫn ưu tiên. Thiếu vault.dir dùng thư mục cũ trong user.home.
+Không cần cờ JVM khi đã điền file; lệnh server/user/admin đều dùng `--config=config.properties`.
+
+Kiểm chứng: `.local/unified-config-tests.log` có 10/10 PASS Java 17, không skip;
+`.local/unified-config-gui.log` và `.local/e2ee-v2/unified-config-20261216/acceptance.log`
+gate GUI PASS với server không truyền -Dchat.e2ee.enabled và client không truyền
+-Dchat.e2ee.vaultDir; hai/ba UserApp restart/offline/đổi thành viên dùng config.
+Đây là kiểm tra DB riêng, chưa chạy ghi/nghiệm thu GUI trên Supabase trong lượt này.
+
+Config riêng trên máy đã được cập nhật theo yêu cầu Trang: bật server/client,
+giữ nguyên deployment ID từ pilot và trỏ đến đúng thư mục vaults đã dùng. Không
+di chuyển/ghi đè kho hoặc tạo thiết bị mới. Các giá trị DB/TLS/mail/LLM giữ nguyên;
+config chứa secret vẫn bị Git ignore. config.example giữ các cờ false, không chứa
+ID triển khai/thư mục riêng. AppConfig và điểm đăng ký Phase1Application cần Thành
+review; thay Settings/vault path trong ClientRuntime cần Vy review.
+
+> Cập nhật giao diện: phần bảo mật hiện ở Cài đặt → Bảo mật; chi tiết chỉ mở khi
+> bấm Nâng cao. Không còn nút Bảo mật E2EE dưới avatar hoặc trong menu hội thoại.
+> Các ảnh và mô tả UI cũ bên dưới là bằng chứng lịch sử, không phải giao diện hiện tại.
+
+### Mốc tinh gọn giao diện bảo mật
+
+- Settings entry giữ phong cách sidebar; không đổi hành động mở Hồ sơ của Vy.
+  Màn Bảo mật mặc định là summary nhỏ, không thấy file/password/fingerprint/UUID
+  hoặc danh sách tác vụ. Chỉ Nâng cao mới mở công cụ; chỉ thiếu kho với device đã
+  đăng ký mới hiện hướng dẫn chuyển kho cũ. Thiết bị sẵn sàng không hiện form đó.
+- Không chạy network reload tác vụ khi chỉ mở summary nên không có trạng thái
+  “Đang xử lý…” vô nghĩa. Callback kiểm session/lifecycle; đóng dialog hủy listener.
+- Quản lý nhóm tải yêu cầu E2EE_LEAVE_LIST trên worker, đối chiếu cryptoGroupId
+  qua CONVERSATION_LIST hiện có, lọc đúng nhóm (không theo tên). Hiển thị tên người
+  muốn rời và Xác nhận; server tiếp tục kiểm approver/membership/epoch khi rotate.
+  Người tiếp quản là MEMBER vẫn duyệt được nếu server chỉ định; không cấp quyền
+  từ client role. Không đổi API/schema/dispatcher.
+- PendingGroupLeave chỉ biểu diễn một request đã được nhận, không phải đã rời:
+  GUI đóng hộp xác nhận, báo trạng thái chờ và giữ quyền hiện tại đến khi server
+  hoàn tất. Không sửa DAO hoặc nghiệp vụ auth/social/admin.
+- Gate `.local/security-ux-gui-gate.log` và
+  `.local/e2ee-v2/security-ux-20261213/acceptance.log` PASS bằng ServerApp và các
+  UserApp JAR Java 17 độc lập + PostgreSQL 17 riêng. Assert mặc định không lộ ô
+  kỹ thuật, không còn shortcut avatar, summary gọn; qua Nâng cao vẫn xác minh,
+  chuyển kho cũ, xử lý conflict; duyệt LEAVE ngay trong Group Management, chuyển
+  quyền nguyên tử và người rời không giải mã tin mới. Ảnh summary/leave request
+  đã xem qua printAll; chưa nghiệm thu chuột thủ công.
+- `.local/security-ux-regression.log`: 13/13 vault/TOFU/close PASS, không skip.
+  Kiểm tra nhóm riêng: `.local/security-ux-groups-tests.log` có 12/12 PASS (tổng 25 test, không skip); package cuối:
+  `.local/security-ux-package.log`. Sau gate chỉ chỉnh mô tả/ngắt luồng hướng dẫn,
+  chiều cao summary và thông báo; không chạy lại toàn bộ test dự án.
+- File của mốc UI: MainFrame, ChatPanel, SecuritySettingsPanel (mới), E2eeKeysDialog,
+  GroupDialog, GroupBUS, RemoteChatData, UserAppProbe/EpochGuiAcceptance và ba docs
+  contract. Vy review thay đổi điều hướng tối thiểu trong MainFrame. Local A03 và
+  AI log giữ nguyên; không sửa SQL, không ghi thử Supabase, không commit/push.
+
+Đây là hành vi hiện tại, thay mô tả mở kho thủ công trong các kết quả lịch sử dưới.
+Người dùng mới đăng nhập bình thường rồi chỉ chọn E2EE khi tạo nhóm; không có dialog
+mật khẩu kho hoặc fingerprint. Chế độ E2EE vẫn cố định khi tạo nhóm, không bật/tắt
+giữa chừng và không chuyển nhóm legacy.
+
+- ClientRuntime tự chuẩn bị trên worker sau LOGIN; không chặn EDT. MainFrame không
+  tự mở màn khóa; Cài đặt → Bảo mật luôn truy cập được khi opt-in, kể cả chưa có nhóm.
+  Màn này dành cho đối chiếu fingerprint, chuyển kho cũ và tác vụ nhóm nâng cao.
+- Vault v2 vẫn AES-256-GCM/atomic write/ACL/khóa process như cũ. Khóa AES ngẫu nhiên
+  32 byte được [DPAPI CurrentUser](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+  bảo vệ, UI_FORBIDDEN, không machine scope. Dùng
+  [JNA Platform 5.18.0 Crypt32Util](https://java-native-access.github.io/jna/5.18.0/javadoc/com/sun/jna/platform/win32/Crypt32Util.html),
+  đóng gói native resource trong standalone JAR. Không viết thuật toán mật mã mới.
+- File v2 chứa protectedKey (blob DPAPI), nonce, ciphertext/tag, protection và binding;
+  không chứa mật khẩu hoặc khóa AES thô. Entropy DPAPI và AES AAD gắn public deployment
+  ID + account. `e2ee.server.id` phải duy nhất, ổn định cho một server/database, giống
+  nhau ở các client; không đổi khi đã có kho. Thiếu ID dừng E2EE với thông báo rõ.
+- Chỉ tạo file mới khi chưa có file local và E2EE_DEVICE_GET own account trả
+  KEY_NOT_FOUND. Lưu file bền vững trước DEVICE_REGISTER. Đã có device server nhưng
+  thiếu kho: không tạo khóa mới. File hỏng/sai binding/DPAPI lỗi/OS không hỗ trợ:
+  không ghi đè hoặc fallback. Lỗi chỉ chặn E2EE; chat plaintext vẫn có thể dùng.
+- Kho cũ v1: Bảo mật E2EE → Thiết bị → chọn file/mật khẩu cũ → Chuyển kho cũ sang
+  tự động. Kiểm đúng device đã đăng ký trước khi import; giữ toàn bộ identity,
+  epochs/counters, pins/verifiedPins, inbox/outbox; không sửa source, không ghi đè
+  target đã có. Những lần sau LOGIN tự mở v2. Không lấy mật khẩu đăng nhập để thử
+  giải mã kho cũ, không tự thay thiết bị nếu mất toàn bộ khóa.
+- Logout/đổi session hủy future đang chờ; late registration không gắn client vào
+  session mới. Thông báo lỗi/ready được replay khi màn chat mount sau bootstrap.
+- Ranh giới bảo vệ là tài khoản Windows: tiến trình/malware chạy dưới cùng profile
+  không thuộc threat model. DPAPI không cô lập các tài khoản ChatSystem trước chủ
+  cùng Windows profile. Chưa có tự phục hồi trên máy/profile Windows mới, đa thiết bị
+  hoặc backup khóa có recovery PIN. Không dùng lại file backup cũ để tự gửi tiếp.
+
+Kiểm chứng:
+
+- `.local/automatic-vault-tests.log`: 11 test PASS; DPAPI thật và child Java 17 process
+  mở lại không nhận mật khẩu; wrong binding/account, tamper, target không hợp lệ và
+  import state giữ source. Đây không phải thử đăng nhập bằng một Windows user khác.
+- `.local/automatic-vault-regression.log`: 39/39 PASS, không skip, Java 17 + PG17 riêng;
+  thêm vault/TOFU/close, TLS request correlation, delivery/offline và heartbeat.
+- `.local/automatic-vault-gui-gate.log`, `.local/e2ee-v2/automatic-vault-20261213/acceptance.log`:
+  ServerApp và hai/ba UserApp JAR độc lập PASS qua Swing driver: LOGIN không prompt,
+  chat, restart tự mở, missing vault chặn, chuyển v1 qua GUI giữ device/history/source,
+  vault hỏng báo lỗi, offline, U10, ADD/REMOVE/LEAVE, epoch conflict và loại thành viên
+  không giải mã được tin mới. Không kiểm chuột thủ công hoặc ghi thử trên Supabase.
+- Sau gate, chỉnh thông báo thành viên thiếu thiết bị và hủy future khi logout;
+  chạy hồi quy 39 test trên nguồn cuối. Package cuối ở `.local/automatic-vault-package.log`.
+  Không chạy lại toàn bộ suite dự án. Không đổi schema/protocol wire hay handler server.
+
+File bổ sung mốc tự động: `user/pom.xml`, `e2ee/WindowsKeyProtector`,
+`LocalKeyVault`, `EpochClient`, `net/ClientRuntime`, `gui/group/E2eeKeysDialog`,
+`gui/chat/ChatPanel`, `navigation/MainFrame`, `config.example.properties`;
+test `AutomaticVaultTest`, `EpochAcceptance`, `EpochGuiAcceptance`, `UserAppProbe`;
+docs PROTOCOL_V2/CHAT_DATA_CONTRACT/tài liệu này. Vy review tích hợp tối thiểu ở
+ClientRuntime/MainFrame; Thành review dependency/contract và config deployment ID.
+Local A03 và AI log được giữ nguyên, chưa commit/push, không bật E2EE mặc định.
+
 ## Kiểm chứng lõi ban đầu — 09/12/2026
+
+> Cập nhật contract ngày 13/12/2026: mặc định TOFU thay cho bắt buộc nhập fingerprint.
+> Các mô tả xác minh bắt buộc ở kết quả cũ bên dưới là hành vi lịch sử.
+
+## Trust mặc định TOFU — 13/12/2026
+
+- Sau LOGIN client Windows tự mở kho DPAPI v2 theo mục bên dưới; không thay kho hỏng.
+  Tạo nhóm, thêm thành viên và nhận tin không bắt nhập fingerprint trước.
+- Thiết bị đúng userId, cấu trúc/thuật toán hợp lệ: lần đầu ghi fingerprint vào pins
+  của vault mã hóa qua atomic write rồi mới dùng. Ghi lỗi thì dừng, không gửi mutation
+  hoặc ACK. Compare-and-write dùng cùng khóa vault để hai lookup đồng thời không
+  thay pin của nhau. Không ghi pin/key lên server và không đổi SQL/wire protocol.
+- verifiedPins phân biệt TOFU (Đã ghi nhớ lần đầu — Chưa đối chiếu) và VERIFIED
+  (Đã xác minh qua kênh độc lập). Vault cũ không có verifiedPins giữ pins cũ là VERIFIED;
+  trước khi thêm pin mới, sao chép riêng pins cũ sang verifiedPins. Không nâng TOFU
+  thành VERIFIED chỉ vì restart hay lookup thành công.
+- Tab Bảo mật có danh sách trạng thái và xác minh fingerprint tùy chọn. Xác minh sai
+  hoặc khóa khác pin cũ bị từ chối, kể cả nhập fingerprint mới đúng registry hiện tại.
+  V2 chưa có quy trình thay thiết bị/khôi phục; không tự reset pin hay đăng ký thay khóa.
+- Khóa/deviceId đã pin thay đổi: KEY_CHANGED với thông báo rõ, chặn gửi/nhận tin mới;
+  không ACK tin lỗi, không fallback plaintext. Retry ciphertext/manifest đã lưu cũng
+  revalidate khóa trước mutation. Giữ nguyên outbox/candidate để điều tra/retry có kiểm soát.
+- TOFU không chứng minh danh tính ở lần gặp đầu tiên, không chống server cấp khóa giả
+  ngay lần đầu. Đây không phải Key Transparency; xác minh qua kênh độc lập tăng bảo đảm.
+
+Kiểm chứng thực tế mốc TOFU:
+
+- Java 17, `EpochTofuTest`, `EpochVaultTest`, `EpochClientCloseTest`: 9 test PASS,
+  không skip; `.local/tofu-security-db-tests.log`. Gồm gửi/giải mã không xác minh,
+  restart pin/verified state, legacy vault, first-use race, lỗi ghi pin, chặn fresh
+  send/outbox/rotation retry khi khóa đổi và đóng vault khi worker timeout.
+- `script/test-e2ee-local.ps1 -Gui -RunName tofu-default-20261213`: PASS; hai/ba
+  UserApp GUI độc lập và ServerApp/JAR Java 17 + PostgreSQL 17 riêng. Tạo nhóm/chat
+  trước mọi nhập fingerprint, pin TOFU chưa VERIFIED; tab Bảo mật nâng đúng pin
+  qua OOB và từ chối fingerprint sai; restart/offline/U10/ADD/REMOVE/LEAVE/conflict
+  và quyền giải mã sau rời qua driver. `.local/tofu-gui-gate.log` và
+  `.local/e2ee-v2/tofu-default-20261213/acceptance.log`.
+- `script/test-e2ee-local.ps1 -RunName tofu-core-20261213`: PASS; các client Java 17
+  độc lập tự TOFU, thử thay registry trong DB riêng: fresh send và durable retry
+  bị chặn, không có message mới; pin/outbox cũ giữ nguyên. Tamper/chữ ký sai,
+  ciphertext, giới hạn epoch, concurrent request và mất quyền đều fail closed.
+  `.local/tofu-core-gate.log`. Không thao tác thử phá dữ liệu trên Supabase.
+- UserApp package lại sau chỉnh ngắt dòng mô tả Bảo mật tại
+  `.local/tofu-user-final-package.log`; không đổi nghiệp vụ so với gate vừa chạy.
+  Chưa nghiệm thu chuột thủ công, không chạy lại toàn bộ suite của dự án.
+
+File mốc TOFU: `user/e2ee/EpochClient`, `LocalKeyVault`, `gui/group/E2eeKeysDialog`,
+`GroupDialog`, `net/ClientRuntime`; test `EpochTofuTest`, `EpochAcceptance`,
+`EpochGuiAcceptance`, `UserAppProbe`; tài liệu này, `PROTOCOL_V2`, `CHAT_DATA_CONTRACT`.
+Vy review hai điểm nhỏ trong ClientRuntime (mô tả unlock và thông báo KEY_CHANGED),
+Thành review cập nhật trust contract mục 14; không sửa handler/schema/DAO/server.
+Giữ nguyên local A03 và AI log, không commit/push hoặc đổi cờ E2EE mặc định.
+
+## Kết quả lịch sử trước TOFU
 
 Căn cứ repo 02e835c0aa3dad54936360f2f0356355b076ed47 và diff chưa commit hiện tại.
 Database riêng `jdbc:postgresql://127.0.0.1:55433/chatme_e2ee_test`, PostgreSQL 16.16.
@@ -135,8 +305,8 @@ ServerApp: -Dchat.e2ee.enabled=true
 UserApp config: e2ee.gui.enabled=true
 ```
 
-Mở lại màn khóa từ menu Trò chuyện → Khóa nhóm E2EE. Không dùng nhóm legacy để
-thử bật mã hóa; tạo nhóm mới và xác minh từng thiết bị trước. API plaintext không
+Mở Cài đặt → Bảo mật → Nâng cao để xác minh tùy chọn. Không dùng nhóm legacy để thử bật mã hóa; tạo nhóm mới và mở kho;
+khóa lần đầu được ghi nhớ qua TOFU theo mục cập nhật trên. API plaintext không
 được làm fallback khi metadata/khóa thiếu hoặc phiên/người dùng thay đổi.
 
 Không hỗ trợ nhiều thiết bị/tự recovery, MLS, forward secrecy/PCS, tìm ciphertext

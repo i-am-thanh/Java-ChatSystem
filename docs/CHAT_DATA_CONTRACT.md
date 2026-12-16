@@ -184,12 +184,22 @@ GUI dùng trạng thái thành viên hiện tại; BUS/DAO lọc theo trạng th
 - Quy tắc mục 9.2 giữ nguyên cho plaintext. Với E2EE, thêm/thêm lại chỉ cấp khóa
   epoch mới, không cấp epoch vắng mặt hoặc lịch sử trước lần đầu được cấp khóa.
   Các khóa cũ mà thiết bị đã giữ không thể bị thu hồi từ xa.
-- Mỗi tài khoản một thiết bị có fingerprint được đối chiếu ngoài ứng dụng; không
+- Mỗi tài khoản một thiết bị; mặc định TOFU lưu khóa lần đầu vào vault mã hóa,
+  trạng thái Chưa đối chiếu. Xác minh fingerprint ngoài ứng dụng là tùy chọn trong
+  Bảo mật; khóa đã pin thay đổi phải chặn (kể cả retry), không tự thay pin. TOFU
+  không chống server tráo khóa ngay lần đầu. Không
   khôi phục tự động trên máy khác/mất kho khóa. ADD/REMOVE phải đổi khóa và cập nhật
   membership nguyên tử; LEAVE E2EE chờ thiết bị còn lại duyệt và tạo khóa mới, người
   rời không sinh/nhận khóa mới. Nếu là Admin cuối, chuyển quyền trong transaction đó.
 - Server/DB giữ ciphertext, wrapped keys và metadata; không giữ khóa giải mã.
   Preview là placeholder; client không gửi draft/plaintext E2EE tới LLM/spam.
+  Client Windows tự mở kho AES-GCM v2 bằng DPAPI CurrentUser sau LOGIN, tách theo
+  deployment ID và account; không hỏi mật khẩu kho/fingerprint cho thiết bị mới.
+  Có device server nhưng thiếu/hỏng kho thì chặn E2EE, không tự thay khóa. Kho v1
+  chỉ chuyển một lần có mật khẩu đúng và device khớp, giữ nguyên source/state.
+  UI mặc định chỉ có trạng thái thiết bị trong Cài đặt → Bảo mật; chi tiết nằm ở
+  Nâng cao. Xác nhận rời nhóm đặt tại Quản lý nhóm, dùng đúng approver từ server;
+  không suy diễn quyền duyệt chỉ từ role ADMIN, vì người tiếp quản có thể là MEMBER.
   Tìm nội dung chỉ ở client trên lịch sử đã giải mã, không index plaintext server.
 - Giao tin chỉ ACK sau khi client đã kiểm tra/giải mã/lưu kho; lỗi khóa hoặc lưu
   kho không fallback plaintext/mock. Contract chi tiết ở PROTOCOL_V2 mục 14.

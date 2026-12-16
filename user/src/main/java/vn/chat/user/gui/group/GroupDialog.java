@@ -74,6 +74,8 @@ public class GroupDialog extends JDialog {
         private boolean renderPending;
         private String pendingStatus="";
         private int candidateGeneration;
+        private JPanel leaveRequests;
+        private int leaveVersion;
         private record Mutation(Supplier<Runnable> capture,Runnable success) implements Runnable {public void run(){capture.get().run();success.run();}}
         private Runnable change(Supplier<Runnable> capture,Runnable success){return new Mutation(capture,success);}
         @Override public void removeNotify(){lifecycle++;fetching=false;super.removeNotify();}
@@ -183,11 +185,11 @@ public class GroupDialog extends JDialog {
             securityTitle.setIcon(UserDesignAssets.icon("u11-shield-config"));
             securityTitle.setIconTextGap(12);
             security.add(securityTitle, BorderLayout.CENTER);
-            encrypted.addActionListener(event -> encrypted.setToolTipText("Cờ E2EE: " + (encrypted.isSelected() ? "Bật" : "Tắt")));
+            encrypted.addActionListener(event -> encrypted.setToolTipText("Mã hóa đầu cuối: " + (encrypted.isSelected() ? "Bật" : "Tắt")));
             security.add(encrypted, BorderLayout.EAST);
             security.add(indentedDescription("Chọn cấu hình cho nhóm trước khi tạo."), BorderLayout.SOUTH);
             addBlock(security, 16);
-            body.add(ChatStyles.label(bus.isRemote()?"E2EE mới: mở kho, xác minh khóa các thành viên; tối đa 6 người.":"V1 chỉ có cờ mẫu, không phải E2EE.", 11, false, ChatStyles.MUTED));
+            body.add(ChatStyles.label(bus.isRemote()?"Tin nhắn chỉ dành cho thành viên của nhóm. Tối đa 6 người.":"V1 chỉ có cờ mẫu, không phải E2EE.", 11, false, ChatStyles.MUTED));
             JPanel buttons = ChatStyles.panel(new FlowLayout(FlowLayout.RIGHT, 12, 0), ChatStyles.WHITE);
             JButton cancel = button("Hủy", false);
             cancel.setPreferredSize(new Dimension(110, 36));
@@ -327,6 +329,10 @@ public class GroupDialog extends JDialog {
             feedback.setText(status);
             feedback.setVisible(!status.isEmpty());
             addBlock(feedback, status.isEmpty() ? 0 : 10);
+            leaveRequests=null;
+            if(bus.isRemote()&&info.encrypted()){
+                leaveRequests=ChatStyles.panel(new BorderLayout(0,8),ChatStyles.WHITE);leaveRequests.setName("groupLeaveRequests");leaveRequests.setVisible(false);addBlock(leaveRequests,12);loadLeaveRequests();
+            }
             if ("MEMBERS".equals(tab)) buildMembers();
             else if ("SECURITY".equals(tab)) buildSecurity();
             else buildInfo();
@@ -395,7 +401,7 @@ public class GroupDialog extends JDialog {
             details.setPreferredSize(new Dimension(112, 36));
             details.addActionListener(event -> { tab = "SECURITY"; refreshView(""); });
             security.add(centered(details), BorderLayout.EAST);
-            security.add(indentedDescription("Cờ mã hóa của nhóm đang " + (info.encrypted() ? "bật." : "tắt.")), BorderLayout.SOUTH);
+            security.add(indentedDescription("Mã hóa đầu cuối của nhóm đang " + (info.encrypted() ? "bật." : "tắt.")), BorderLayout.SOUTH);
             addBlock(security, 22); body.add(divider()); body.add(Box.createVerticalStrut(20));
             JButton leave = button("Rời nhóm", false);
             leave.setBackground(new Color(0xFEF3F2)); leave.setForeground(ChatStyles.ERROR);
@@ -530,7 +536,7 @@ public class GroupDialog extends JDialog {
             title.setIcon(UserDesignAssets.icon(info.encrypted() ? "u11-shield-on" : "u11-shield-off")); title.setIconTextGap(12);
             card.add(title, BorderLayout.CENTER);
             card.add(badge(info.encrypted() ? "Đang bật" : "Đang tắt", info.encrypted() ? new Color(0xEFF7F2) : ChatStyles.SOFT, 104), BorderLayout.EAST);
-            card.add(ChatStyles.text(info.encrypted()?"GROUP_EPOCH_V1: khóa thay khi membership đổi.\nKhông cấp khóa lịch sử trước khi gia nhập.":"Plaintext hoặc legacy: cờ cấu hình không chứng minh E2EE.\nKhông chuyển nhóm này thành E2EE bằng đổi nhãn.", ChatStyles.MUTED), BorderLayout.SOUTH);
+            card.add(ChatStyles.text(info.encrypted()?"Chỉ thành viên có quyền mới đọc được tin nhắn. Khi thêm hoặc xóa thành viên, ứng dụng tự cập nhật bảo mật. Thành viên mới không được cấp tin nhắn trước lúc tham gia.":"Nhóm này không sử dụng mã hóa đầu cuối. Chọn mã hóa đầu cuối khi tạo nhóm mới nếu cần.", ChatStyles.MUTED), BorderLayout.SOUTH);
             addBlock(card, 28);
             addBlock(ChatStyles.label("Quyền quản lý", 14, true, ChatStyles.TEXT), 16);
             addBlock(ChatStyles.text("Chỉ admin được đổi tên, thêm người, gán quyền và xóa thành viên.\nMột nhóm có tối đa 3 quản trị viên. Admin cuối phải chuyển quyền trước khi rời nhóm.", ChatStyles.MUTED), 36);
@@ -645,7 +651,7 @@ public class GroupDialog extends JDialog {
                 if (epoch != lifecycle) return;
                 fetching = false;
                 boolean redraw=force||renderPending||!latest.equals(info);String message=renderPending?pendingStatus:status;renderPending=false;
-                if (redraw) { info = latest; renderView(message); }
+                if (redraw) { info = latest; renderView(message); }else loadLeaveRequests();
             }, error -> {
                 if (epoch != lifecycle) return;
                 fetching = false;
@@ -655,6 +661,21 @@ public class GroupDialog extends JDialog {
         }
 
         private void committed(String message) { refreshView(message); changed.run(); }
+        private void loadLeaveRequests(){
+            if(leaveRequests==null||info==null||!info.encrypted())return;
+            JPanel slot=leaveRequests;int version=++leaveVersion,epoch=lifecycle;var members=info.members();
+            ChatTasks.run(()->bus.pendingGroupLeaves(groupId,actorId),users->{
+                if(epoch!=lifecycle||version!=leaveVersion||slot!=leaveRequests)return;
+                slot.removeAll();slot.putClientProperty("requestCount",users.size());slot.setVisible(!users.isEmpty());
+                if(!users.isEmpty()){
+                    slot.add(ChatStyles.label("Yêu cầu rời nhóm",14,true,ChatStyles.TEXT),BorderLayout.NORTH);JPanel rows=vertical();
+                    for(long user:users){String name=members.stream().filter(m->m.id()==user).map(Member::name).findFirst().orElse("Thành viên #"+user);
+                        JPanel row=ChatStyles.panel(new BorderLayout(12,6),ChatStyles.SOFT);row.setBorder(BorderFactory.createEmptyBorder(10,12,10,12));row.add(ChatStyles.label(name+" muốn rời nhóm",12,false,ChatStyles.TEXT));
+                        JButton approve=button("Xác nhận",false);approve.setName("groupApproveLeave_"+user);approve.addActionListener(e->confirm("Xác nhận rời nhóm?","Cho "+name+" rời nhóm? Sau khi xác nhận, người này không nhận được tin nhắn mới. Nếu được chọn tiếp quản, bạn sẽ trở thành quản trị viên.","Xác nhận",false,change(()->()->bus.approveGroupLeave(groupId,actorId,user),()->committed("Đã xác nhận rời nhóm và cập nhật bảo mật."))));row.add(approve,BorderLayout.EAST);rows.add(row);rows.add(Box.createVerticalStrut(6));
+                    }slot.add(rows);
+                }slot.revalidate();slot.repaint();
+            },error->{if(epoch!=lifecycle||version!=leaveVersion||slot!=leaveRequests)return;slot.removeAll();slot.setVisible(true);slot.add(ChatStyles.label("Không tải được yêu cầu rời nhóm.",12,false,ChatStyles.ERROR));JButton retry=button("Thử lại",false);retry.addActionListener(e->loadLeaveRequests());slot.add(retry,BorderLayout.EAST);slot.revalidate();});
+        }
 
         private void confirm(String title, String detail, String action, boolean danger, Runnable mutation) {
             modal(title, ChatStyles.text(detail, ChatStyles.MUTED), action, danger, mutation);
@@ -695,7 +716,7 @@ public class GroupDialog extends JDialog {
                 if (danger) { submit.setForeground(ChatStyles.ERROR); submit.setBackground(new Color(0xFEF3F2)); }
                 submit.addActionListener(event -> {
                     try {
-                        if(bus.isRemote()&&mutation instanceof Mutation m){Runnable work=m.capture().get();submit.setEnabled(false);cancel.setEnabled(false);close.setEnabled(false);int epoch=lifecycle;ChatTasks.run(()->{work.run();return true;},ok->{if(epoch==lifecycle&&dialog.isDisplayable()){m.success().run();dialog.dispose();}},failure->{if(epoch!=lifecycle||!dialog.isDisplayable())return;submit.setEnabled(true);cancel.setEnabled(true);close.setEnabled(true);error.setText(ChatTasks.message(failure));error.setVisible(true);bottom.revalidate();});return;}
+                        if(bus.isRemote()&&mutation instanceof Mutation m){Runnable work=m.capture().get();submit.setEnabled(false);cancel.setEnabled(false);close.setEnabled(false);int epoch=lifecycle;ChatTasks.run(()->{work.run();return true;},ok->{if(epoch==lifecycle&&dialog.isDisplayable()){m.success().run();dialog.dispose();}},failure->{if(epoch!=lifecycle||!dialog.isDisplayable())return;if(failure instanceof vn.chat.user.net.RemoteChatData.PendingGroupLeave){dialog.dispose();committed(failure.getMessage());return;}submit.setEnabled(true);cancel.setEnabled(true);close.setEnabled(true);error.setText(ChatTasks.message(failure));error.setVisible(true);bottom.revalidate();});return;}
                         mutation.run(); dialog.dispose(); }
                     catch (IllegalArgumentException | IllegalStateException exception) {
                         error.setText(exception.getMessage());
@@ -889,8 +910,8 @@ public class GroupDialog extends JDialog {
             toggle.setPreferredSize(new Dimension(44, 30));
             toggle.setContentAreaFilled(false); toggle.setBorderPainted(false);
             toggle.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            toggle.setToolTipText("Cờ E2EE: Tắt");
-            toggle.getAccessibleContext().setAccessibleName("Bật hoặc tắt cờ E2EE khi tạo nhóm");
+            toggle.setToolTipText("Mã hóa đầu cuối: Tắt");
+            toggle.getAccessibleContext().setAccessibleName("Chọn mã hóa đầu cuối khi tạo nhóm");
             return toggle;
         }
 

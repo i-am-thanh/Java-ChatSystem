@@ -28,18 +28,50 @@ public final class EpochClient implements AutoCloseable {
     private long me(){return EpochCrypto.number(device(),"userId");}
     private PrivateKey signing()throws GeneralSecurityException{return EpochCrypto.privateKey("Ed25519",EpochCrypto.str(vault.snapshot(),"signPrivate"));}
     public void register()throws Exception{JsonObject p=new JsonObject(),d=device();p.add("device",d);p.addProperty("proof",EpochCrypto.sign(signing(),EpochCrypto.deviceBytes(d)));call("E2EE_DEVICE_REGISTER",p);}
-    public JsonObject lookup(long user)throws Exception{JsonObject p=new JsonObject();p.addProperty("userId",user);JsonObject d=call("E2EE_DEVICE_GET",p).getAsJsonObject("device");EpochCrypto.validateDevice(d);if(EpochCrypto.number(d,"userId")!=user)throw new GeneralSecurityException("KEY_CHANGED");return d;}
+    public static final class KeyChangedException extends GeneralSecurityException {
+        private KeyChangedException(long user){super("KEY_CHANGED: Khóa bảo mật của tài khoản #"+user+" đã thay đổi hoặc không khớp. Đã chặn gửi/nhận tin mới. Mở Bảo mật để đối chiếu; ứng dụng không tự thay khóa đã ghi nhớ.");}
+    }
+    public enum TrustStatus { UNSEEN, TOFU, VERIFIED }
+    public JsonObject lookup(long user)throws Exception{JsonObject p=new JsonObject();p.addProperty("userId",user);JsonObject d;
+        try{d=call("E2EE_DEVICE_GET",p).getAsJsonObject("device");}
+        catch(vn.chat.user.net.ClientRuntime.RemoteFailure e){if(e.code().equals("KEY_NOT_FOUND"))throw new GeneralSecurityException("KEY_MISSING: Tài khoản #"+user+" chưa có thiết bị E2EE. Người đó cần đăng nhập ứng dụng để chuẩn bị khóa; không thể bỏ qua thành viên hoặc gửi plaintext.",e);throw e;}
+        EpochCrypto.validateDevice(d);if(EpochCrypto.number(d,"userId")!=user)throw new KeyChangedException(user);return d;}
     /** expectedFingerprint must come from a trusted OUT-OF-BAND comparison, never from the same lookup. */
     public void verifyDevice(long user,String expectedFingerprint)throws Exception{
         JsonObject d=lookup(user);String actual=EpochCrypto.fingerprint(d);
-        if(!MessageDigest.isEqual(actual.getBytes(StandardCharsets.US_ASCII),expectedFingerprint.getBytes(StandardCharsets.US_ASCII)))throw new GeneralSecurityException("KEY_CHANGED");
-        var old=vault.snapshot().getAsJsonObject("pins").get(Long.toString(user));
-        if(old!=null&&!old.getAsString().equals(actual))throw new GeneralSecurityException("KEY_CHANGED");
-        vault.update(s->s.getAsJsonObject("pins").addProperty(Long.toString(user),actual));
+        if(!MessageDigest.isEqual(actual.getBytes(StandardCharsets.US_ASCII),expectedFingerprint.getBytes(StandardCharsets.US_ASCII)))throw new KeyChangedException(user);
+        remember(user,d,true);
     }
     private JsonObject trusted(long user)throws Exception{
-        JsonObject d=lookup(user);var pin=vault.snapshot().getAsJsonObject("pins").get(Long.toString(user));
-        if(pin==null||!pin.getAsString().equals(EpochCrypto.fingerprint(d)))throw new GeneralSecurityException("KEY_CHANGED: verify fingerprint out of band");return d;
+        JsonObject d=lookup(user);remember(user,d,false);return d;
+    }
+    private void remember(long user,JsonObject device,boolean verified)throws Exception{
+        String name=Long.toString(user),actual=EpochCrypto.fingerprint(device);
+        if(user==me()&&!actual.equals(EpochCrypto.fingerprint(device())))throw new KeyChangedException(user);
+        synchronized(vault){
+            var old=vault.snapshot().getAsJsonObject("pins").get(name);
+            if(old!=null&&!old.getAsString().equals(actual))throw new KeyChangedException(user);
+            if(old!=null&&!verified)return;
+            // Same vault lock covers compare and durable write, including concurrent first sightings.
+            vault.update(s->{
+                var pins=s.getAsJsonObject("pins");
+                if(!s.has("verifiedPins"))s.add("verifiedPins",pins.deepCopy()); // Legacy pins were manually verified.
+                pins.addProperty(name,actual);
+                if(verified)s.getAsJsonObject("verifiedPins").addProperty(name,actual);
+            });
+        }
+    }
+    public TrustStatus trustStatus(long user){
+        var state=vault.snapshot();String name=Long.toString(user);var pin=state.getAsJsonObject("pins").get(name);
+        if(pin==null)return TrustStatus.UNSEEN;
+        return !state.has("verifiedPins")||pin.equals(state.getAsJsonObject("verifiedPins").get(name))?TrustStatus.VERIFIED:TrustStatus.TOFU;
+    }
+    public JsonArray trustedDevices(){
+        var state=vault.snapshot();JsonArray result=new JsonArray();
+        state.getAsJsonObject("pins").entrySet().stream().sorted(Comparator.comparingLong(e->Long.parseLong(e.getKey()))).forEach(entry->{
+            JsonObject row=new JsonObject();row.addProperty("userId",Long.parseLong(entry.getKey()));row.addProperty("fingerprint",entry.getValue().getAsString());
+            row.addProperty("verified",!state.has("verifiedPins")||entry.getValue().equals(state.getAsJsonObject("verifiedPins").get(entry.getKey())));result.add(row);
+        });return result;
     }
     private String epochName(String id,long epoch){return id+":"+epoch;}
     private JsonObject epoch(String id,long epoch){var record=vault.snapshot().getAsJsonObject("epochs").getAsJsonObject(epochName(id,epoch));if(record==null)throw new IllegalStateException("KEY_MISSING");return record;}
@@ -83,12 +115,7 @@ public final class EpochClient implements AutoCloseable {
     }
     private synchronized void install(JsonObject m,boolean resolve)throws Exception{
         offEdt();EpochCrypto.manifestBytes(m);String id=EpochCrypto.uuid(m,"groupId");long version=EpochCrypto.number(m,"epoch");
-        JsonObject signer=trusted(EpochCrypto.number(m,"actorId"));EpochCrypto.verify(signer,EpochCrypto.manifestBytes(m),EpochCrypto.str(m,"signature"));
-        JsonObject mine=null;
-        for(var value:m.getAsJsonArray("members")){JsonObject member=value.getAsJsonObject(),d=trusted(EpochCrypto.number(member,"userId"));
-            if(!EpochCrypto.str(member,"deviceId").equals(EpochCrypto.str(d,"deviceId"))||!EpochCrypto.str(member,"fingerprint").equals(EpochCrypto.fingerprint(d)))throw new GeneralSecurityException("KEY_CHANGED");
-            if(EpochCrypto.number(member,"userId")==me())mine=member;
-        }
+        JsonObject mine=validateTrustedManifest(m);
         if(mine==null)throw new GeneralSecurityException("KEY_MISSING");
         JsonObject prior=vault.snapshot().getAsJsonObject("epochs").getAsJsonObject(epochName(id,version-1));
         if(prior!=null&&!EpochCrypto.str(m,"previousHash").equals(EpochCrypto.manifestHash(prior.getAsJsonObject("manifest"))))throw new GeneralSecurityException("Epoch chain mismatch");
@@ -106,6 +133,15 @@ public final class EpochClient implements AutoCloseable {
         });}
         finally{Arrays.fill(key,(byte)0);}
     }
+    private JsonObject validateTrustedManifest(JsonObject m)throws Exception{
+        EpochCrypto.manifestBytes(m);JsonObject signer=trusted(EpochCrypto.number(m,"actorId"));
+        EpochCrypto.verify(signer,EpochCrypto.manifestBytes(m),EpochCrypto.str(m,"signature"));JsonObject mine=null;
+        for(var value:m.getAsJsonArray("members")){
+            JsonObject member=value.getAsJsonObject();long user=EpochCrypto.number(member,"userId");JsonObject d=trusted(user);
+            if(!EpochCrypto.str(member,"deviceId").equals(EpochCrypto.str(d,"deviceId"))||!EpochCrypto.str(member,"fingerprint").equals(EpochCrypto.fingerprint(d)))throw new KeyChangedException(user);
+            if(user==me())mine=member;
+        }return mine;
+    }
     public void resolveConflict(String groupId)throws Exception{install(fetch(groupId,0).getAsJsonObject("manifest"),true);}
     public JsonObject requestLeave(String groupId,Long successor)throws Exception{var p=new JsonObject();p.addProperty("groupId",groupId);if(successor!=null)p.addProperty("successorId",successor);return call("E2EE_GROUP_LEAVE",p);}
     public JsonObject leaveRequests()throws Exception{var all=new JsonArray();String cursor=null;Set<String> seen=new HashSet<>();do{var p=new JsonObject();if(cursor!=null)p.addProperty("cursor",cursor);var page=call("E2EE_LEAVE_LIST",p);page.getAsJsonArray("requests").forEach(all::add);cursor=page.get("nextCursor").isJsonNull()?null:page.get("nextCursor").getAsString();if(cursor!=null&&!seen.add(cursor))throw new IllegalStateException("Leave cursor not advancing");}while(cursor!=null);var result=new JsonObject();result.add("requests",all);return result;}
@@ -121,6 +157,7 @@ public final class EpochClient implements AutoCloseable {
     }
     public JsonObject sendPrepared(String messageId)throws Exception{
         JsonObject cipher=vault.snapshot().getAsJsonObject("outbox").getAsJsonObject(messageId);if(cipher==null)throw new IllegalStateException("Missing durable outbox");
+        install(fetch(EpochCrypto.str(cipher,"groupId"),0).getAsJsonObject("manifest"));
         JsonObject p=new JsonObject();p.add("cipher",cipher);JsonObject response=call("E2EE_MESSAGE_SEND",p);accept(response.getAsJsonObject("message"));vault.update(s->s.getAsJsonObject("outbox").remove(messageId));return response;
     }
     public JsonObject send(String groupId,String text)throws Exception{return sendPrepared(EpochCrypto.str(prepare(groupId,text),"messageId"));}
@@ -129,7 +166,7 @@ public final class EpochClient implements AutoCloseable {
     public JsonObject retryPending(String operation)throws Exception{
         JsonObject p=vault.snapshot().getAsJsonObject("outbox").getAsJsonObject(operation);if(p==null)throw new IllegalArgumentException("Unknown operation");
         if(!p.has("manifest"))return sendPrepared(operation);
-        JsonObject m=p.getAsJsonObject("manifest");JsonObject response=call(EpochCrypto.str(m,"action").equals("CREATE")?"E2EE_GROUP_CREATE":"E2EE_GROUP_ROTATE",p);
+        JsonObject m=p.getAsJsonObject("manifest");validateTrustedManifest(m);JsonObject response=call(EpochCrypto.str(m,"action").equals("CREATE")?"E2EE_GROUP_CREATE":"E2EE_GROUP_ROTATE",p);
         install(response.getAsJsonObject("manifest"));vault.update(s->s.getAsJsonObject("outbox").remove(operation));return response;
     }
     public String accept(JsonObject message)throws Exception{
@@ -139,7 +176,7 @@ public final class EpochClient implements AutoCloseable {
         if(!content.startsWith(EpochCrypto.PREFIX))throw new GeneralSecurityException("Not an E2EE envelope");
         JsonObject c=JsonParser.parseString(content.substring(EpochCrypto.PREFIX.length())).getAsJsonObject();EpochCrypto.cipherBytes(c);
         if(EpochCrypto.number(c,"senderId")!=EpochCrypto.number(message,"senderId"))throw new GeneralSecurityException("Sender mismatch");
-        JsonObject d=trusted(EpochCrypto.number(c,"senderId"));if(!EpochCrypto.str(c,"deviceId").equals(EpochCrypto.str(d,"deviceId")))throw new GeneralSecurityException("KEY_CHANGED");
+        JsonObject d=trusted(EpochCrypto.number(c,"senderId"));if(!EpochCrypto.str(c,"deviceId").equals(EpochCrypto.str(d,"deviceId")))throw new KeyChangedException(EpochCrypto.number(c,"senderId"));
         EpochCrypto.verify(d,EpochCrypto.cipherBytes(c),EpochCrypto.str(c,"signature"));String id=EpochCrypto.uuid(c,"groupId"),mid=EpochCrypto.uuid(c,"messageId");long version=EpochCrypto.number(c,"epoch");
         JsonObject response=fetch(id,version);if(EpochCrypto.number(response,"conversationId")!=EpochCrypto.number(message,"conversationId"))throw new GeneralSecurityException("Conversation mismatch");install(response.getAsJsonObject("manifest"));
         var members=epoch(id,version).getAsJsonObject("manifest").getAsJsonArray("members");boolean authorized=false;for(var member:members)if(EpochCrypto.number(member.getAsJsonObject(),"userId")==EpochCrypto.number(c,"senderId"))authorized=true;
@@ -152,7 +189,7 @@ public final class EpochClient implements AutoCloseable {
         JsonObject saved=new JsonObject();saved.addProperty("digest",digest);saved.addProperty("text",text);saved.add("message",message.deepCopy());
         vault.update(s->s.getAsJsonObject("inbox").add(mid,saved));return text;
     }
-    /** Called after LOGIN, registration of event listener, fingerprint verification and vault unlock. */
+    /** Called after LOGIN, registration of event listener and vault unlock; first-use pins are durable before ACK. */
     public synchronized void start(ServerConnection connection,Consumer<JsonObject> received){
         start(connection,received,e->{});
     }
