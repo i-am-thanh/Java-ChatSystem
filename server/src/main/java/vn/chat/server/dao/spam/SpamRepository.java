@@ -94,9 +94,9 @@ public final class SpamRepository {
                     .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
             params.put("kw", escaped);
             if ("REPORTER".equalsIgnoreCase(userField)) {
-                baseWhere.append(" AND (lower(rep.username) LIKE :kw ESCAPE '\\' OR lower(rep.full_name) LIKE :kw ESCAPE '\\') ");
+                baseWhere.append(" AND (lower(rep.username) LIKE :kw ESCAPE '\\' OR lower(rep.email) LIKE :kw ESCAPE '\\' OR lower(rep.full_name) LIKE :kw ESCAPE '\\') ");
             } else {
-                baseWhere.append(" AND (lower(tgt.username) LIKE :kw ESCAPE '\\' OR lower(tgt.full_name) LIKE :kw ESCAPE '\\') ");
+                baseWhere.append(" AND (lower(tgt.username) LIKE :kw ESCAPE '\\' OR lower(tgt.email) LIKE :kw ESCAPE '\\' OR lower(tgt.full_name) LIKE :kw ESCAPE '\\') ");
             }
         }
         if (fromDate != null) {
@@ -140,7 +140,7 @@ public final class SpamRepository {
                         + "sr.reported_user_id, tgt.username, tgt.full_name, tgt.status, "
                         + "sr.message_id, sr.reason, sr.status, "
                         + "to_char(sr.reported_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD\"T\"HH24:MI:SS') "
-                        + baseJoin + listWhere + orderBy,
+                        + ", rep.email, tgt.email " + baseJoin + listWhere + orderBy,
                 Object[].class);
         params.forEach(listQuery::setParameter);
         List<Object[]> rows = listQuery.setFirstResult(safeOffset).setMaxResults(safeLimit + 1).getResultList();
@@ -165,6 +165,8 @@ public final class SpamRepository {
             item.addProperty("reason", r[9].toString());
             item.addProperty("status", r[10].toString());
             item.addProperty("reportedAt", r[11].toString());
+            item.addProperty("reporterEmail", r[12] == null ? null : r[12].toString());
+            item.addProperty("reportedEmail", r[13] == null ? null : r[13].toString());
             items.add(item);
         }
 

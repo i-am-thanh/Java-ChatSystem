@@ -83,8 +83,8 @@ public class SpamBUS {
 
         return spamDAO.findAllReports().stream()
                 .filter(r -> inRange(r, fromDate, toDate))
-                .filter(r -> keyword.isEmpty() || normalize(usernameOf(
-                        f == UserField.REPORTER ? r.getReporterId() : r.getReportedUserId())).contains(keyword))
+                .filter(r -> keyword.isEmpty() || matchesUser(
+                        f == UserField.REPORTER ? r.getReporterId() : r.getReportedUserId(), keyword))
                 .sorted(comparator(s))
                 .collect(Collectors.toList());
     }
@@ -164,6 +164,12 @@ public class SpamBUS {
     public String usernameOf(Long userId) {
         User u = getUser(userId);
         return u == null ? ("user#" + userId) : u.getUsername();
+    }
+
+    private boolean matchesUser(Long userId, String keyword) {
+        User user = getUser(userId);
+        return user != null && (normalize(user.getUsername()).contains(keyword)
+                || normalize(user.getEmail()).contains(keyword));
     }
 
     private static boolean inRange(SpamReport r, LocalDate from, LocalDate to) {

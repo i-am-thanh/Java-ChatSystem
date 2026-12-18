@@ -60,6 +60,29 @@ class SpamBusTest {
     }
 
     @Test
+    void filtersEmailForBothRolesAndCombinesWithDates() {
+        User reporter = user("nguyenvana");
+        User reported = user("tranthib");
+        reporter.setEmail("reporter.unique@example.test");
+        reported.setEmail("target.unique@example.test");
+        var byReporter = spamBUS.searchReports(SpamBUS.UserField.REPORTER,
+                " REPORTER.UNIQUE@EXAMPLE.TEST ", null, null, null);
+        assertFalse(byReporter.isEmpty());
+        assertTrue(byReporter.stream().allMatch(r -> r.getReporterId().equals(reporter.getId())));
+        var byTarget = spamBUS.searchReports(SpamBUS.UserField.REPORTED,
+                "target.unique@", null, null, null);
+        assertFalse(byTarget.isEmpty());
+        assertTrue(byTarget.stream().allMatch(r -> r.getReportedUserId().equals(reported.getId())));
+        LocalDate day = byTarget.get(0).getReportedAt().toLocalDate();
+        var dated = spamBUS.searchReports(SpamBUS.UserField.REPORTED, "target.unique@", day, day, null);
+        assertFalse(dated.isEmpty());
+        assertTrue(dated.stream().allMatch(r -> r.getReportedAt().toLocalDate().equals(day)));
+        assertTrue(spamBUS.searchReports(null, "missing@example.test", null, null, null).isEmpty());
+        reported.setEmail(null);
+        assertTrue(spamBUS.searchReports(null, "target.unique@", null, null, null).isEmpty());
+    }
+
+    @Test
     @DisplayName("Lọc theo khoảng ngày, gồm cả hai đầu")
     void filtersByDate() {
         LocalDate day = LocalDate.of(2026, 11, 16);

@@ -97,7 +97,7 @@ public class SpamReportPanel extends JPanel {
 
         cboUserField = AdminUi.combo(SpamBUS.UserField.values());
         cboUserField.setPreferredSize(new Dimension(160, AdminUi.FIELD_HEIGHT));
-        txtUsername = AdminUi.textField("Nhập username");
+        txtUsername = AdminUi.textField("Tên đăng nhập hoặc email");
         txtUsername.addActionListener(e -> applyFilters());
         dateFrom = new AdminUi.DateField();
         dateTo = new AdminUi.DateField();

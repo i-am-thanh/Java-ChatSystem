@@ -59,7 +59,9 @@ public class StatisticsBUS {
         CREATED_NEWEST("Ngày tạo · Mới nhất"),
         CREATED_OLDEST("Ngày tạo · Cũ nhất"),
         NAME_AZ("Họ tên · A–Z"),
-        NAME_ZA("Họ tên · Z–A");
+        NAME_ZA("Họ tên · Z–A"),
+        EMAIL_AZ("Email · A–Z"),
+        EMAIL_ZA("Email · Z–A");
 
         private final String label;
 
@@ -239,7 +241,7 @@ public class StatisticsBUS {
         return statisticsDAO.findAllUsers().stream()
                 .filter(u -> inRange(u.getCreatedAt(), from, to))
                 .filter(u -> kw.isEmpty() || normalize(u.getFullName()).contains(kw)
-                        || normalize(u.getUsername()).contains(kw))
+                        || normalize(u.getUsername()).contains(kw) || normalize(u.getEmail()).contains(kw))
                 .sorted(userComparator(sort == null ? UserSort.CREATED_NEWEST : sort))
                 .collect(Collectors.toList());
     }
@@ -468,7 +470,12 @@ public class StatisticsBUS {
                 Comparator.nullsLast(Comparator.naturalOrder()));
         Comparator<User> byName = (a, b) -> collator.compare(nullToEmpty(a.getFullName()), nullToEmpty(b.getFullName()));
         Comparator<User> byUsername = Comparator.comparing(u -> nullToEmpty(u.getUsername()));
+        Comparator<User> byEmail = Comparator.comparing(u -> nullToEmpty(u.getEmail()).toLowerCase(Locale.ROOT));
         switch (sort) {
+            case EMAIL_AZ:
+                return byEmail.thenComparing(byUsername);
+            case EMAIL_ZA:
+                return byEmail.reversed().thenComparing(byUsername);
             case CREATED_OLDEST:
                 return byCreated.thenComparing(byName).thenComparing(byUsername);
             case NAME_AZ:

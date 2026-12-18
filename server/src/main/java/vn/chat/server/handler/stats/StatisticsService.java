@@ -36,13 +36,13 @@ public final class StatisticsService {
         AdminJson.validateDateRange(from, to);
         String name = AdminJson.optionalString(payload, "name");
         if (name != null && name.trim().length() > MAX_KEYWORD) {
-            throw new BusinessError("INVALID_REQUEST", "Từ khóa tên tối đa " + MAX_KEYWORD + " ký tự.");
+            throw new BusinessError("INVALID_REQUEST", "Từ khóa tên/email tối đa " + MAX_KEYWORD + " ký tự.");
         }
         String sort = AdminJson.optionalString(payload, "sort");
         if (sort != null && !sort.isBlank()
                 && !StatisticsRepository.REGISTRATION_SORTS.contains(sort.trim().toUpperCase(java.util.Locale.ROOT))) {
             throw new BusinessError("INVALID_REQUEST",
-                    "Kiểu sắp xếp không hợp lệ (CREATED_NEWEST, CREATED_OLDEST, NAME_AZ, NAME_ZA).");
+                    "Kiểu sắp xếp không hợp lệ (CREATED_NEWEST, CREATED_OLDEST, NAME_AZ, NAME_ZA, EMAIL_AZ, EMAIL_ZA).");
         }
         int offset = AdminJson.optionalInt(payload, "offset", 0);
         int limit = AdminJson.optionalInt(payload, "limit", StatisticsRepository.DEFAULT_PAGE_SIZE);

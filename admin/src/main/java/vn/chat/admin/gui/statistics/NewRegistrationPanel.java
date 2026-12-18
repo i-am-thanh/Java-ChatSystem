@@ -76,7 +76,7 @@ public class NewRegistrationPanel extends JPanel {
         AdminUi.RoundedPanel card = AdminUi.card(new GridBagLayout());
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
 
-        txtName = AdminUi.searchField("Tìm theo họ tên");
+        txtName = AdminUi.searchField("Tìm theo tên hoặc email");
         txtName.addActionListener(e -> applyFilters());
         cboSort = AdminUi.combo(UserSort.values());
         cboSort.addActionListener(e -> applyFilters());

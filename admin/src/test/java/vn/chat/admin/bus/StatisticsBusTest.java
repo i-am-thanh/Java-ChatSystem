@@ -75,6 +75,21 @@ class StatisticsBusTest {
     }
 
     // ----- A06 -----
+    @Test
+    void registrationEmailFilterAndSort() {
+        var users = MockDatabase.getInstance().getUsers();
+        User a = users.get(0), b = users.get(1);
+        a.setEmail("Z.last@unique.test");
+        b.setEmail("a.first@unique.test");
+        var asc = bus.getNewRegistrations(null, null, " @UNIQUE.TEST ", UserSort.EMAIL_AZ);
+        assertEquals(List.of(b, a), asc);
+        assertEquals(List.of(a, b), bus.getNewRegistrations(null, null, "@unique.test", UserSort.EMAIL_ZA));
+        LocalDate day = a.getCreatedAt().toLocalDate();
+        assertEquals(List.of(a), bus.getNewRegistrations(day, day, "z.last@", UserSort.EMAIL_AZ));
+        assertTrue(bus.getNewRegistrations(null, null, "missing@unique.test", UserSort.EMAIL_AZ).isEmpty());
+        a.setEmail(null);
+        assertDoesNotThrow(() -> bus.getNewRegistrations(null, null, "", UserSort.EMAIL_ZA));
+    }
 
     @Test
     @DisplayName("A06: đủ 12 tháng, tháng không có ai vẫn bằng 0")

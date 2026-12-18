@@ -27,7 +27,7 @@ public final class StatisticsRepository {
     // ===================== A05: Người dùng đăng ký mới =====================
 
     /** Các kiểu sắp xếp A05 mà giao diện hỗ trợ (ADM-05.03). */
-    public static final Set<String> REGISTRATION_SORTS = Set.of("CREATED_NEWEST", "CREATED_OLDEST", "NAME_AZ", "NAME_ZA");
+    public static final Set<String> REGISTRATION_SORTS = Set.of("CREATED_NEWEST", "CREATED_OLDEST", "NAME_AZ", "NAME_ZA", "EMAIL_AZ", "EMAIL_ZA");
 
     /**
      * ADM-05.01..04. Khoảng ngày [from, to] tính theo giờ Việt Nam, lọc ở SQL bằng index created_at.
@@ -56,7 +56,8 @@ public final class StatisticsRepository {
         String keyword = fold(nameKeyword);
         List<AccountEntity> matched = new ArrayList<>();
         for (AccountEntity u : inRange) {
-            if (keyword.isEmpty() || fold(u.fullName).contains(keyword) || fold(u.username).contains(keyword)) {
+            if (keyword.isEmpty() || fold(u.fullName).contains(keyword) || fold(u.username).contains(keyword)
+                    || fold(u.email).contains(keyword)) {
                 matched.add(u);
             }
         }
@@ -83,7 +84,11 @@ public final class StatisticsRepository {
         Comparator<AccountEntity> byCreated = Comparator.comparing((AccountEntity u) -> u.createdAt)
                 .thenComparingLong(u -> u.id);
         Comparator<AccountEntity> byName = Comparator.comparing((AccountEntity u) -> u.fullName, collator);
+        Comparator<AccountEntity> byEmail = Comparator.comparing(
+                (AccountEntity u) -> u.email == null ? "" : u.email.toLowerCase(Locale.ROOT));
         return switch (sort == null ? "CREATED_NEWEST" : sort.trim().toUpperCase(Locale.ROOT)) {
+            case "EMAIL_AZ" -> byEmail.thenComparingLong(u -> u.id);
+            case "EMAIL_ZA" -> byEmail.reversed().thenComparingLong(u -> u.id);
             case "CREATED_OLDEST" -> byCreated;
             case "NAME_AZ" -> byName.thenComparingLong(u -> u.id);
             case "NAME_ZA" -> byName.reversed().thenComparingLong(u -> u.id);

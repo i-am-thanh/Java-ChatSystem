@@ -44,11 +44,12 @@ public class SpamDAO {
                         item.get("reportedUserId").getAsLong(), AdminRuntime.longOrNull(item, "messageId"),
                         AdminRuntime.text(item, "reason"), AdminRuntime.text(item, "status"), AdminRuntime.text(item, "reportedAt"));
                 reports.add(r);
-                remoteUsers.putIfAbsent(r.getReporterId(), partialUser(r.getReporterId(),
-                        AdminRuntime.text(item, "reporterUsername"), AdminRuntime.text(item, "reporterFullName"), null));
+                remoteUsers.put(r.getReporterId(), partialUser(r.getReporterId(),
+                        AdminRuntime.text(item, "reporterUsername"), AdminRuntime.text(item, "reporterFullName"),
+                        AdminRuntime.text(item, "reporterEmail"), null));
                 remoteUsers.put(r.getReportedUserId(), partialUser(r.getReportedUserId(),
                         AdminRuntime.text(item, "reportedUsername"), AdminRuntime.text(item, "reportedFullName"),
-                        AdminRuntime.text(item, "reportedUserStatus")));
+                        AdminRuntime.text(item, "reportedEmail"), AdminRuntime.text(item, "reportedUserStatus")));
             }
             remoteReports = reports;
             return new ArrayList<>(reports);
@@ -158,11 +159,12 @@ public class SpamDAO {
         return r;
     }
 
-    private static User partialUser(long id, String username, String fullName, String status) {
+    private static User partialUser(long id, String username, String fullName, String email, String status) {
         User u = new User();
         u.setId(id);
         u.setUsername(username);
         u.setFullName(fullName);
+        u.setEmail(email);
         if (status != null) {
             u.setStatus(AccountStatus.valueOf(status));
         }

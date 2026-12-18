@@ -90,7 +90,8 @@ public class FriendStatsPanel extends JPanel {
                 txtCount.setText("");
             }
         });
-        cboSort = AdminUi.combo(UserSort.values());
+        cboSort = AdminUi.combo(new UserSort[]{UserSort.CREATED_NEWEST, UserSort.CREATED_OLDEST,
+                UserSort.NAME_AZ, UserSort.NAME_ZA});
         cboSort.setPreferredSize(new Dimension(270, AdminUi.FIELD_HEIGHT));
         cboSort.addActionListener(e -> applyFilters());
 
