@@ -2,6 +2,7 @@ package vn.chat.admin.gui.loginhistory;
 
 import vn.chat.admin.bus.LoginHistoryBUS;
 import vn.chat.admin.gui.statistics.AdminUi;
+import vn.chat.admin.gui.statistics.BackgroundLoad;
 import vn.chat.admin.gui.statistics.AdminUi.LineIcon;
 import vn.chat.common.model.LoginHistory;
 
@@ -175,6 +176,7 @@ public class LoginHistoryPanel extends JPanel {
         tableCardContainer.setOpaque(false);
         tableCardContainer.add(scroll, "TABLE");
         tableCardContainer.add(emptyState, "EMPTY");
+        tableCardContainer.add(AdminUi.loadingState(), "LOADING");
 
         card.add(tableCardContainer, BorderLayout.CENTER);
 
@@ -193,31 +195,31 @@ public class LoginHistoryPanel extends JPanel {
         applyFilters();
     }
 
+    private int requestSeq;
     private void applyFilters() {
         String query = txtSearch.getText().trim();
-        LocalDate from;
-        LocalDate to;
-        try {
-            from = dateFrom.getDate();
-            to = dateTo.getDate();
-            currentResults = loginHistoryBUS.searchLoginHistories(query, from, to,
-                    (LoginHistoryBUS.SortOption) cboSort.getSelectedItem());
-        } catch (IllegalArgumentException ex) {
-            AdminUi.showError(this, ex.getMessage());
-            return;
-        }
-
-        lblSummary.setText(currentResults.size() + " lần đăng nhập");
-        table.getTableHeader().repaint();
-        tableModel.setHistories(currentResults);
-
-        if (currentResults.isEmpty()) {
-            tableCardLayout.show(tableCardContainer, "EMPTY");
-        } else {
-            tableCardLayout.show(tableCardContainer, "TABLE");
-        }
+        LocalDate from, to;
+        try { from = dateFrom.getDate(); to = dateTo.getDate(); }
+        catch (IllegalArgumentException error) { AdminUi.showError(this, error.getMessage()); return; }
+        LoginHistoryBUS.SortOption sort = (LoginHistoryBUS.SortOption) cboSort.getSelectedItem();
+        int request = ++requestSeq;
+        lblSummary.setText("Đang tải…");
+        tableCardLayout.show(tableCardContainer, "LOADING");
+        BackgroundLoad.run(() -> loginHistoryBUS.searchLoginHistories(query, from, to, sort), histories -> {
+            if (request != requestSeq) return;
+            currentResults = histories;
+            lblSummary.setText(currentResults.size() + " lần đăng nhập");
+            table.getTableHeader().repaint();
+            tableModel.setHistories(currentResults);
+            tableCardLayout.show(tableCardContainer, currentResults.isEmpty() ? "EMPTY" : "TABLE");
+        }, error -> {
+            if (request != requestSeq) return;
+            lblSummary.setText("Không tải được lịch sử đăng nhập");
+            tableCardContainer.add(AdminUi.loadErrorState(error, this::applyFilters), "ERROR");
+            tableCardLayout.show(tableCardContainer, "ERROR");
+        });
     }
-
+    @Override public void removeNotify() { requestSeq++; super.removeNotify(); }
     // ===================== Table Model & Custom Renderers =====================
 
     private static class HistoryTableModel extends AbstractTableModel {

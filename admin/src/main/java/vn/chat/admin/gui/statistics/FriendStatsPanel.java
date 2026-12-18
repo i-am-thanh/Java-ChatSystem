@@ -201,13 +201,23 @@ public class FriendStatsPanel extends JPanel {
             }
             value = Integer.parseInt(text);
         }
-        List<FriendStat> stats;
-        try {
-            stats = statisticsBUS.getFriendStats(txtName.getText(), op, value, (UserSort) cboSort.getSelectedItem());
-        } catch (IllegalArgumentException ex) {
-            AdminUi.showError(this, ex.getMessage());
-            return;
-        }
+        String name = txtName.getText();
+        Integer wanted = value;
+        UserSort sort = (UserSort) cboSort.getSelectedItem();
+        int request = ++requestSeq;
+        lblCount.setText("Đang tải…"); scroll.setViewportView(AdminUi.loadingState());
+        BackgroundLoad.run(() -> statisticsBUS.getFriendStats(name, op, wanted, sort), stats -> {
+            if (request != requestSeq) return;
+            showStats(stats);
+        }, error -> {
+            if (request != requestSeq) return;
+            lblCount.setText("Không tải được thống kê bạn bè");
+            scroll.setViewportView(AdminUi.loadErrorState(error, this::applyFilters));
+        });
+    }
+    private int requestSeq;
+    @Override public void removeNotify() { requestSeq++; super.removeNotify(); }
+    private void showStats(List<FriendStat> stats) {
         tableModel.setStats(stats);
         lblCount.setText(stats.size() + " người dùng");
         if (stats.isEmpty()) {

@@ -1,6 +1,7 @@
 package vn.chat.admin.navigation;
 
 import vn.chat.admin.gui.groupmanagement.GroupListPanel;
+import vn.chat.admin.gui.AdminWindowChrome;
 import vn.chat.admin.gui.loginhistory.LoginHistoryPanel;
 import vn.chat.admin.gui.spam.SpamReportPanel;
 import vn.chat.admin.gui.statistics.*;
@@ -32,21 +33,23 @@ public class AdminFrame extends JFrame {
 
     // Màu sắc lấy từ bản thiết kế Figma
     public static final Color SIDEBAR_BG = new Color(0xEDB48C);
-    public static final Color SIDEBAR_CARD_BG = new Color(0xF4CAA9);
+    public static final Color SIDEBAR_CARD_BG = new Color(0xFADDC7);
     public static final Color SIDEBAR_DIVIDER = new Color(0xE1A780);
     public static final Color LOGOUT_BORDER = new Color(0xEAC9B2);
     public static final Color TEXT_DARK = AdminUi.TEXT;
-    public static final Color TEXT_MUTED = new Color(0x7E6C62);
+    public static final Color TEXT_MUTED = new Color(0x826F65);
     public static final Color ACCENT_BROWN = AdminUi.ACCENT;
     public static final Color CARD_HOVER = new Color(255, 255, 255, 70);
 
-    private static final int SIDEBAR_WIDTH = 223;
-    private static final String LOGO_RESOURCE = "/vn/chat/admin/chatme-admin-logo.png";
+    private static final int SIDEBAR_WIDTH = 272;
+    private static final String LOGO_RESOURCE = "/vn/chat/admin/chatme-login-chibi.png";
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel pnlCards = new JPanel(cardLayout);
     private final List<SidebarMenuItem> menuItems = new ArrayList<>();
-    private String currentCardName = "SPAM"; // Mặc định mở màn hình Báo cáo spam
+    private final Map<String, java.util.function.Supplier<JPanel>> panelFactories = new java.util.LinkedHashMap<>();
+    private final java.util.Set<String> loadedCards = new java.util.HashSet<>();
+    private String currentCardName = "USER"; // Mặc định mở màn hình Quản lý người dùng
 
     public AdminFrame() {
         super("ChatMe · Quản trị");
@@ -62,28 +65,28 @@ public class AdminFrame extends JFrame {
         setIconImages(windowIcons());
         getContentPane().setBackground(AdminUi.BG);
         setLayout(new BorderLayout());
+        AdminWindowChrome.install(this);
 
         // 1. Sidebar bên trái
         add(buildSidebar(), BorderLayout.WEST);
 
         // 2. Nội dung bên phải (CardLayout chứa 9 màn hình)
         pnlCards.setBackground(AdminUi.BG);
-        pnlCards.add(new UserManagementPanel(), "USER");
-        pnlCards.add(new LoginHistoryPanel(), "LOGIN");
-        pnlCards.add(new GroupListPanel(), "GROUP");
-        pnlCards.add(new SpamReportPanel(), "SPAM");
-        pnlCards.add(new NewRegistrationPanel(), "REG");
-        pnlCards.add(new RegistrationChartPanel(), "REG_CHART");
-        pnlCards.add(new FriendStatsPanel(), "FRIEND_STATS");
-        pnlCards.add(new ActivityStatsPanel(), "ACT_STATS");
-        pnlCards.add(new ActivityChartPanel(), "ACT_CHART");
+        panelFactories.put("USER", UserManagementPanel::new);
+        panelFactories.put("LOGIN", LoginHistoryPanel::new);
+        panelFactories.put("GROUP", GroupListPanel::new);
+        panelFactories.put("SPAM", SpamReportPanel::new);
+        panelFactories.put("REG", NewRegistrationPanel::new);
+        panelFactories.put("REG_CHART", RegistrationChartPanel::new);
+        panelFactories.put("FRIEND_STATS", FriendStatsPanel::new);
+        panelFactories.put("ACT_STATS", ActivityStatsPanel::new);
+        panelFactories.put("ACT_CHART", ActivityChartPanel::new);
         add(pnlCards, BorderLayout.CENTER);
 
-        // Vùng nội dung đúng bằng khung Figma (1024 x 720, trừ thanh tiêu đề 44px)
-        ((JComponent) getContentPane()).setPreferredSize(new Dimension(1024, 676));
-        pack();
-        setMinimumSize(new Dimension(960, 620));
-        setLocationRelativeTo(null);
+        // Cùng kích thước mặc định và giới hạn tối thiểu với User MainFrame.
+        setSize(1280, 800);
+        setMinimumSize(new Dimension(960, 640));
+        AdminWindowChrome.fitToWorkArea(this);
 
         selectMenu(currentCardName);
     }
@@ -93,6 +96,7 @@ public class AdminFrame extends JFrame {
     private JPanel buildSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout(0, 0));
         sidebar.setBackground(SIDEBAR_BG);
+        sidebar.setName("adminModuleNavigation");
         sidebar.setPreferredSize(new Dimension(SIDEBAR_WIDTH, 0));
 
         sidebar.add(new BrandHeader(), BorderLayout.NORTH);
@@ -101,7 +105,7 @@ public class AdminFrame extends JFrame {
         JPanel pnlNav = new JPanel();
         pnlNav.setLayout(new BoxLayout(pnlNav, BoxLayout.Y_AXIS));
         pnlNav.setOpaque(false);
-        pnlNav.setBorder(new EmptyBorder(0, 12, 8, 12));
+        pnlNav.setBorder(new EmptyBorder(0, 20, 8, 20));
         addMenuItem(pnlNav, "Quản lý người dùng", LineIcon.Kind.USERS, "USER");
         addMenuItem(pnlNav, "Nhật ký đăng nhập", LineIcon.Kind.CALENDAR, "LOGIN");
         addMenuItem(pnlNav, "Quản lý nhóm", LineIcon.Kind.USERS, "GROUP");
@@ -129,7 +133,7 @@ public class AdminFrame extends JFrame {
         item.setAlignmentX(Component.LEFT_ALIGNMENT);
         menuItems.add(item);
         container.add(item);
-        container.add(Box.createVerticalStrut(4));
+        container.add(Box.createVerticalStrut(12));
     }
 
     /** Thẻ quản trị viên (192 x 58) và nút Đăng xuất (194 x 42), cách đáy 15px. */
@@ -137,7 +141,7 @@ public class AdminFrame extends JFrame {
         JPanel footer = new JPanel();
         footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
         footer.setOpaque(false);
-        footer.setBorder(new EmptyBorder(8, 15, 15, 15));
+        footer.setBorder(new EmptyBorder(8, 20, 36, 20));
 
         AdminCard card = new AdminCard();
         card.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -154,12 +158,16 @@ public class AdminFrame extends JFrame {
         });
 
         footer.add(card);
-        footer.add(Box.createVerticalStrut(15));
+        footer.add(Box.createVerticalStrut(12));
         footer.add(btnLogout);
         return footer;
     }
 
     public void selectMenu(String cardName) {
+        if (!loadedCards.contains(cardName) && panelFactories.containsKey(cardName)) {
+            pnlCards.add(panelFactories.get(cardName).get(), cardName);
+            loadedCards.add(cardName);
+        }
         this.currentCardName = cardName;
         cardLayout.show(pnlCards, cardName);
         for (SidebarMenuItem item : menuItems) {
@@ -200,34 +208,7 @@ public class AdminFrame extends JFrame {
 
     /** Icon cửa sổ hình bong bóng chat như thanh tiêu đề trong Figma. */
     private static List<Image> windowIcons() {
-        List<Image> icons = new ArrayList<>();
-        for (int size : new int[]{16, 20, 24, 32, 48, 64}) {
-            BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g2 = img.createGraphics();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            float s = size / 16f;
-            g2.scale(s, s);
-            g2.setColor(TEXT_DARK);
-            g2.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            Path2D bubble = new Path2D.Float();
-            bubble.moveTo(3.5f, 2.5f);
-            bubble.lineTo(12.5f, 2.5f);
-            bubble.quadTo(14f, 2.5f, 14f, 4f);
-            bubble.lineTo(14f, 10f);
-            bubble.quadTo(14f, 11.5f, 12.5f, 11.5f);
-            bubble.lineTo(6.5f, 11.5f);
-            bubble.lineTo(3.5f, 14f);
-            bubble.lineTo(3.5f, 11.5f);
-            bubble.quadTo(2f, 11.5f, 2f, 10f);
-            bubble.lineTo(2f, 4f);
-            bubble.quadTo(2f, 2.5f, 3.5f, 2.5f);
-            bubble.closePath();
-            g2.draw(bubble);
-            g2.dispose();
-            icons.add(img);
-        }
-        return icons;
+        return vn.chat.common.ui.ChatMeWindowIcon.images();
     }
 
     // ===================== Thành phần sidebar =====================
@@ -235,29 +216,31 @@ public class AdminFrame extends JFrame {
     /** Logo chibi (53 x 56 tại 20, 28), chữ "ChatMe" / "QUẢN TRỊ" và đường kẻ ngang tại y = 100. */
     private static final class BrandHeader extends JComponent {
         private final BufferedImage logo = loadLogo();
-
         BrandHeader() {
-            setPreferredSize(new Dimension(SIDEBAR_WIDTH, 119));
+            setName("adminBrandHeader");
+            setPreferredSize(new Dimension(SIDEBAR_WIDTH, 158));
         }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = smooth(g);
+        @Override protected void paintComponent(Graphics graphics) {
+            Graphics2D g = smooth(graphics);
+            g.setColor(Color.WHITE);
+            g.fillRoundRect(20, 36, 232, 70, 30, 30);
+            AdminWindowChrome.chatIcon(22, ACCENT_BROWN).paintIcon(this, g, 34, 60);
+            g.setColor(TEXT_DARK);
+            g.setFont(AdminUi.bold(22));
+            FontMetrics font = g.getFontMetrics();
+            g.drawString("ChatMe", 66, 71 - font.getHeight() / 2 + font.getAscent());
             if (logo != null) {
-                g2.drawImage(logo, 20, 28, 53, 56, null);
+                double scale = Math.min(60.0 / logo.getWidth(), 56.0 / logo.getHeight());
+                int w = (int) Math.round(logo.getWidth() * scale);
+                int h = (int) Math.round(logo.getHeight() * scale);
+                g.drawImage(logo, 184 + (60 - w) / 2, 43 + (56 - h) / 2, w, h, null);
             }
-            g2.setColor(TEXT_DARK);
-            g2.setFont(AdminUi.bold(22));
-            g2.drawString("ChatMe", 88, 54);
-            g2.setColor(ACCENT_BROWN);
-            g2.setFont(AdminUi.bold(10));
-            g2.drawString("QUẢN TRỊ", 89, 74);
-            g2.setColor(SIDEBAR_DIVIDER);
-            g2.fillRect(16, 100, getWidth() - 32, 1);
-            g2.dispose();
+            g.setColor(ACCENT_BROWN);
+            g.setFont(AdminUi.bold(10));
+            g.drawString("KHÔNG GIAN QUẢN TRỊ", 20, 141);
+            g.dispose();
         }
     }
-
     /** Mục menu: nền trắng bo góc khi đang chọn, chữ và icon màu nâu. */
     private class SidebarMenuItem extends JComponent {
         private final String title;
@@ -269,11 +252,12 @@ public class AdminFrame extends JFrame {
 
         SidebarMenuItem(String title, LineIcon.Kind iconKind, String cardName) {
             this.title = title;
+            setName("adminNav" + cardName);
             this.cardName = cardName;
-            this.activeIcon = new LineIcon(iconKind, ACCENT_BROWN, 16);
-            this.normalIcon = new LineIcon(iconKind, ACCENT_BROWN, 16);
-            setMaximumSize(new Dimension(Short.MAX_VALUE, 40));
-            setPreferredSize(new Dimension(SIDEBAR_WIDTH - 24, 40));
+            this.activeIcon = new LineIcon(iconKind, ACCENT_BROWN, 18);
+            this.normalIcon = new LineIcon(iconKind, ACCENT_BROWN, 18);
+            setMaximumSize(new Dimension(SIDEBAR_WIDTH - 40, 46));
+            setPreferredSize(new Dimension(SIDEBAR_WIDTH - 40, 46));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             setToolTipText(title);
             addMouseListener(new MouseAdapter() {
@@ -312,16 +296,16 @@ public class AdminFrame extends JFrame {
             int h = getHeight();
             if (active) {
                 g2.setColor(Color.WHITE);
-                g2.fill(new RoundRectangle2D.Float(0, 0, w, h, 20, 20));
-            } else if (hovered) {
-                g2.setColor(CARD_HOVER);
-                g2.fill(new RoundRectangle2D.Float(0, 0, w, h, 20, 20));
+                g2.fill(new RoundRectangle2D.Float(0, 0, w, h, 16, 16));
+            } else {
+                g2.setColor(hovered ? new Color(0xFADDC7) : new Color(0xF5CDAA));
+                g2.fill(new RoundRectangle2D.Float(0, 0, w, h, 16, 16));
             }
-            (active ? activeIcon : normalIcon).paintIcon(this, g2, 14, (h - 16) / 2);
+            (active ? activeIcon : normalIcon).paintIcon(this, g2, 16, (h - 18) / 2);
             g2.setFont(active ? AdminUi.bold(12) : AdminUi.font(12));
             g2.setColor(active ? ACCENT_BROWN : TEXT_DARK);
             FontMetrics fm = g2.getFontMetrics();
-            g2.drawString(title, 41, (h - fm.getHeight()) / 2 + fm.getAscent());
+            g2.drawString(title, 46, (h - fm.getHeight()) / 2 + fm.getAscent());
             g2.dispose();
         }
     }
@@ -329,7 +313,7 @@ public class AdminFrame extends JFrame {
     /** Thẻ "Quản trị viên / @admin" với avatar tròn "QT". */
     private static final class AdminCard extends JComponent {
         AdminCard() {
-            Dimension d = new Dimension(SIDEBAR_WIDTH - 31, 58);
+            Dimension d = new Dimension(SIDEBAR_WIDTH - 40, 64);
             setPreferredSize(d);
             setMaximumSize(d);
             setMinimumSize(d);
@@ -341,30 +325,30 @@ public class AdminFrame extends JFrame {
             g2.setColor(SIDEBAR_CARD_BG);
             g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 20, 20));
             int cy = getHeight() / 2;
-            g2.setColor(AdminUi.AVATAR_BG);
-            g2.fill(new Ellipse2D.Float(12, cy - 16, 32, 32));
+            g2.setColor(Color.WHITE);
+            g2.fill(new Ellipse2D.Float(12, cy - 18, 36, 36));
             g2.setColor(ACCENT_BROWN);
             g2.setFont(AdminUi.bold(11));
             FontMetrics fm = g2.getFontMetrics();
-            g2.drawString("QT", 28 - fm.stringWidth("QT") / 2, cy - fm.getHeight() / 2 + fm.getAscent());
+            g2.drawString("QT", 30 - fm.stringWidth("QT") / 2, cy - fm.getHeight() / 2 + fm.getAscent());
             g2.setColor(TEXT_DARK);
             g2.setFont(AdminUi.bold(12));
-            g2.drawString("Quản trị viên", 54, 25);
+            g2.drawString("Quản trị viên", 60, 26);
             g2.setColor(TEXT_MUTED);
             g2.setFont(AdminUi.font(11));
-            g2.drawString("@admin", 54, 42);
+            g2.drawString("@admin", 60, 44);
             g2.dispose();
         }
     }
 
     /** Nút Đăng xuất: nền trắng viền nhạt, icon bên trái, chữ căn giữa. */
     private static final class LogoutButton extends JButton {
-        private final LineIcon icon = new LineIcon(LineIcon.Kind.LOGOUT, ACCENT_BROWN, 16);
+        private final LineIcon icon = new LineIcon(LineIcon.Kind.LOGOUT, ACCENT_BROWN, 18);
         private boolean over;
 
         LogoutButton() {
             super("Đăng xuất");
-            Dimension d = new Dimension(SIDEBAR_WIDTH - 29, 42);
+            Dimension d = new Dimension(SIDEBAR_WIDTH - 40, 46);
             setPreferredSize(d);
             setMaximumSize(d);
             setMinimumSize(d);

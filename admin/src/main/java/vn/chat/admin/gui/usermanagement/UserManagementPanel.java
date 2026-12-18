@@ -2,6 +2,7 @@ package vn.chat.admin.gui.usermanagement;
 
 import vn.chat.admin.bus.AdminUserBUS;
 import vn.chat.admin.gui.statistics.AdminUi;
+import vn.chat.admin.gui.statistics.BackgroundLoad;
 import vn.chat.admin.gui.statistics.AdminUi.LineIcon;
 import vn.chat.common.enums.AccountStatus;
 import vn.chat.common.model.User;
@@ -55,6 +56,7 @@ public class UserManagementPanel extends JPanel {
 
     /** Danh sách kết quả lọc hiện tại */
     private List<User> currentResults = new ArrayList<>();
+    private int requestSeq;
 
     private static class StatusFilterItem {
         final AccountStatus status;
@@ -297,6 +299,7 @@ public class UserManagementPanel extends JPanel {
         tableCardContainer.setOpaque(false);
         tableCardContainer.add(scroll, "TABLE");
         tableCardContainer.add(emptyState, "EMPTY");
+        tableCardContainer.add(AdminUi.loadingState(), "LOADING");
 
         card.add(tableCardContainer, BorderLayout.CENTER);
 
@@ -325,7 +328,24 @@ public class UserManagementPanel extends JPanel {
         AdminUserBUS.SortOption sort = (AdminUserBUS.SortOption) cboSort.getSelectedItem();
         AdminUserBUS.SearchField field = (AdminUserBUS.SearchField) cboField.getSelectedItem();
 
-        currentResults = adminUserBUS.searchUsers(query, field, statusFilter, sort);
+        int request = ++requestSeq;
+        lblCount.setText("Đang tải…");
+        tableCardLayout.show(tableCardContainer, "LOADING");
+        BackgroundLoad.run(() -> adminUserBUS.searchUsers(query, field, statusFilter, sort), users -> {
+            if (request != requestSeq) return;
+            currentResults = users;
+            showResults();
+        }, error -> {
+            if (request != requestSeq) return;
+            lblCount.setText("Không tải được danh sách người dùng");
+            tableCardContainer.add(AdminUi.loadErrorState(error, this::applyFilters), "ERROR");
+            tableCardLayout.show(tableCardContainer, "ERROR");
+        });
+    }
+
+    @Override public void removeNotify() { requestSeq++; super.removeNotify(); }
+
+    private void showResults() {
         tableModel.setUsers(currentResults);
         long activeCount = currentResults.stream().filter(u -> u.getStatus() == AccountStatus.ACTIVE).count();
         long lockedCount = currentResults.stream().filter(u -> u.getStatus() == AccountStatus.LOCKED).count();

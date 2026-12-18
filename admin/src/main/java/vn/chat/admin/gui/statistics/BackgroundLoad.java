@@ -10,12 +10,12 @@ import java.util.function.Consumer;
  * Màn hình tự giữ số thứ tự yêu cầu để bỏ kết quả của lần tải cũ.
  * Phân công: [TV3]
  */
-final class BackgroundLoad {
+public final class BackgroundLoad {
 
     private BackgroundLoad() {
     }
 
-    static <T> void run(Callable<T> work, Consumer<T> success, Consumer<Throwable> failure) {
+    public static <T> void run(Callable<T> work, Consumer<T> success, Consumer<Throwable> failure) {
         new SwingWorker<T, Void>() {
             @Override
             protected T doInBackground() throws Exception {
@@ -40,7 +40,7 @@ final class BackgroundLoad {
     }
 
     /** Thông điệp hiển thị cho người dùng; RemoteFailure của AdminRuntime đã là tiếng Việt. */
-    static String message(Throwable error) {
+    public static String message(Throwable error) {
         String text = error == null ? null : error.getMessage();
         return text == null || text.isBlank() ? "Không tải được dữ liệu thống kê. Vui lòng thử lại." : text;
     }

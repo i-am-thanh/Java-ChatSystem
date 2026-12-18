@@ -111,6 +111,7 @@ public class UserDetailDialog extends JDialog {
 
         if (initialTabIndex > 0 && initialTabIndex < tabTitles.length) {
             tabBar.setSelectedIndex(initialTabIndex);
+            cardLayout.show(tabContainer, initialTabIndex == 1 ? "FRIENDS" : "HISTORY");
         }
     }
 

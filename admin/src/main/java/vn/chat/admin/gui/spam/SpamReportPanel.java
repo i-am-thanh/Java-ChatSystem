@@ -2,6 +2,7 @@ package vn.chat.admin.gui.spam;
 
 import vn.chat.admin.bus.SpamBUS;
 import vn.chat.admin.gui.statistics.AdminUi;
+import vn.chat.admin.gui.statistics.BackgroundLoad;
 import vn.chat.admin.gui.statistics.AdminUi.LineIcon;
 import vn.chat.common.enums.SpamReportStatus;
 import vn.chat.common.model.SpamReport;
@@ -265,25 +266,34 @@ public class SpamReportPanel extends JPanel {
     }
 
     /** Đọc bộ lọc, gọi BUS, cập nhật số đếm trên tab và bảng. */
+    private int requestSeq;
+    private boolean loading;
     private void applyFilters() {
-        LocalDate from;
-        LocalDate to;
-        try {
-            from = dateFrom.getDate();
-            to = dateTo.getDate();
-            appliedResult = spamBUS.searchReports((SpamBUS.UserField) cboUserField.getSelectedItem(),
-                    txtUsername.getText(), from, to, (SpamBUS.SortOption) cboSort.getSelectedItem());
-        } catch (IllegalArgumentException ex) {
-            AdminUi.showError(this, ex.getMessage());
-            return;
-        }
-        for (int i = 0; i < TAB_TITLES.length; i++) {
-            tabs.setLabel(i, TAB_TITLES[i] + " (" + SpamBUS.count(appliedResult, TAB_STATUS[i]) + ")");
-        }
-        showTab();
+        LocalDate from, to;
+        try { from = dateFrom.getDate(); to = dateTo.getDate(); }
+        catch (IllegalArgumentException error) { AdminUi.showError(this, error.getMessage()); return; }
+        SpamBUS.UserField userField = (SpamBUS.UserField) cboUserField.getSelectedItem();
+        String username = txtUsername.getText();
+        SpamBUS.SortOption sort = (SpamBUS.SortOption) cboSort.getSelectedItem();
+        int request = ++requestSeq;
+        loading = true;
+        scroll.setViewportView(AdminUi.loadingState());
+        BackgroundLoad.run(() -> spamBUS.searchReports(userField, username, from, to, sort), reports -> {
+            if (request != requestSeq) return;
+            loading = false;
+            appliedResult = reports;
+            for (int i = 0; i < TAB_TITLES.length; i++)
+                tabs.setLabel(i, TAB_TITLES[i] + " (" + SpamBUS.count(appliedResult, TAB_STATUS[i]) + ")");
+            showTab();
+        }, error -> {
+            if (request != requestSeq) return;
+            loading = false;
+            scroll.setViewportView(AdminUi.loadErrorState(error, this::applyFilters));
+        });
     }
-
+    @Override public void removeNotify() { requestSeq++; super.removeNotify(); }
     private void showTab() {
+        if (loading) { scroll.setViewportView(AdminUi.loadingState()); return; }
         List<SpamReport> rows = SpamBUS.filterByStatus(appliedResult, TAB_STATUS[tabs.getSelectedIndex()]);
         tableModel.setReports(rows);
         boolean empty = rows.isEmpty();

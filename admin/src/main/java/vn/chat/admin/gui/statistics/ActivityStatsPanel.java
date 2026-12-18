@@ -248,18 +248,26 @@ public class ActivityStatsPanel extends JPanel {
             }
             value = Integer.parseInt(text);
         }
-        LocalDate from;
-        LocalDate to;
-        List<ActivityStat> stats;
-        try {
-            from = range.getFrom();
-            to = range.getTo();
-            stats = statisticsBUS.getActivityStats(from, to, txtName.getText(), op, value,
-                    (ActivitySort) cboSort.getSelectedItem());
-        } catch (IllegalArgumentException ex) {
-            AdminUi.showError(this, ex.getMessage());
-            return;
-        }
+        LocalDate from, to;
+        try { from = range.getFrom(); to = range.getTo(); }
+        catch (IllegalArgumentException error) { AdminUi.showError(this, error.getMessage()); return; }
+        String name = txtName.getText();
+        Integer wanted = value;
+        ActivitySort sort = (ActivitySort) cboSort.getSelectedItem();
+        int request = ++requestSeq;
+        lblCount.setText("Đang tải…"); scroll.setViewportView(AdminUi.loadingState());
+        BackgroundLoad.run(() -> statisticsBUS.getActivityStats(from, to, name, op, wanted, sort), stats -> {
+            if (request != requestSeq) return;
+            showStats(stats, from, to);
+        }, error -> {
+            if (request != requestSeq) return;
+            lblCount.setText("Không tải được thống kê hoạt động");
+            scroll.setViewportView(AdminUi.loadErrorState(error, this::applyFilters));
+        });
+    }
+    private int requestSeq;
+    @Override public void removeNotify() { requestSeq++; super.removeNotify(); }
+    private void showStats(List<ActivityStat> stats, LocalDate from, LocalDate to) {
         tableModel.setStats(stats);
         lblCount.setText(stats.size() + " người dùng");
         lblRange.setText(AdminUi.RangeFilter.describe(from, to));
