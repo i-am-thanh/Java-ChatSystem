@@ -11,6 +11,7 @@ abstract class AuthDialog extends JDialog {
 
     AuthDialog(JFrame parent, String screenName) {
         super(parent, "ChatMe", true);
+        setIconImages(vn.chat.common.ui.ChatMeWindowIcon.images());
         setName(screenName); setUndecorated(true); setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(1024, 720); setMinimumSize(new Dimension(860, 480)); setLocationRelativeTo(parent);
         setLayout(new BorderLayout()); add(titleBar(), BorderLayout.NORTH);

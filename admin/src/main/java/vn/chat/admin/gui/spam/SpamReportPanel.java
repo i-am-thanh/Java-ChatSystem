@@ -88,7 +88,7 @@ public class SpamReportPanel extends JPanel {
     }
 
     private JPanel buildFilterCard() {
-        AdminUi.RoundedPanel card = AdminUi.card(new GridBagLayout());
+        AdminUi.RoundedPanel card = new FilterCard();
         card.setBorder(new EmptyBorder(14, 16, 14, 16));
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.HORIZONTAL;
@@ -167,7 +167,34 @@ public class SpamReportPanel extends JPanel {
         c.weightx = 1;
         c.insets = new Insets(14, 0, 0, 0);
         card.add(sortRow, c);
-        return card;
+        JScrollPane scroll = new JScrollPane(card, JScrollPane.VERTICAL_SCROLLBAR_NEVER,
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scroll.setName("adminSpamFilterScroll");
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        JPanel wrapper = new JPanel(new BorderLayout());
+        wrapper.setOpaque(false);
+        wrapper.add(scroll);
+        return wrapper;
+    }
+
+    /** Giữ đủ chiều rộng bộ lọc; cửa sổ hẹp cuộn ngang thay vì cắt nút và ngày. */
+    private static final class FilterCard extends AdminUi.RoundedPanel implements Scrollable {
+        FilterCard() { super(12, AdminUi.CARD, AdminUi.BORDER); setLayout(new GridBagLayout()); }
+        @Override public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            return new Dimension(Math.max(780, size.width), size.height);
+        }
+        @Override public Dimension getPreferredScrollableViewportSize() {
+            return new Dimension(1, super.getPreferredSize().height + 18);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getParent().getWidth() >= getPreferredSize().width;
+        }
+        @Override public boolean getScrollableTracksViewportHeight() { return true; }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int orientation, int direction) { return 24; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int orientation, int direction) { return 120; }
     }
 
     private JPanel buildTableCard() {

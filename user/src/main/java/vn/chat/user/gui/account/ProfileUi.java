@@ -20,9 +20,45 @@ final class ProfileUi {
     static final class Page {
         final JPanel panel = column();
         private int y = 66;
-        void add(JComponent component, int height) { row(panel, component, WIDTH, height); y += height; }
+        void add(JComponent component, int height) { stretchRow(panel, component, WIDTH, height); y += height; }
         void gap(int height) { panel.add(Box.createVerticalStrut(height)); y += height; }
         void at(int position) { gap(Math.max(0, position - y)); }
+    }
+
+    static void stretchRow(JPanel panel, JComponent component, int preferredWidth, int height) {
+        component.setMinimumSize(new Dimension(1, height));
+        component.setPreferredSize(new Dimension(preferredWidth, height));
+        component.setMaximumSize(new Dimension(Integer.MAX_VALUE, height));
+        component.setAlignmentX(Component.LEFT_ALIGNMENT);
+        panel.add(component);
+    }
+
+    static JScrollPane responsiveScroll(JPanel page) {
+        JPanel viewport = new ProfileViewport();
+        viewport.setBorder(BorderFactory.createEmptyBorder(22, 40, 24, 40));
+        GridBagConstraints c = new GridBagConstraints();
+        c.weightx = 1; c.weighty = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.anchor = GridBagConstraints.NORTHWEST;
+        viewport.add(page, c);
+        JScrollPane scroll = new JScrollPane(viewport, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setName("profileContentScroll");
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(Color.WHITE);
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
+        return scroll;
+    }
+
+    private static final class ProfileViewport extends JPanel implements Scrollable {
+        ProfileViewport() { super(new GridBagLayout()); setBackground(Color.WHITE); }
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 20; }
+        @Override public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return Math.max(20, r.height - 40); }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() {
+            return getParent() != null && getParent().getHeight() >= getPreferredSize().height;
+        }
     }
 
     static RoundedPanel card(Color fill, int vertical, int horizontal) {
@@ -46,10 +82,10 @@ final class ProfileUi {
         card.add(face, BorderLayout.WEST);
         JPanel text = column();
         JLabel name = label(info.fullName(), 20, true, INK); name.setToolTipText(info.fullName());
-        row(text, name, 350, 28);
+        stretchRow(text, name, 350, 28);
         JLabel username = label("@" + info.username(), 12, false, MUTED); username.setToolTipText(username.getText());
-        row(text, username, 350, 24);
-        row(text, label("ID: " + info.id() + " · Tham gia " + (info.createdAt() == null ? "—" : info.createdAt().format(DATE)), 11, false, MUTED), 350, 18);
+        stretchRow(text, username, 350, 24);
+        stretchRow(text, label("ID: " + info.id() + " · Tham gia " + (info.createdAt() == null ? "—" : info.createdAt().format(DATE)), 11, false, MUTED), 350, 18);
         card.add(text);
         RoundedPanel badge = new RoundedPanel(info.status() == AccountStatus.LOCKED ? new Color(0xFEF4F3) : new Color(0xEFF8F2), 30);
         badge.setPreferredSize(new Dimension(138, 30)); badge.setLayout(new GridBagLayout());
@@ -102,8 +138,8 @@ final class ProfileUi {
     static void group(JPanel target, String title, JComponent field, String error, int width, boolean helper) {
         JPanel column = column(); JLabel caption = label(title, 12, true, INK);
         caption.setLabelFor(field); field.getAccessibleContext().setAccessibleName(title.replace(" *", ""));
-        row(column, caption, width, 18); column.add(Box.createVerticalStrut(10)); row(column, field, width, 44);
-        if (helper) row(column, label(error == null ? "" : error, 11, false, AuthUi.ERROR), width, 18);
+        stretchRow(column, caption, width, 18); column.add(Box.createVerticalStrut(10)); stretchRow(column, field, width, 44);
+        if (helper) stretchRow(column, label(error == null ? "" : error, 11, false, AuthUi.ERROR), width, 18);
         target.add(column);
     }
 

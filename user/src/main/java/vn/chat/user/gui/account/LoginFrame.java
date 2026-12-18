@@ -51,6 +51,7 @@ public class LoginFrame extends JFrame {
     /** Mở trực tiếp một trạng thái để duyệt/chụp ảnh V1. */
     public LoginFrame(LoginState initialState) {
         super("ChatMe");
+        setIconImages(vn.chat.common.ui.ChatMeWindowIcon.images());
         setName("U01");
         setUndecorated(true);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);

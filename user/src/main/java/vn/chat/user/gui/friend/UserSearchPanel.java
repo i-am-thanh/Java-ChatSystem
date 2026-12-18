@@ -51,7 +51,7 @@ public class UserSearchPanel extends JPanel {
         this.user=java.util.Objects.requireNonNull(user);this.bus=java.util.Objects.requireNonNull(bus);preview=initial!=null;
         setName("U07Content");setLayout(new BorderLayout());setBackground(Color.WHITE);
         base.setBackground(Color.WHITE);base.add(buildSidebar(),BorderLayout.WEST);base.add(buildPage());add(base);
-        delay.setRepeats(false);if(preview)configurePreview(initial);else updateSidebarCount();
+        delay.setRepeats(false);if(preview)configurePreview(initial);
         query.getDocument().addDocumentListener(new DocumentListener(){
             public void insertUpdate(DocumentEvent e){changed();}public void removeUpdate(DocumentEvent e){changed();}public void changedUpdate(DocumentEvent e){changed();}
             private void changed(){validation.setText("");if(!query.getText().equals(lastQuery)&&!searching){results=null;unavailable=false;message=null;}render(false);}
@@ -66,7 +66,7 @@ public class UserSearchPanel extends JPanel {
     public boolean isBusy(){return searching||writing||worker!=null||delay.isRunning();}
     private MainFrame owner(){return SwingUtilities.getWindowAncestor(this) instanceof MainFrame main?main:null;}
     private void navigate(MainFrame.Screen screen){if(!isBusy()&&owner()!=null)owner().showScreen(screen);}
-    private void updateSidebarCount(){try{var snapshot=bus.loadRequests(user.getId());sidebarCount.setText(String.valueOf(snapshot.received().size()+snapshot.sent().size()));}catch(RuntimeException ex){sidebarCount.setText("—");}}
+    private void updateSidebarCount(){if(owner()!=null)return;try{var snapshot=bus.loadRequests(user.getId());sidebarCount.setText(String.valueOf(snapshot.received().size()));}catch(RuntimeException ex){sidebarCount.setText("—");}}
 
     private JComponent buildSidebar(){
         side.setOpaque(true);side.setBackground(PEACH);side.setBorder(BorderFactory.createEmptyBorder(36,20,36,20));

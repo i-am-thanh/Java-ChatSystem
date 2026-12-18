@@ -39,16 +39,16 @@ import java.util.function.Consumer;
 public final class AdminUi {
 
     // ===== Bảng màu lấy trực tiếp từ Figma =====
-    public static final Color BG = new Color(0xFAF8F6);
+    public static final Color BG = Color.WHITE;
     public static final Color CARD = Color.WHITE;
-    public static final Color BORDER = new Color(0xE9E0DA);
+    public static final Color BORDER = new Color(0xE9DCD4);
     public static final Color LINE = new Color(0xF3EEEB);
     public static final Color PRIMARY = new Color(0xEDB48C);
     public static final Color PRIMARY_HOVER = new Color(0xE6A578);
     public static final Color PRIMARY_SOFT = new Color(0xFCF0E6);
-    public static final Color ACCENT = new Color(0x93451F);
-    public static final Color TEXT = new Color(0x30251F);
-    public static final Color MUTED = new Color(0x76665D);
+    public static final Color ACCENT = new Color(0xA64418);
+    public static final Color TEXT = new Color(0x332821);
+    public static final Color MUTED = new Color(0x826F65);
     public static final Color PLACEHOLDER = new Color(0x9A8D84);
     public static final Color HEADER_BG = new Color(0xF9F4F0);
     public static final Color AVATAR_BG = new Color(0xF9E2D1);
@@ -63,9 +63,30 @@ public final class AdminUi {
     public static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     public static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm");
 
-    public static final int FIELD_HEIGHT = 36;
+    public static final int FIELD_HEIGHT = 44;
 
     private AdminUi() {
+    }
+
+    public static JPanel loadingState() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setName("adminDataLoading"); panel.setBackground(CARD);
+        panel.add(mutedLabel("Đang tải dữ liệu…"));
+        return panel;
+    }
+
+    public static JPanel loadErrorState(Throwable error, Runnable retry) {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setName("adminDataLoadError"); panel.setBackground(CARD);
+        JPanel content = new JPanel(new BorderLayout(0, 12)); content.setOpaque(false);
+        JTextArea text = new JTextArea(BackgroundLoad.message(error), 3, 32);
+        text.setEditable(false); text.setOpaque(false); text.setLineWrap(true); text.setWrapStyleWord(true);
+        text.setFont(font(12)); text.setForeground(DANGER_TEXT);
+        content.add(text);
+        JButton button = secondaryButton("Thử lại");
+        button.addActionListener(event -> retry.run()); content.add(button, BorderLayout.SOUTH);
+        panel.add(content);
+        return panel;
     }
 
     // ===== Font =====
@@ -119,7 +140,7 @@ public final class AdminUi {
     public static JPanel page() {
         JPanel p = new JPanel(new BorderLayout(0, 16));
         p.setBackground(BG);
-        p.setBorder(new EmptyBorder(28, 24, 20, 24));
+        p.setBorder(new EmptyBorder(40, 40, 36, 40));
         return p;
     }
 
@@ -128,7 +149,7 @@ public final class AdminUi {
         JPanel bar = new JPanel(new BorderLayout());
         bar.setOpaque(false);
         JLabel lbl = new JLabel(title);
-        lbl.setFont(bold(26));
+        lbl.setFont(bold(28));
         lbl.setForeground(TEXT);
         bar.add(lbl, BorderLayout.WEST);
         if (onRefresh != null) {
@@ -704,9 +725,9 @@ public final class AdminUi {
                 month = month.plusMonths(1);
                 rebuild();
             });
+            nav.add(prev, BorderLayout.WEST);
             title.setFont(bold(14));
             title.setForeground(TEXT);
-            nav.add(prev, BorderLayout.WEST);
             nav.add(title, BorderLayout.CENTER);
             nav.add(next, BorderLayout.EAST);
             add(nav, BorderLayout.NORTH);

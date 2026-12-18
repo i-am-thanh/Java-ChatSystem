@@ -29,6 +29,11 @@ public class MainFrame extends JFrame {
     private final CardLayout navigation = new CardLayout();
     private final JPanel pages = new JPanel(navigation);
     private final Map<String, NavButton> buttons = new LinkedHashMap<>();
+    private final java.util.List<JLabel> chatUnreadBadges = new java.util.ArrayList<>();
+    private final java.util.List<JLabel> incomingRequestBadges = new java.util.ArrayList<>();
+    private final IncomingRequestCounter requestCounter;
+    private final Timer requestCountTimer;
+    private AutoCloseable requestPacketSubscription;
     public enum Screen { CHAT, FRIENDS, REQUESTS, SEARCH, PROFILE, SETTINGS }
     private JPanel sidebar;
     private Screen currentScreen;
@@ -78,6 +83,20 @@ public class MainFrame extends JFrame {
         pages.add(new vn.chat.user.gui.group.SecuritySettingsPanel(),"SETTINGS");
         workspace.add(pages, BorderLayout.CENTER);
         shell.add(workspace, BorderLayout.CENTER);
+        installChatUnreadBadges(shell);
+        chatPanel.addPropertyChangeListener("unreadConversationCount",
+                event -> updateChatUnreadBadges((Integer) event.getNewValue()));
+        updateChatUnreadBadges(chatPanel.getUnreadConversationCount());
+        vn.chat.user.bus.FriendBUS requestBus = new vn.chat.user.bus.FriendBUS();
+        requestCounter = new IncomingRequestCounter(
+                () -> requestBus.loadRequests(currentUser.getId()).received().size(),
+                count -> updateBadges(incomingRequestBadges, count, "lời mời kết bạn đang chờ"));
+        requestCountTimer = new Timer(15000, event -> requestCounter.refresh());
+        if (vn.chat.user.net.ClientRuntime.enabled()) requestPacketSubscription =
+                vn.chat.user.net.ClientRuntime.listenPackets(event -> {
+                    if (java.util.Set.of("FRIEND_REQUEST_RECEIVED", "FRIEND_UPDATED").contains(event.name()))
+                        requestCounter.refresh();
+                });
         selectPage(searchPreview != null ? "SEARCH" : requestPreview != null ? "REQUESTS" : friendPreview != null || u08Preview != null ? "FRIENDS" : "CHAT");
         ChatMeWindowChrome.fitToWorkArea(this);
         if(vn.chat.user.net.ClientRuntime.enabled())runtimeSubscription=vn.chat.user.net.ClientRuntime.listen(event->{
@@ -88,7 +107,12 @@ public class MainFrame extends JFrame {
         });
         addWindowListener(new java.awt.event.WindowAdapter(){
             @Override public void windowClosing(java.awt.event.WindowEvent event){vn.chat.user.net.ClientRuntime.logout();}
-            @Override public void windowClosed(java.awt.event.WindowEvent event){if(runtimeSubscription!=null)try{runtimeSubscription.close();}catch(Exception ignored){}}
+            @Override public void windowOpened(java.awt.event.WindowEvent event){requestCountTimer.start();}
+            @Override public void windowClosed(java.awt.event.WindowEvent event){
+                requestCountTimer.stop(); requestCounter.close();
+                if(requestPacketSubscription!=null)try{requestPacketSubscription.close();}catch(Exception ignored){}
+                if(runtimeSubscription!=null)try{runtimeSubscription.close();}catch(Exception ignored){}
+            }
         });
         if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())SwingUtilities.invokeLater(()->{if(isDisplayable())vn.chat.user.net.ClientRuntime.announceGroupKeyStatus();});
     }
@@ -128,7 +152,6 @@ public class MainFrame extends JFrame {
         addNavigation(top, "FRIENDS", FriendUi.Kind.USERS, "Bạn bè");
         addNavigation(top, "REQUESTS", FriendUi.Kind.MAIL, "Lời mời kết bạn");
         addNavigation(top, "SEARCH", FriendUi.Kind.ADD, "Tìm bạn mới");
-        if(vn.chat.user.net.ClientRuntime.e2eeGuiEnabled())addNavigation(top,"SETTINGS",FriendUi.Kind.MORE,"Cài đặt");
         sidebar.add(top, BorderLayout.NORTH);
         JPanel footer = new JPanel(new BorderLayout());
         footer.setOpaque(false);
@@ -221,7 +244,61 @@ public class MainFrame extends JFrame {
         container.add(Box.createVerticalStrut(12));
     }
 
+    private void installChatUnreadBadges(Container parent) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JButton button && button.getName() != null && java.util.Set.of(
+                    "openCHAT", "friendNavCHAT", "requestNavCHAT", "searchNavCHAT",
+                    "openREQUESTS", "friendNavREQUESTS", "requestNavREQUESTS", "searchNavREQUESTS").contains(button.getName())) {
+                boolean requestBadge = button.getName().endsWith("REQUESTS");
+                if (requestBadge && button.getParent().getLayout() instanceof BorderLayout layout) {
+                    Component previous = layout.getLayoutComponent(BorderLayout.EAST);
+                    if (previous != null) button.getParent().remove(previous);
+                }
+                JLabel badge = new JLabel("", SwingConstants.CENTER) {
+                    @Override protected void paintComponent(Graphics graphics) {
+                        Graphics2D g = (Graphics2D) graphics.create();
+                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        g.setColor(Color.WHITE);
+                        int height = 22;
+                        g.fillRoundRect(0, (getHeight() - height) / 2, getWidth(), height, height, height);
+                        g.dispose();
+                        super.paintComponent(graphics);
+                    }
+                };
+                badge.setName((requestBadge ? "incomingRequests_" : "unreadConversations_") + button.getName());
+                badge.setFont(AppFont.bold(11));
+                badge.setForeground(ACCENT);
+                badge.setVisible(false);
+                button.setLayout(new BorderLayout());
+                button.add(badge, BorderLayout.EAST);
+                (requestBadge ? incomingRequestBadges : chatUnreadBadges).add(badge);
+            } else if (component instanceof Container container) {
+                installChatUnreadBadges(container);
+            }
+        }
+    }
+
+    private void updateChatUnreadBadges(int count) {
+        updateBadges(chatUnreadBadges, count, "hội thoại chưa đọc");
+    }
+
+    private void updateBadges(java.util.List<JLabel> badges, int count, String caption) {
+        for (JLabel badge : badges) {
+            badge.setText(Integer.toString(count));
+            badge.setPreferredSize(new Dimension(Math.max(22,
+                    badge.getFontMetrics(badge.getFont()).stringWidth(badge.getText()) + 12), 22));
+            String description = count + " " + caption;
+            if (badge.getParent() instanceof JButton button)
+                button.setToolTipText(count > 0 ? button.getText() + " · " + description : button.getText());
+            badge.getAccessibleContext().setAccessibleName(description);
+            badge.setVisible(count > 0);
+        }
+        revalidate();
+        repaint();
+    }
+
     private void selectPage(String page) {
+        requestCounter.refresh();
         currentScreen = Screen.valueOf(page);
         boolean fullPage = currentScreen == Screen.PROFILE || currentScreen == Screen.FRIENDS || currentScreen == Screen.REQUESTS || currentScreen == Screen.SEARCH;
         sidebar.setVisible(!fullPage);

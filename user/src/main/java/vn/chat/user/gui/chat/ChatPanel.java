@@ -90,6 +90,10 @@ public class ChatPanel extends JPanel {
         if (isShowing() && isWindowActive() && (!this.remote||!this.sending)) refresh(false, false);
     });
     private List<ConversationItem> allItems = List.of();
+    private int unreadConversationCount;
+
+    /** Số hội thoại có tin chưa đọc, không phải tổng số tin chưa đọc. */
+    public int getUnreadConversationCount() { return unreadConversationCount; }
     private ConversationItem temporaryConversation;
     private List<ThreadMessage> displayedMessages = List.of();
     private record PendingSend(long conversation,ThreadMessage message,String state){}
@@ -159,7 +163,10 @@ public class ChatPanel extends JPanel {
         messageScroll.getViewport().addChangeListener(e->ackVisible());
         addHierarchyListener(event -> {
             if(remote&&(event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED)!=0&&!isShowing())dismissTemporaryConversation();
-            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && (!remote||!refreshing)) refresh(true, false);
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && (!remote||!refreshing)) {
+                if (remote && !allItems.isEmpty()) { refreshMetadata(); ackVisible(); }
+                else refresh(true, false);
+            }
         });
     }
 
@@ -422,10 +429,7 @@ public class ChatPanel extends JPanel {
         Long messageId = message == null ? null : message.id();
         String content = message == null ? null : message.content();
         new ReportSpamDialog(ownerFrame(), viewerId, reportedUserId, name, "", messageId, content, time,
-                report -> JOptionPane.showMessageDialog(ownerFrame(),
-                        "Đã gửi báo cáo spam (#" + report.getId() + ") đối với " + name
-                                + ".\nQuản trị viên sẽ xem xét báo cáo của bạn.",
-                        "Báo cáo spam", JOptionPane.INFORMATION_MESSAGE))
+                report -> new SpamReportSuccessDialog(ownerFrame(), name).setVisible(true))
                 .setVisible(true);
     }
 
@@ -982,6 +986,11 @@ public class ChatPanel extends JPanel {
     }
 
     private void filterConversations() {
+        int previous = unreadConversationCount;
+        unreadConversationCount = (int) allItems.stream()
+                .filter(item -> item.unreadCount() > 0)
+                .map(ConversationItem::id).distinct().count();
+        firePropertyChange("unreadConversationCount", previous, unreadConversationCount);
         selecting = true;
         try {
             conversationModel.clear();
@@ -1599,7 +1608,7 @@ public class ChatPanel extends JPanel {
         super.addNotify();
         if(searchDock!=null)searchUI.resume();
         refreshTimer.start();
-        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(realtimeEvent(event))return;if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(event.name().equals("E2EE_KEYS_ERROR")){serverError.setText("Chưa sẵn sàng cho tin nhắn mã hóa. Vào Cài đặt → Bảo mật để kiểm tra.");serverError.setVisible(true);return;}if(event.name().equals("CHAT_SYNC_ERROR")){notice.setText(event.payload().get("message").getAsString());notice.setVisible(true);return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name())){if(java.util.Set.of("NEW_MESSAGE","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED").contains(event.name()))globalSearch.refresh();refresh(true,false);}});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
+        if(remote && packetSubscription==null){packetSubscription=vn.chat.user.net.ClientRuntime.listenPackets(event->{if(realtimeEvent(event))return;if(java.util.Set.of("MESSAGE_RECALLED","MESSAGES_DELETED","HISTORY_CLEARED").contains(event.name())){chatBUS.observeMutation(event.payload());invalidateContent();return;}if(event.name().equals("E2EE_KEYS_ERROR")){serverError.setText("Thiết bị này chưa sẵn sàng cho tin nhắn mã hóa.");serverError.setVisible(true);return;}if(event.name().equals("CHAT_SYNC_ERROR")){notice.setText(event.payload().get("message").getAsString());notice.setVisible(true);return;}if(java.util.Set.of("NEW_MESSAGE","RECEIPT_UPDATED","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED","USER_STATUS_CHANGED").contains(event.name())){if(java.util.Set.of("NEW_MESSAGE","GROUP_UPDATED","E2EE_GROUP_UPDATED","E2EE_LEAVE_REQUESTED","E2EE_KEYS_UNLOCKED","FRIEND_UPDATED","USER_UPDATED").contains(event.name()))globalSearch.refresh();refresh(true,false);}});stateSubscription=vn.chat.user.net.ClientRuntime.listen(name->{if(name.equals("CONNECTION_LOST")||name.equals("ACCOUNT_LOCKED"))serverFailure(new IllegalStateException("Mất kết nối hoặc phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại."));});refresh(true,false);}
     }
 
     @Override public void removeNotify() {

@@ -78,7 +78,7 @@ public class GroupListPanel extends JPanel {
 
     private JPanel page() {
         JPanel page = AdminUi.page();
-        page.setBorder(new EmptyBorder(32, 24, 20, 24));
+        page.setBorder(new EmptyBorder(40, 40, 36, 40));
         return page;
     }
 
@@ -215,7 +215,7 @@ public class GroupListPanel extends JPanel {
 
     private JPanel buildDetail() {
         JPanel page = page();
-        page.setBorder(new EmptyBorder(24, 24, 20, 24));
+        page.setBorder(new EmptyBorder(40, 40, 36, 40));
         JPanel content = column();
         JPanel heading = new JPanel(new BorderLayout()); heading.setOpaque(false);
         JPanel title = column();

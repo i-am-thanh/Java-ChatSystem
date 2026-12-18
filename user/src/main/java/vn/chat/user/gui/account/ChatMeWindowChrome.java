@@ -26,6 +26,7 @@ public final class ChatMeWindowChrome {
     }
 
     public static void install(JFrame frame) {
+        frame.setIconImages(vn.chat.common.ui.ChatMeWindowIcon.images());
         frame.setUndecorated(true);
         JPanel bar = new JPanel(new BorderLayout());
         bar.setName("chatMeTitleBar"); bar.setBackground(Color.WHITE);

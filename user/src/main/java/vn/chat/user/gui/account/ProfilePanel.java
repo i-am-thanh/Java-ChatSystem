@@ -57,7 +57,12 @@ public class ProfilePanel extends JPanel {
 
     ProfilePanel(User user, ProfileBUS bus, ProfileState initial, boolean preview, Runnable back, Runnable logout) {
         sessionUser = java.util.Objects.requireNonNull(user); this.bus = bus;
-        backAction = back == null ? () -> Navigator.navigateToMain((JFrame) SwingUtilities.getWindowAncestor(this), sessionUser) : back;
+        backAction = back == null ? () -> {
+            Window owner = SwingUtilities.getWindowAncestor(this);
+            if (owner instanceof vn.chat.user.navigation.MainFrame frame)
+                frame.showScreen(vn.chat.user.navigation.MainFrame.Screen.CHAT);
+            else Navigator.navigateToMain((JFrame) owner, sessionUser);
+        } : back;
         logoutAction = logout == null ? () -> Navigator.navigateToLogin((JFrame) SwingUtilities.getWindowAncestor(this)) : logout;
         info = preview ? previewInfo() : bus.getProfile();
         setName("U04Content"); setLayout(new BorderLayout()); setBackground(Color.WHITE);
@@ -121,7 +126,13 @@ public class ProfilePanel extends JPanel {
     private void render() {
         removeAll(); defaultButton = null; activePrimary = null;
         boolean logout = state == ProfileState.CONFIRM_LOGOUT;
-        JPanel main = columns(sidebar(), scroll(page().panel, 22, 40, false), 0.265625);
+        JPanel main = new JPanel(new BorderLayout());
+        main.setName("profileLayout");
+        JScrollPane side = sidebar();
+        side.setName("profileSidebar");
+        side.setPreferredSize(new Dimension(272, 0));
+        main.add(side, BorderLayout.WEST);
+        main.add(responsiveScroll(page().panel), BorderLayout.CENTER);
         if (logout) {
             JPanel layers = new JPanel(); layers.setLayout(new OverlayLayout(layers));
             JPanel shade = new JPanel(new GridBagLayout()) {
@@ -196,8 +207,8 @@ public class ProfilePanel extends JPanel {
                 "Địa chỉ", readOnly("viewAddress", info.address() == null ? "Chưa cung cấp" : info.address(), null), null, false), 72);
         page.at(570); JPanel password = card(SOFT, 7, 20); password.setLayout(new BorderLayout(18, 0));
         password.add(new JLabel(new LoginIcon(LoginIcon.Kind.LOCK, 22, LINK)), BorderLayout.WEST);
-        JPanel text = column(); row(text, label("Mật khẩu  ••••••••", 13, true, INK), 360, 24);
-        row(text, label("Giữ an toàn cho tài khoản của bạn.", 11, false, MUTED), 360, 18); password.add(text);
+        JPanel text = column(); stretchRow(text, label("Mật khẩu  ••••••••", 13, true, INK), 360, 24);
+        stretchRow(text, label("Giữ an toàn cho tài khoản của bạn.", 11, false, MUTED), 360, 18); password.add(text);
         JButton change = outline("Đổi mật khẩu", "changePassword", this::beginPassword);
         change.setPreferredSize(new Dimension(170, 44)); password.add(change, BorderLayout.EAST); page.add(password, 60);
         JButton edit = primaryButton("Chỉnh sửa thông tin", "editProfile", this::beginEdit);
@@ -326,29 +337,37 @@ public class ProfilePanel extends JPanel {
     }
 
     private JScrollPane sidebar() {
-        Sidebar side = new Sidebar(); side.setBorder(BorderFactory.createEmptyBorder(44, 24, 26, 24));
-        JPanel logo = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)); logo.setOpaque(false); logo.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 0));
-        RoundedPanel mark = new RoundedPanel(Color.WHITE, 28); mark.setPreferredSize(new Dimension(44, 44)); mark.setLayout(new GridBagLayout());
-        mark.add(new JLabel(new LoginIcon(LoginIcon.Kind.CHAT, 24, LINK))); logo.add(mark); logo.add(Box.createHorizontalStrut(12)); logo.add(label("ChatMe", 24, true, INK));
-        row(side, logo, 224, 44); gap(side, 44);
+        Sidebar side = new Sidebar(); side.setBorder(BorderFactory.createEmptyBorder(36, 20, 26, 20));
+        RoundedPanel logo = new RoundedPanel(Color.WHITE, 30);
+        logo.setName("profileBrand"); logo.setLayout(new BorderLayout(8, 0));
+        logo.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 8));
+        JLabel brandName = label("ChatMe", 22, true, INK);
+        brandName.setIcon(new LoginIcon(LoginIcon.Kind.CHAT, 22, LINK)); brandName.setIconTextGap(10);
+        logo.add(brandName, BorderLayout.CENTER);
+        logo.add(new JLabel(vn.chat.user.gui.friend.FriendUi.chibi()), BorderLayout.EAST);
+        row(side, logo, 232, 70); gap(side, 44);
         sidebarLine(side, "Một chút về bạn,", 20, true, INK, 28); sidebarLine(side, "để gần nhau hơn.", 20, true, INK, 28); gap(side, 18);
         sidebarLine(side, "Quản lý thông tin cá nhân", 12, false, INK, 22); sidebarLine(side, "và giữ tài khoản luôn an toàn.", 12, false, INK, 22); gap(side, 20);
-        sidebarLine(side, "TÀI KHOẢN CỦA BẠN", 10, true, LINK, 18); gap(side, 13);
-        row(side, nav("Thông tin cá nhân", "navProfile", LoginIcon.Kind.USER, !isUsername() && !isPassword(), this::cancel), 224, 46); gap(side, 13);
-        row(side, nav("Đổi username", "navUsername", LoginIcon.Kind.USER, isUsername(), this::beginUsername), 224, 46); gap(side, 13);
-        row(side, nav("Đổi mật khẩu", "navPassword", LoginIcon.Kind.LOCK, isPassword(), this::beginPassword), 224, 46); gap(side, 24);
-        RoundedPanel picture = new RoundedPanel(Color.WHITE, 28); picture.setLayout(new GridBagLayout()); picture.add(new ChibiPanel(208, 104)); row(side, picture, 224, 112);
+        sidebarLine(side, "TÀI KHOẢN CỦA BẠN", 10, true, LINK, 18); gap(side, 12);
+        row(side, nav("Thông tin cá nhân", "navProfile", LoginIcon.Kind.USER, !isUsername() && !isPassword(), this::cancel), 232, 46); gap(side, 12);
+        row(side, nav("Đổi username", "navUsername", LoginIcon.Kind.USER, isUsername(), this::beginUsername), 232, 46); gap(side, 12);
+        row(side, nav("Đổi mật khẩu", "navPassword", LoginIcon.Kind.LOCK, isPassword(), this::beginPassword), 232, 46); gap(side, 24);
+        RoundedPanel picture = new RoundedPanel(Color.WHITE, 28); picture.setLayout(new GridBagLayout()); picture.add(new ChibiPanel(208, 104)); row(side, picture, 232, 112);
         side.add(Box.createVerticalGlue());
         if (state == ProfileState.CONFIRM_LOGOUT) {
             JButton logout = outline("Đăng xuất", "sidebarLogout", this::requestLogout);
-            logout.setHorizontalAlignment(SwingConstants.LEFT); logout.setIcon(new LoginIcon(LoginIcon.Kind.LOGOUT, 18, LINK)); row(side, logout, 224, 44);
+            logout.setHorizontalAlignment(SwingConstants.LEFT); logout.setIcon(new LoginIcon(LoginIcon.Kind.LOGOUT, 18, LINK)); row(side, logout, 232, 44);
         } else {
             JLabel footer = label("Tài khoản của bạn, theo cách bạn.", 10, false, INK);
             footer.setIcon(new LoginIcon(LoginIcon.Kind.SHIELD, 16, INK)); footer.setIconTextGap(8);
-            footer.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 0)); row(side, footer, 224, 24);
+            footer.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 0)); row(side, footer, 232, 24);
         }
         JScrollPane scroll = new JScrollPane(side, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setBorder(BorderFactory.createEmptyBorder()); scroll.getVerticalScrollBar().setUnitIncrement(20); return scroll;
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setBackground(PEACH); scroll.getViewport().setBackground(PEACH);
+        scroll.getVerticalScrollBar().putClientProperty(FlatClientProperties.STYLE,
+                "track: #EDB48C; thumb: #E1A780");
+        scroll.getVerticalScrollBar().setUnitIncrement(20); return scroll;
     }
 
     private JPanel nav(String title, String name, LoginIcon.Kind icon, boolean selected, Runnable action) {

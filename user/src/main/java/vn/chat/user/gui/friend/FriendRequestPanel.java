@@ -103,7 +103,7 @@ public class FriendRequestPanel extends JPanel {
             JButton nav = new JButton(titles[i],icon(icons[i],18,LINK)); nav.setName("requestNav"+screens[i]); nav.setHorizontalAlignment(SwingConstants.LEFT); nav.setIconTextGap(12);
             nav.setContentAreaFilled(false); nav.setBorder(BorderFactory.createEmptyBorder(0,16,0,10)); nav.setFont(i==2?AppFont.bold(12):AppFont.regular(12)); nav.setForeground(i==2?LINK:INK);
             nav.addActionListener(e -> navigate(screens[index])); card.add(nav);
-            if(i==2) { Card badge=new Card(new Color(0xFCF0E7),22);badge.line=null;badge.setLayout(new GridBagLayout());badge.setPreferredSize(new Dimension(22,22));badge.add(sidebarCount);JPanel holder=new JPanel(new GridBagLayout());holder.setOpaque(false);holder.setBorder(BorderFactory.createEmptyBorder(0,0,0,12));holder.add(badge);card.add(holder,BorderLayout.EAST); }
+            if(i==2) { Card badge=new Card(Color.WHITE,22);badge.line=null;badge.setLayout(new GridBagLayout());badge.setPreferredSize(new Dimension(22,22));badge.add(sidebarCount);JPanel holder=new JPanel(new GridBagLayout());holder.setOpaque(false);holder.setBorder(BorderFactory.createEmptyBorder(0,0,0,12));holder.add(badge);card.add(holder,BorderLayout.EAST); }
             row(side,card,46); if(i<3)side.add(Box.createVerticalStrut(12));
         }
         side.add(Box.createVerticalGlue()); side.add(Box.createVerticalStrut(20));
@@ -146,7 +146,7 @@ public class FriendRequestPanel extends JPanel {
             boolean selected=tab.ordinal()==i;tabCards[i].fill=selected?new Color(0xFCF0E7):Color.WHITE;badges[i].fill=selected?new Color(0xF4CBB0):new Color(0xF5F2EF);
             counts[i].setText(data==null?"—":String.valueOf(sizes[i]));counts[i].setForeground(selected?LINK:MUTED);tabLabels[i].setForeground(selected?LINK:MUTED);tabLabels[i].setFont(selected?AppFont.bold(12):AppFont.regular(12));tabs[i].setEnabled(!busy());
         }
-        sidebarCount.setText(data==null?"—":String.valueOf(sizes[0]+sizes[1]));
+        sidebarCount.setText(data==null?"—":String.valueOf(sizes[0]));
         query.putClientProperty(FlatClientProperties.PLACEHOLDER_TEXT,tab==Tab.RECEIVED?"Tìm theo tên người gửi":"Tìm theo tên người nhận");query.setEnabled(!loading&&!writing);clear.setVisible(!query.getText().isEmpty());refresh.setEnabled(!busy());
         notice.removeAll();if(stale||message!=null){String content=stale?"Đã mất kết nối. Vui lòng kết nối lại để xử lý lời mời.":message;
             Card banner=new Card(stale?new Color(0xFCF0E7):successMessage?new Color(0xF0F8F3):new Color(0xFCF0E7),14);banner.line=null;banner.setLayout(new BorderLayout(10,0));banner.setBorder(BorderFactory.createEmptyBorder(5,12,5,8));Color color=successMessage&&!stale?GREEN:LINK;
