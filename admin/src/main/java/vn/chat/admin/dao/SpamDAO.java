@@ -72,7 +72,13 @@ public class SpamDAO {
                 msg.setId(m.get("id").getAsLong());
                 msg.setContent(AdminRuntime.text(m, "content"));
                 msg.setCreatedAt(AdminRuntime.parseDateTime(AdminRuntime.text(m, "createdAt")));
-                msg.setSenderId(reported == null ? null : reported.getId());
+                // Người gửi thật do server trả về; không mặc định là người bị báo cáo
+                Long senderId = AdminRuntime.longOrNull(m, "senderId");
+                msg.setSenderId(senderId);
+                if (senderId != null) {
+                    remoteUsers.putIfAbsent(senderId, partialUser(senderId, AdminRuntime.text(m, "senderUsername"),
+                            AdminRuntime.text(m, "senderFullName"), null, null));
+                }
                 remoteMessages.put(msg.getId(), msg);
                 messageId = msg.getId();
             }

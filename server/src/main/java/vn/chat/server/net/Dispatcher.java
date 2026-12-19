@@ -61,33 +61,33 @@ public final class Dispatcher {
         String id = request.id();
         Route route = routes.get(request.command());
         if (route == null) {
-            return Packet.error(id, ErrorCodes.UNKNOWN_COMMAND, "Lenh khong duoc ho tro: " + request.command());
+            return Packet.error(id, ErrorCodes.UNKNOWN_COMMAND, "Lệnh không được hỗ trợ: " + request.command());
         }
 
         // Kiểm tra phiên và quyền ở Server (NFR-11, NFR-12)
         if (route.access() == Access.AUTHENTICATED || route.access() == Access.ADMIN) {
             var session = context.session();
             if (session.isEmpty()) {
-                return Packet.error(id, ErrorCodes.UNAUTHENTICATED, "Vui long dang nhap truoc khi thuc hien thao tac nay.");
+                return Packet.error(id, ErrorCodes.UNAUTHENTICATED, "Vui lòng đăng nhập trước khi thực hiện thao tác này.");
             }
             if (route.access() == Access.ADMIN && session.get().role() != UserRole.ADMIN) {
-                return Packet.error(id, ErrorCodes.FORBIDDEN, "Chuc nang nay yeu cau quyen quan tri vien.");
+                return Packet.error(id, ErrorCodes.FORBIDDEN, "Chức năng này yêu cầu quyền quản trị viên.");
             }
         }
 
         try {
             Packet response = route.handler().handle(context, request);
             if (response == null || response.type() != Packet.Type.RESPONSE) {
-                return Packet.error(id, ErrorCodes.INTERNAL_ERROR, "Phan hoi noi bo khong hop le.");
+                return Packet.error(id, ErrorCodes.INTERNAL_ERROR, "Phản hồi nội bộ không hợp lệ.");
             }
             return response;
         } catch (IllegalArgumentException e) {
-            return Packet.error(id, ErrorCodes.INVALID_REQUEST, safeMessage(e, "Du lieu yeu cau khong hop le."));
+            return Packet.error(id, ErrorCodes.INVALID_REQUEST, safeMessage(e, "Dữ liệu yêu cầu không hợp lệ."));
         } catch (SecurityException e) {
-            return Packet.error(id, ErrorCodes.FORBIDDEN, safeMessage(e, "Khong co quyen thuc hien thao tac nay."));
+            return Packet.error(id, ErrorCodes.FORBIDDEN, safeMessage(e, "Không có quyền thực hiện thao tác này."));
         } catch (Exception e) {
             System.err.println("Handler error for " + request.command() + ": " + e.getClass().getSimpleName());
-            return Packet.error(id, ErrorCodes.INTERNAL_ERROR, "Loi xu ly noi bo tren server.");
+            return Packet.error(id, ErrorCodes.INTERNAL_ERROR, "Lỗi xử lý nội bộ trên server.");
         }
     }
 
@@ -141,7 +141,7 @@ public final class Dispatcher {
 
     private static Packet mapAuthResponse(String requestId, AuthResponse res) {
         if (res == null || res.code() == null) {
-            return Packet.error(requestId, ErrorCodes.INTERNAL_ERROR, "Khong nhan duoc phan hoi xac thuc.");
+            return Packet.error(requestId, ErrorCodes.INTERNAL_ERROR, "Không nhận được phản hồi xác thực.");
         }
         if (res.code() == AuthResponse.Code.OK) {
             JsonObject payload = new JsonObject();
@@ -160,13 +160,13 @@ public final class Dispatcher {
 
     private static String authErrorMessage(AuthResponse.Code code) {
         return switch (code) {
-            case INVALID_REQUEST -> "Thieu thong tin dang nhap hop le.";
-            case INVALID_CREDENTIALS -> "Ten dang nhap hoac mat khau khong dung.";
-            case LOCKED_ACCOUNT -> "Tai khoan da bi khoa.";
-            case ALREADY_AUTHENTICATED -> "Ket noi nay da dang nhap.";
-            case UNAUTHENTICATED -> "Phien chua duoc xac thuc.";
-            case UNKNOWN_COMMAND -> "Lenh khong duoc ho tro.";
-            default -> "Yeu cau xac thuc khong thanh cong.";
+            case INVALID_REQUEST -> "Thiếu thông tin đăng nhập hợp lệ.";
+            case INVALID_CREDENTIALS -> "Tên đăng nhập hoặc mật khẩu không đúng.";
+            case LOCKED_ACCOUNT -> "Tài khoản đã bị khóa.";
+            case ALREADY_AUTHENTICATED -> "Kết nối này đã đăng nhập.";
+            case UNAUTHENTICATED -> "Phiên chưa được xác thực.";
+            case UNKNOWN_COMMAND -> "Lệnh không được hỗ trợ.";
+            default -> "Yêu cầu xác thực không thành công.";
         };
     }
 

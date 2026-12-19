@@ -213,7 +213,7 @@ public class SpamDetailPanel extends JPanel {
         content.setFont(AdminUi.font(13.5f));
         content.setForeground(AdminUi.TEXT);
         User sender = spamBUS.getUser(m.getSenderId());
-        String meta = (sender == null ? "user#" + m.getSenderId() : sender.getFullName())
+        String meta = (sender == null ? "user#" + m.getSenderId() : sender.getFullName() + " (@" + sender.getUsername() + ")")
                 + " · " + (m.getCreatedAt() == null ? "" : m.getCreatedAt().format(AdminUi.DATE_TIME))
                 + (m.isRecalled() ? " · đã thu hồi" : "");
         JLabel lblMeta = new JLabel(meta);

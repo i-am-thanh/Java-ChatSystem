@@ -34,12 +34,22 @@ public final class SpamRepository {
             throw new BusinessError("NOT_FOUND", "Không tìm thấy người dùng bị báo cáo.");
         }
         if (messageId != null) {
-            long msgExists = ((Number) session.createNativeQuery(
-                    "SELECT count(*) FROM messages WHERE id = :mid", Object.class)
+            // Chỉ nhận tin nhắn trong cuộc trò chuyện mà người báo cáo đang là thành viên; tin không tồn tại
+            // và tin ở cuộc trò chuyện khác trả cùng một lỗi để không lộ cuộc trò chuyện của người khác.
+            Object sender = session.createNativeQuery(
+                            "SELECT m.sender_id FROM messages m "
+                                    + "JOIN conversation_members cm ON cm.conversation_id = m.conversation_id "
+                                    + "AND cm.user_id = :rep AND cm.left_at IS NULL "
+                                    + "WHERE m.id = :mid FOR SHARE OF cm",
+                            Object.class)
+                    .setParameter("rep", reporterId)
                     .setParameter("mid", messageId)
-                    .getSingleResult()).longValue();
-            if (msgExists == 0) {
+                    .uniqueResult();
+            if (sender == null) {
                 throw new BusinessError("NOT_FOUND", "Không tìm thấy tin nhắn đính kèm.");
+            }
+            if (((Number) sender).longValue() != reportedUserId) {
+                throw new BusinessError("INVALID_REQUEST", "Tin nhắn đính kèm không phải của người bị báo cáo.");
             }
         }
         long existingPending = ((Number) session.createNativeQuery(
@@ -185,9 +195,11 @@ public final class SpamRepository {
                         "SELECT sr.id, sr.reporter_id, sr.reported_user_id, sr.message_id, sr.reason, sr.status, "
                                 + "to_char(sr.reported_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD\"T\"HH24:MI:SS'), "
                                 + "m.content, "
-                                + "to_char(m.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD\"T\"HH24:MI:SS') "
+                                + "to_char(m.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD\"T\"HH24:MI:SS'), "
+                                + "m.sender_id, snd.username, snd.full_name "
                                 + "FROM spam_reports sr "
                                 + "LEFT JOIN messages m ON m.id = sr.message_id "
+                                + "LEFT JOIN users snd ON snd.id = m.sender_id "
                                 + "WHERE sr.id = :id",
                         Object[].class)
                 .setParameter("id", reportId)
@@ -214,6 +226,12 @@ public final class SpamRepository {
             msg.addProperty("id", ((Number) row[3]).longValue());
             msg.addProperty("content", row[7] == null ? "" : row[7].toString());
             msg.addProperty("createdAt", row[8] == null ? "" : row[8].toString());
+            // Người gửi thật của tin nhắn (dữ liệu cũ có thể khác người bị báo cáo)
+            if (row[9] != null) {
+                msg.addProperty("senderId", ((Number) row[9]).longValue());
+                msg.addProperty("senderUsername", row[10] == null ? "" : row[10].toString());
+                msg.addProperty("senderFullName", row[11] == null ? "" : row[11].toString());
+            }
             detail.add("evidenceMessage", msg);
         }
         return detail;

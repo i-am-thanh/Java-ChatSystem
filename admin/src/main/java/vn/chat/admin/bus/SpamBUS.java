@@ -181,8 +181,10 @@ public class SpamBUS {
     }
 
     private Comparator<SpamReport> comparator(SortOption sort) {
+        // Hai báo cáo cùng thời điểm (cùng giây) xếp theo mã: cũ nhất trước thì SR011 trước SR012, mới nhất trước thì ngược lại
         Comparator<SpamReport> byTime = Comparator.comparing(SpamReport::getReportedAt,
-                Comparator.nullsLast(Comparator.naturalOrder()));
+                        Comparator.nullsLast(Comparator.<java.time.LocalDateTime>naturalOrder()))
+                .thenComparing(SpamReport::getId, Comparator.nullsLast(Comparator.<Long>naturalOrder()));
         Comparator<SpamReport> byReported = (a, b) -> collator.compare(usernameOf(a.getReportedUserId()),
                 usernameOf(b.getReportedUserId()));
         Comparator<SpamReport> byReporter = (a, b) -> collator.compare(usernameOf(a.getReporterId()),

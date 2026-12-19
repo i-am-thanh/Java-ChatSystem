@@ -11,6 +11,7 @@ import vn.chat.common.model.SpamReport;
 import vn.chat.common.model.User;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -110,6 +111,29 @@ class SpamBusTest {
         }
         List<SpamReport> byReported = spamBUS.searchReports(null, "", null, null, SpamBUS.SortOption.REPORTED_AZ);
         assertEquals("dangvang", spamBUS.usernameOf(byReported.get(0).getReportedUserId()));
+    }
+
+    @Test
+    @DisplayName("Hai báo cáo cùng giây xếp theo mã ở cả hai chiều thời gian")
+    void sameSecondReportsUseIdTieBreak() {
+        LocalDateTime sameSecond = LocalDateTime.of(2026, 11, 20, 10, 0, 0);
+        // Thêm SR012 trước SR011 để thứ tự không phụ thuộc thứ tự chèn
+        for (long id : new long[]{12, 11}) {
+            SpamReport r = new SpamReport(id, user("nguyenvana").getId(), user("tranthib").getId(),
+                    null, "Báo cáo cùng thời điểm", SpamReportStatus.PENDING);
+            r.setReportedAt(sameSecond);
+            MockDatabase.getInstance().getSpamReports().add(r);
+        }
+
+        List<SpamReport> oldest = spamBUS.searchReports(null, "", null, null, SpamBUS.SortOption.OLDEST);
+        assertEquals(List.of("SR011", "SR012"), codes(oldest.subList(oldest.size() - 2, oldest.size())));
+
+        List<SpamReport> newest = spamBUS.searchReports(null, "", null, null, SpamBUS.SortOption.NEWEST);
+        assertEquals(List.of("SR012", "SR011"), codes(newest.subList(0, 2)));
+    }
+
+    private static List<String> codes(List<SpamReport> reports) {
+        return reports.stream().map(r -> SpamBUS.code(r.getId())).toList();
     }
 
     @Test

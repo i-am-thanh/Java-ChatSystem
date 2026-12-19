@@ -16,7 +16,7 @@ import java.util.Arrays;
  * Điểm khởi chạy ứng dụng Quản trị.
  * Mặc định (V2): đọc config.properties (hoặc --config=đường_dẫn), đăng nhập Admin qua TLS và mọi màn hình
  * A01, A02, A04–A09 đọc/ghi PostgreSQL qua server. Cờ --mock mở giao diện với dữ liệu mẫu như V1.
- * A03 chưa có lệnh server (phần TV2, Mốc 2) nên tạm đọc dữ liệu mẫu ở cả hai chế độ.
+ * Dữ liệu mẫu (MockDataSeeder) chỉ được nạp khi chạy --mock; chế độ thật không dùng MockDatabase.
  */
 public class AdminApp {
 
@@ -25,9 +25,9 @@ public class AdminApp {
     public static void main(String[] args) {
         AppTheme.setup();
         boolean mock = Arrays.stream(args).anyMatch(a -> a.equals("--mock") || (a.startsWith("--") && a.contains("-state=")));
-        MockDataSeeder.seedIfEmpty();
 
         if (mock) {
+            MockDataSeeder.seedIfEmpty();
             AdminRuntime.disable();
             SwingUtilities.invokeLater(() -> new AdminFrame().setVisible(true));
             return;

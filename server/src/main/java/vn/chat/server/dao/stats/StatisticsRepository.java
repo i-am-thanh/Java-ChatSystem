@@ -176,24 +176,19 @@ public final class StatisticsRepository {
             adj.computeIfAbsent(u2, k -> new HashSet<>()).add(u1);
         }
 
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
-        Map<String, Object> params = new LinkedHashMap<>();
-        if (nameKeyword != null && !nameKeyword.isBlank()) {
-            String escaped = "%" + nameKeyword.trim().toLowerCase(Locale.ROOT)
-                    .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-            where.append(" AND (lower(u.full_name) LIKE :kw ESCAPE '\\' OR lower(u.username) LIKE :kw ESCAPE '\\') ");
-            params.put("kw", escaped);
-        }
-
-        var userQuery = session.createNativeQuery("SELECT u.* FROM users u " + where, AccountEntity.class);
-        params.forEach(userQuery::setParameter);
-        List<AccountEntity> users = userQuery.getResultList();
+        List<AccountEntity> users = session.createNativeQuery("SELECT u.* FROM users u", AccountEntity.class)
+                .getResultList();
 
         record StatRow(AccountEntity user, int direct, int twoStep) { }
         List<StatRow> matched = new ArrayList<>();
         String op = operator == null ? "ALL" : operator.trim().toUpperCase(Locale.ROOT);
+        // Lọc tên không phân biệt hoa thường và dấu tiếng Việt trên họ tên hoặc username, giống A05
+        String keyword = fold(nameKeyword);
 
         for (AccountEntity u : users) {
+            if (!keyword.isEmpty() && !fold(u.fullName).contains(keyword) && !fold(u.username).contains(keyword)) {
+                continue;
+            }
             Set<Long> directSet = adj.getOrDefault(u.id, Collections.emptySet());
             int directCount = directSet.size();
             if (!matchesOperator(op, directCount, filterValue)) {
@@ -266,12 +261,6 @@ public final class StatisticsRepository {
         }
 
         StringBuilder userFilter = new StringBuilder(" WHERE (coalesce(ao.opens, 0) > 0 OR coalesce(dc.partners, 0) > 0 OR coalesce(gc.groups_cnt, 0) > 0) ");
-        if (nameKeyword != null && !nameKeyword.isBlank()) {
-            String escaped = "%" + nameKeyword.trim().toLowerCase(Locale.ROOT)
-                    .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-            userFilter.append(" AND (lower(u.full_name) LIKE :kw ESCAPE '\\' OR lower(u.username) LIKE :kw ESCAPE '\\') ");
-            params.put("kw", escaped);
-        }
         String op = operator == null ? "ALL" : operator.trim().toUpperCase(Locale.ROOT);
         if (!"ALL".equals(op) && filterValue != null) {
             String sqlOp = switch (op) {
@@ -303,14 +292,11 @@ public final class StatisticsRepository {
                 + "LEFT JOIN gc ON gc.user_id = u.id "
                 + userFilter;
 
-        String orderBy = switch (sort == null ? "CREATED_NEWEST" : sort.trim().toUpperCase(Locale.ROOT)) {
-            case "OPENS_DESC" -> " ORDER BY coalesce(ao.opens, 0) DESC, lower(u.full_name) ASC, u.id ASC ";
-            case "OPENS_ASC" -> " ORDER BY coalesce(ao.opens, 0) ASC, lower(u.full_name) ASC, u.id ASC ";
-            case "NAME_AZ" -> " ORDER BY lower(u.full_name) ASC, u.id ASC ";
-            case "NAME_ZA" -> " ORDER BY lower(u.full_name) DESC, u.id DESC ";
-            case "CREATED_OLDEST" -> " ORDER BY u.created_at ASC, u.id ASC ";
-            default -> " ORDER BY u.created_at DESC, u.id DESC ";
-        };
+        // Ngày tạo sắp ở SQL (đủ độ chính xác của created_at); tên và số lần mở app sắp lại bằng Collator vi-VN như A07
+        String sortKey = sort == null ? "CREATED_NEWEST" : sort.trim().toUpperCase(Locale.ROOT);
+        String orderBy = "CREATED_OLDEST".equals(sortKey)
+                ? " ORDER BY u.created_at ASC, u.id ASC "
+                : " ORDER BY u.created_at DESC, u.id DESC ";
 
         var listQuery = session.createNativeQuery(
                 cte + "SELECT u.id, u.username, u.full_name, "
@@ -319,17 +305,28 @@ public final class StatisticsRepository {
                         + fromClause + orderBy,
                 Object[].class);
         params.forEach(listQuery::setParameter);
-        List<Object[]> rows = listQuery.setFirstResult(safeOffset).setMaxResults(safeLimit + 1).getResultList();
+        List<Object[]> rows = listQuery.getResultList();
 
-        boolean hasMore = rows.size() > safeLimit;
-        List<Object[]> page = hasMore ? rows.subList(0, safeLimit) : rows;
+        // Lọc tên không phân biệt hoa thường và dấu tiếng Việt trên họ tên hoặc username, giống A05;
+        // lọc và sắp xếp toàn bộ rồi mới phân trang để mọi trang nhất quán.
+        String keyword = fold(nameKeyword);
+        List<Object[]> matched = new ArrayList<>();
+        for (Object[] r : rows) {
+            if (keyword.isEmpty() || fold((String) r[2]).contains(keyword) || fold((String) r[1]).contains(keyword)) {
+                matched.add(r);
+            }
+        }
+        Comparator<Object[]> order = activityOrder(sortKey);
+        if (order != null) {
+            matched.sort(order);
+        }
 
-        var countQuery = session.createNativeQuery(cte + "SELECT count(*) " + fromClause, Object.class);
-        params.forEach(countQuery::setParameter);
-        long total = ((Number) countQuery.getSingleResult()).longValue();
+        int total = matched.size();
+        int start = Math.min(safeOffset, total);
+        int end = Math.min(total, start + safeLimit);
 
         JsonArray items = new JsonArray();
-        for (Object[] r : page) {
+        for (Object[] r : matched.subList(start, end)) {
             JsonObject item = new JsonObject();
             item.addProperty("userId", ((Number) r[0]).longValue());
             item.addProperty("username", r[1].toString());
@@ -345,8 +342,23 @@ public final class StatisticsRepository {
         result.add("items", items);
         result.addProperty("total", total);
         result.addProperty("offset", safeOffset);
-        result.addProperty("nextOffset", hasMore ? safeOffset + safeLimit : -1);
+        result.addProperty("nextOffset", end < total ? end : -1);
         return result;
+    }
+
+    /** Thứ tự A08 theo tên/số lần mở app (hàng: id, username, full_name, created_at, opens, ...); null = giữ thứ tự SQL. */
+    private static Comparator<Object[]> activityOrder(String sortKey) {
+        Collator collator = Collator.getInstance(new Locale("vi", "VN"));
+        Comparator<Object[]> byName = Comparator.comparing((Object[] r) -> (String) r[2], collator);
+        Comparator<Object[]> byOpens = Comparator.comparingInt((Object[] r) -> ((Number) r[4]).intValue());
+        Comparator<Object[]> byId = Comparator.comparingLong((Object[] r) -> ((Number) r[0]).longValue());
+        return switch (sortKey) {
+            case "OPENS_DESC" -> byOpens.reversed().thenComparing(byName).thenComparing(byId);
+            case "OPENS_ASC" -> byOpens.thenComparing(byName).thenComparing(byId);
+            case "NAME_AZ" -> byName.thenComparing(byId);
+            case "NAME_ZA" -> byName.reversed().thenComparing(byId);
+            default -> null;
+        };
     }
 
     // ===================== A09: Biểu đồ hoạt động theo năm =====================

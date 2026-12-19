@@ -459,8 +459,12 @@ Tất cả lệnh `ADMIN_*` đều đăng ký mức `ADMIN` trong `Dispatcher` v
 
 ### U12 & A04 — Báo cáo Spam (`SpamService`)
 - `SPAM_REPORT_CREATE` *(Authenticated)*: `{reportedUserId, messageId?, reason}` → `{report}`. `reporterId` luôn lấy từ phiên; chặn tự báo cáo (`INVALID_REQUEST`) và báo trùng khi đang `PENDING` (`CONFLICT`); không tự động khóa.
+  Phase 2 (16/12/2026): nếu có `messageId`, server kiểm tra trong cùng transaction với lệnh ghi báo cáo. Tin nhắn chỉ được nhận khi nằm trong cuộc trò chuyện mà người báo cáo đang là thành viên (`left_at IS NULL`) và do chính `reportedUserId` gửi.
+  Tin nhắn không tồn tại hoặc nằm ngoài các cuộc trò chuyện của người báo cáo đều trả cùng lỗi `NOT_FOUND` "Không tìm thấy tin nhắn đính kèm." để không lộ cuộc trò chuyện khác.
+  Tin nhắn người báo cáo xem được nhưng do người khác gửi trả `INVALID_REQUEST` "Tin nhắn đính kèm không phải của người bị báo cáo.". Hộp thoại báo cáo của app User hiển thị nguyên văn các thông báo này.
 - `ADMIN_SPAM_LIST`: `{userField?: REPORTED|REPORTER, username?, fromDate?, toDate?, status?: ALL|PENDING|RESOLVED, sort?: NEWEST|OLDEST|REPORTED_AZ|REPORTED_ZA|REPORTER_AZ|REPORTER_ZA, offset?, limit?}` → `{reports, total, pendingCount, resolvedCount, offset, nextOffset}`.
 - `ADMIN_SPAM_DETAIL`: `{reportId}` → `{detail}` (kèm `reporter`, `reportedUser`, `evidenceMessage?`).
+  `evidenceMessage`: `{id, content, createdAt, senderId, senderUsername, senderFullName}`. Người gửi là người gửi thật của tin nhắn (dữ liệu cũ có thể khác `reportedUser`); A04 hiển thị người gửi này thay vì mặc định là người bị báo cáo.
 - `ADMIN_SPAM_LOCK_USER`: `{reportId}` → `{reportId, lockedUserId, status:"RESOLVED", userLocked:true}` (chạy nguyên tử trong 1 transaction: khóa user + đóng báo cáo, rồi đẩy `ACCOUNT_LOCKED` và thu hồi phiên).
 - `ADMIN_SPAM_DISMISS`: `{reportId}` → `{reportId, status:"RESOLVED", userLocked:false}`.
 

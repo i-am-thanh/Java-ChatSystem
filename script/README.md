@@ -13,7 +13,13 @@ Thư mục này chứa toàn bộ mã nguồn script SQL thiết kế cơ sở d
 2. `01_accounts_social.sql` [TV1]: Extension `pgcrypto`; bảng `users`, `friend_requests`, `friendships`, `blocks`, `login_history`.
 3. `02_chat_groups.sql` [TV2]: Bảng `conversations`, `conversation_members` (có `cleared_before`), `messages` (có `recalled_at`, `recalled_by`), `message_receipts` (trạng thái SENT/DELIVERED/READ theo từng người nhận), `message_deletions`.
 4. `03_activity_spam.sql` [TV3]: Bảng `app_open_events`, `spam_reports`.
-5. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (21 người dùng, gồm 7 user demo cho kiểm tra TV1, mật khẩu BCrypt `Pass@123` / admin `Admin@123`, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
+5. `07_chat_clear_operations.sql` [TV2]: Bảng `chat_clear_operations` lưu mã thao tác "Xóa toàn bộ lịch sử chat" (U10) để server không xử lý lặp khi client gửi lại.
+6. `08_group_epoch_v1.sql` [TV2]: Bảng mã hóa đầu cuối nhóm chat (`e2ee_devices`, `e2ee_groups`, `e2ee_epochs`, `e2ee_messages`).
+7. `09_e2ee_leave_requests.sql` [TV2]: Bảng `e2ee_leave_requests` (yêu cầu rời nhóm mã hóa đầu cuối, cần thành viên khác duyệt).
+8. `10_e2ee_acl_rls.sql` [TV2]: Thu hồi quyền truy cập công khai và bật Row Level Security cho các bảng E2EE của `08`, `09` (không đổi dữ liệu).
+9. `90_seed.sql`: Bộ dữ liệu mẫu tiếng Việt đồng bộ hoàn toàn với `MockDataSeeder` (21 người dùng, gồm 7 user demo cho kiểm tra TV1, mật khẩu BCrypt `Pass@123` / admin `Admin@123`, quan hệ bạn bè 1-step & 2-step, các nhóm chat, tin nhắn E2EE, báo cáo spam, lịch sử đăng nhập & sự kiện mở app 2025-2026).
+
+Database mới chạy đủ thứ tự **00 → 01 → 02 → 03 → 07 → 08 → 09 → 10 → 90**. Các file `04`–`06` chỉ dùng để nâng cấp database tạo từ Version 1, không chạy với database mới vì nội dung đã có sẵn trong `01`.
 
 ---
 
@@ -29,6 +35,10 @@ psql -U postgres -f 00_create_database.sql
 psql -U postgres -d chat_system_db -f 01_accounts_social.sql
 psql -U postgres -d chat_system_db -f 02_chat_groups.sql
 psql -U postgres -d chat_system_db -f 03_activity_spam.sql
+psql -U postgres -d chat_system_db -f 07_chat_clear_operations.sql
+psql -U postgres -d chat_system_db -f 08_group_epoch_v1.sql
+psql -U postgres -d chat_system_db -f 09_e2ee_leave_requests.sql
+psql -U postgres -d chat_system_db -f 10_e2ee_acl_rls.sql
 
 # 3. Nạp dữ liệu mẫu thử nghiệm
 psql -U postgres -d chat_system_db -f 90_seed.sql
@@ -37,7 +47,7 @@ psql -U postgres -d chat_system_db -f 90_seed.sql
 Hoặc thực thi liên tiếp trong một câu lệnh:
 
 ```bash
-psql -U postgres -f 00_create_database.sql && psql -U postgres -d chat_system_db -f 01_accounts_social.sql && psql -U postgres -d chat_system_db -f 02_chat_groups.sql && psql -U postgres -d chat_system_db -f 03_activity_spam.sql && psql -U postgres -d chat_system_db -f 90_seed.sql
+psql -U postgres -f 00_create_database.sql && psql -U postgres -d chat_system_db -f 01_accounts_social.sql && psql -U postgres -d chat_system_db -f 02_chat_groups.sql && psql -U postgres -d chat_system_db -f 03_activity_spam.sql && psql -U postgres -d chat_system_db -f 07_chat_clear_operations.sql && psql -U postgres -d chat_system_db -f 08_group_epoch_v1.sql && psql -U postgres -d chat_system_db -f 09_e2ee_leave_requests.sql && psql -U postgres -d chat_system_db -f 10_e2ee_acl_rls.sql && psql -U postgres -d chat_system_db -f 90_seed.sql
 ```
 
 ---
@@ -53,6 +63,10 @@ Các script không dùng lệnh `\connect` của psql nên chạy được trong
    - Chạy `01_accounts_social.sql`
    - Chạy `02_chat_groups.sql`
    - Chạy `03_activity_spam.sql`
+   - Chạy `07_chat_clear_operations.sql`
+   - Chạy `08_group_epoch_v1.sql`
+   - Chạy `09_e2ee_leave_requests.sql`
+   - Chạy `10_e2ee_acl_rls.sql`
    - Chạy `90_seed.sql`
 
 ---
@@ -63,6 +77,8 @@ Các script không dùng lệnh `\connect` của psql nên chạy được trong
 - `friend_requests`, `spam_reports`: có unique index trên cặp người gửi/nhận khi `status = 'PENDING'`, nên gửi trùng sẽ lỗi `23505` (unique_violation); BUS nên kiểm tra trước để báo lỗi thân thiện.
 - `messages`: tin chưa thu hồi có `recalled_at IS NULL`. Tin bị ẩn với một người nếu nằm trong `message_deletions` của họ hoặc `created_at <= conversation_members.cleared_before`.
 - Đã chạy thử toàn bộ 00 → 90 trên PostgreSQL 16 trống (11/11/2026).
+- Đã chạy lại thứ tự 00 → 01 → 02 → 03 → 07 → 90 trên PostgreSQL 16 trống (11/12/2026): cấu trúc giống hệt database chạy đủ các migration 04–07 (26 users, 1 ADMIN).
+- Đã chạy thứ tự đầy đủ 01 → 02 → 03 → 07 → 08 → 09 → 10 → 90 trên database PostgreSQL 18.4 trống (16/12/2026, database tạo giống `00`: UTF8, `template0`) với `ON_ERROR_STOP=1`: 19 bảng, 26 users, 1 ADMIN, Row Level Security bật trên 5 bảng E2EE; server khởi động và đăng nhập User/Admin được.
 
 ## 5. Quyền hệ thống users.role (29/11/2026)
 
@@ -94,3 +110,15 @@ Migration `06_friend_pending_pair.sql` bổ sung unique cặp pending hai chiề
 chạy lần lượt 04, 05, 06; database mới có đầy đủ các index trong 01. Migration dừng nếu dữ liệu
 cũ vi phạm unique, không tự xóa/gộp dữ liệu. Đã chạy 01/02/03/04/05/06/90 trên database PostgreSQL
 16.16 trống: 26 users, 1 ADMIN, 26 BCrypt hashes. Script 00 chỉ dùng khi chủ động tạo lại DB.
+
+## 7. Migration 07 cho U10 (11/12/2026)
+
+Database tạo trước ngày 08/12/2026 (database local của từng người, `chatme_phase1_test` và Supabase dùng chung)
+cần chạy thêm `07_chat_clear_operations.sql` một lần, nếu không chức năng xóa toàn bộ lịch sử chat sẽ lỗi.
+File chỉ tạo bảng nếu chưa có (`CREATE TABLE IF NOT EXISTS`), chạy lại không ảnh hưởng dữ liệu:
+
+```powershell
+psql -U postgres -d chat_system_db -v ON_ERROR_STOP=1 -f 07_chat_clear_operations.sql
+```
+
+Với Supabase, sao lưu trước theo [SUPABASE_DATABASE.md](../docs/SUPABASE_DATABASE.md).
